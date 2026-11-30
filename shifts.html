@@ -150,8 +150,9 @@ const spot = (e) => {
 };
 
 // ===== สรุปเมื่อวาน / วันนี้ / พรุ่งนี้ (พรุ่งนี้เทียบกับวันนี้) (ตามปฏิทินจริง ไม่ขึ้นกับเดือนที่เลือกดู) =====
-const GROUPS = [['D', 'เข้าเช้า'], ['N', 'เข้าดึก'], ['DO', 'หยุด (DO)'], ['L', 'ลา / พักร้อน']];
-const groupOf = (code) => (!code ? '' : code === 'D' || code === 'N' || code === 'DO' ? code : 'L');
+const GROUPS = [['D', 'เข้าเช้า'], ['N', 'เข้าดึก'], ['DO', 'หยุด (DO / AL)'], ['L', 'ลา / พักร้อน']];
+// AL (นักขัตฤกษ์) เป็นวันหยุด ไม่ใช่วันลา จึงรวมกลุ่มเดียวกับ DO
+const groupOf = (code) => (!code ? '' : code === 'AL' ? 'DO' : code === 'D' || code === 'N' || code === 'DO' ? code : 'L');
 const shortName = (name) => name.replace(/^(นางสาว|นาย|นาง|น\.ส\.|นส\.)\s*/, '').split(/\s+/)[0];
 const monthKey = (date) => `m${date.getFullYear() + 543}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 
@@ -194,7 +195,7 @@ function renderTomorrow(months = dayData, now = dayNow) {
   for (const [group, title] of GROUPS) {
     const list = [...shown.values()].filter((p) => groupOf(p.code) === group);
     html += `<div class="box ${group}">${title}<b>${list.length}<small>${diff(count(base, group), list.length)}</small></b>`
-      + list.map((p) => `<span class="who">${esc(shortName(p.name))}${group === 'L' ? ' · ' + esc(p.code) : ''}</span>`).join('') + '</div>';
+      + list.map((p) => `<span class="who">${esc(shortName(p.name))}${p.code !== group ? ' · ' + esc(p.code) : ''}</span>`).join('') + '</div>';
   }
   html += '</div>';
   const moved = [...shown].filter(([id, p]) => base.has(id) && groupOf(base.get(id).code) !== groupOf(p.code));
