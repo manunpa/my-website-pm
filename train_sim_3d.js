@@ -172,6 +172,31 @@ export function createWorld(host, api) {
   cityLit.push(M.bConc, M.bGlass);
   const B = api.bld || null;
   function lowerB(arr, v) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; } return lo; }
+  /* ตึกทับเขตทางรถไฟไหม: ไล่จุดตามรางช่วงที่ตึกครอบคลุม แล้วดูว่าจุดในแนวกว้างของทางคู่อยู่ในผังตึกหรือเปล่า
+     ใกล้สถานียกระดับใช้เขตกว้างขึ้น (ผังอาคารสถานีจริงจากแผนที่จะครอบรางพอดี — เกมสร้างตัวสถานีเองอยู่แล้ว) */
+  const OFF_TRACK = [4.5, 2.2, 0, -2.1, -4.2, -6.4, -8.7], OFF_STATION = [18, 14, 10, 7, -11, -14, -18, -22];
+  const insidePoly = (pts, x, y) => {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const a = pts[i], b = pts[j];
+      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+    }
+    return inside;
+  };
+  function onTrack(pts, cx, cy, sMid) {
+    const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    const rad = Math.max(...pts.map((p) => Math.hypot(p[0] - mx, p[1] - my)));
+    const t0 = trackPoint(Math.max(0, Math.min(geo.total, sMid)));
+    if (Math.hypot(t0.x - cx - mx, t0.y - cy - my) > rad + 60) return false;   // ห่างรางเกินกว่าจะแตะกันได้
+    for (let s = Math.max(0, sMid - rad - 12); s <= Math.min(geo.total, sMid + rad + 12); s += 3) {
+      const t = trackPoint(s), sn = Math.sin(t.th), cs = Math.cos(t.th), x = t.x - cx, y = t.y - cy;
+      const hit = (o) => insidePoly(pts, x - sn * o, y + cs * o);
+      if (OFF_TRACK.some(hit)) return true;
+      if ((geo.flag(s) & 4) && geo.stations.some((st) => Math.abs(st.s - s) < 120) && OFF_STATION.some(hit)) return true;
+    }
+    // ผังเล็ก/แคบที่อยู่ระหว่างจุดตรวจ: ดูจากมุมตึกด้วย
+    return pts.some(([px, py]) => { const dx = px + cx - t0.x, dy = py + cy - t0.y, a = dx * Math.cos(t0.th) + dy * Math.sin(t0.th), o = -dx * Math.sin(t0.th) + dy * Math.cos(t0.th); return Math.abs(a) < 25 && o < 4.5 && o > -8.7; });
+  }
   // ตึกในช่วง s0..s1 รวมเป็นก้อนเดียวต่อวัสดุ (ผนังคอนกรีต / ผนังกระจก / หลังคา)
   const bucket = () => ({ pos: [], nrm: [], uv: [], col: [] });
   function addBuildings(g, s0, s1, cx, cy) {
@@ -183,6 +208,7 @@ export function createWorld(host, api) {
       if (TERM && B.s[i] < 660) { const t = tpe(B.s[i]), dx = wx - t.x, dy = wy - t.y; if (inTermZone(B.s[i] + dx * Math.cos(t.th) + dy * Math.sin(t.th), -dx * Math.sin(t.th) + dy * Math.cos(t.th))) continue; }   // พื้นที่สถานีหัวลำโพง
       let pts = []; for (let j = B.o[i]; j < B.o[i + 1]; j++) pts.push([bx + B.p[j * 2] / 10, by + B.p[j * 2 + 1] / 10]);
       if (APH && Math.abs(B.s[i] - APH.s) < 900 && aphBlocks(pts, cx, cy)) continue;   // พื้นที่สถานีกรุงเทพอภิวัฒน์
+      if (onTrack(pts, cx, cy, B.s[i])) continue;   // ไม่ให้ขบวนรถวิ่งทะลุตึก
       emitBuilding(bk, pts, geo.ground(B.s[i]) - 0.4, B.h[i], ((i * 2654435761) >>> 0) / 4294967296, B.k[i] === 1);
     }
     flushBuildings(g, bk);
@@ -906,6 +932,7 @@ export function createWorld(host, api) {
       placed.push([x, y, rad]); n++;
       const th = p.th + (along ? 0 : (r() - 0.5) * 0.8), c = Math.cos(th), sn = Math.sin(th);
       const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => [x + a * c - b * sn, y + a * sn + b * c]);
+      if (onTrack(pts, cx, cy, p.s)) continue;
       emitBuilding(bk, pts, p.gz - 2.0, H + 1.6, r(), house);
     }
     flushBuildings(g, bk);
@@ -1322,6 +1349,7 @@ export function createWorld(host, api) {
       const th = p.th + (r() < 0.8 ? 0 : (r() - 0.5) * 0.7), c = Math.cos(th), s = Math.sin(th);
       const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => [x + a * c - b * s, y + a * s + b * c]);
       if (APH && Math.abs(p.s - APH.s) < 900 && aphBlocks(pts, cx, cy)) continue;
+      if (onTrack(pts, cx, cy, p.s)) continue;
       emitBuilding(bk, pts, p.gz - 0.4, H, r(), house);
     }
     flushBuildings(g, bk);
