@@ -29,6 +29,22 @@ const LAT = new Float64Array(N), LON = new Float64Array(N), Z = new Float32Array
 { let a = 0, b = 0, c = 0; for (let i = 0; i < N; i++) { a += LINE.lat[i]; b += LINE.lon[i]; c += LINE.z[i]; LAT[i] = a / (LINE.q || 1e5); LON[i] = b / (LINE.q || 1e5); Z[i] = c / 10; } }
 { let g = 0; for (let i = 0; i < N; i++) { if (LINE.g) { g += LINE.g[i]; GZ[i] = g / 10; } else GZ[i] = Z[i]; } }   // ระดับพื้นดิน (ต่างจากราง = ทางยกระดับ/ใต้ดิน)
 const TOTAL = (N - 1) * STEP;
+/* ---------------- ทางยกระดับสายเหนือ: สามเสน → กรุงเทพอภิวัฒน์ (ชั้น 2) → ก่อนรังสิต ----------------
+   เริ่มไต่ขึ้นหลังพ้นชานชาลาสามเสน สูง 12 ม. จากพื้น (ชันสุด ~0.9%) และลงถึงพื้นก่อนชานชาลารังสิต
+   Z = ระดับราง (บวกความสูง) · GZ = พื้นดินเดิม · ธง 4 = ทางยกระดับ (ล้างธงสะพาน/อุโมงค์เดิมในช่วงนี้) */
+const VIA_H = 12;
+let VIA = null;
+if (LINE_ID === "north") {
+  const at = (n) => LINE.st.find((st) => st.n === n);
+  const a = at("สามเสน").s + 150, d = at("รังสิต").s - 310;
+  VIA = { up0: a, up1: a + 2000, dn0: d - 1600, dn1: d };
+  const sm = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  for (let i = Math.ceil(VIA.up0 / STEP); i * STEP < VIA.dn1; i++) {
+    const s = i * STEP, h = VIA_H * sm((s - VIA.up0) / (VIA.up1 - VIA.up0)) * (1 - sm((s - VIA.dn0) / (VIA.dn1 - VIA.dn0)));
+    Z[i] += h; LINE.f[i] = h >= 4.5 ? 4 : 0;
+  }
+  const old = at("ชุมทางบางซื่อ"); if (old) old.gone = true;   // สถานีเดิมปิดแล้ว ขบวนขึ้นทางยกระดับเข้าอภิวัฒน์
+}
 // หัวลำโพง: ข้อมูล OSM ติดป้าย "อุโมงค์" ตรงช่วงหลังคาสถานีปลายราง (ไม่ใช่อุโมงค์จริง) → เคยทำให้ท้ายขบวนยาวจมดิน/อยู่ในท่ออุโมงค์ตอนเริ่มเกม
 if (LINE.st[0] && LINE.st[0].n === "กรุงเทพ") for (let i = 0; i * STEP < 300 && (LINE.f[i] & 1); i++) LINE.f[i] &= ~1;
 // สายสนามบิน ทางลาดอุรุพงษ์ → พญาไท (แนวสมมติ): ทางลาดตรงกับทางยกระดับขนานกันแต่ห่างกัน ~11.5 ม.
@@ -292,6 +308,7 @@ function stopsFor() {
   return geo.stations.filter((st, i) => {
     if (st === a || st.s < lo || st.s > hi) return false;
     if (st === b) return true;
+    if (st.gone) return false;
     if (S.stopMode === "none") return false;
     if (S.stopMode === "all") return true;
     if (tr.stopMin === 0) return true;
@@ -899,7 +916,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261130-8");
+    const mod = await import("./train_sim_3d.js?v=20261201-1");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก
@@ -907,7 +924,7 @@ async function start() {
     const grand = LINE_ID === "arl" ? { name: "สุวรรณภูมิ", s0: 31720, s1: TOTAL - 6 } : null;
     const xb = LINE.xb ? { n: LINE.xb.n, e: LINE.xb.e, side: LINE.xb.side, dbl: LINE.xb.dbl, s: LINE.xb.s, lat: LINE.xb.lat.map((v) => v / 1e6), lon: LINE.xb.lon.map((v) => v / 1e6) } : null;   // ชุมทางยมราช: อีกสายที่แยกออกไป
     const term = geo.stations[0] && geo.stations[0].n === "กรุงเทพ" ? { name: "กรุงเทพ" } : null;   // สถานีหัวลำโพง (จุดเริ่ม)
-    world = mod.createWorld($("view"), { geo, bld, branch, grand, xb, term, towns: LINE_ID === "north", roads: roadsFor(), urban: (a, b) => LINE_ID === "arl" || countBld(bld, a, b) > 25, electric: () => !!TRAINS[S.type].electric });
+    world = mod.createWorld($("view"), { geo, bld, branch, grand, xb, term, towns: LINE_ID === "north", via: VIA, roads: roadsFor(), urban: (a, b) => LINE_ID === "arl" || countBld(bld, a, b) > 25, electric: () => !!TRAINS[S.type].electric });
     window.addEventListener("resize", () => world.resize());
     world.setEnv({ tod: S.tod, wx: S.wx });
   } catch (e) { console.error(e); flash("โหลดกราฟิก 3 มิติไม่สำเร็จ — ยังขับได้จากหน้าปัดและแผนที่", "", 6000); }
