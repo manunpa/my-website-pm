@@ -2668,6 +2668,14 @@ export function createWorld(host, api) {
   el.addEventListener("wheel", (e) => { e.preventDefault(); if (view.mode === "cab") cam.fov = Math.max(30, Math.min(95, cam.fov + e.deltaY * 0.03)); else view.dist = Math.max(15, Math.min(900, view.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
   function setCam(m) { view.mode = m; view.pos = null; view.th = undefined; view.trackSpot = null; view.yaw = 0; view.pitch = 0; cam.fov = m === "cab" ? 62 : 55; view.dist = m === "drone" ? 160 : m === "side" ? 24 : 55; }
 
+  // จุดมองเหนือจมูกรถ: ยิงลงบนหัวรถ (ที่ตำแหน่ง 0) หาความสูงผิวบนช่วงหน้าจุดมอง แล้วยกตาขึ้นพ้นผิว
+  function noseEye(lead) {
+    const probe = lead.g.clone(true); probe.position.set(0, 0, 0); probe.rotation.set(0, 0, 0); probe.updateMatrixWorld(true);
+    const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), x = lead.len / 2 - 6;
+    const top = (px) => { rc.set(new THREE.Vector3(px, 12, 0.02), down); const h = rc.intersectObject(probe, true)[0]; return h ? h.point.y : 0; };
+    return { x, y: Math.max(top(x), top(x + 0.5), top(x + 1), 2.4) + 0.62 };
+  }
+
   /* ---------------- เฟรม ---------------- */
   let W = 1, H = 1;
   function resize() { const r = host.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); renderer.setSize(W, H, false); renderer.domElement.style.width = "100%"; renderer.domElement.style.height = "100%"; }
@@ -2721,17 +2729,22 @@ export function createWorld(host, api) {
     // ทิศหน้ารถ/ความชันตามทิศที่วิ่ง (ขากลับ = หันกลับ 180°)
     const hd = DIR > 0 ? t0.th : t0.th + Math.PI, hp = DIR * t0.pitch;
     if (view.mode === "cab") {
-      const ex = st.train.eyeX !== undefined ? st.train.eyeX : lead.len / 2 - 1.6, ey = st.train.eye;
-      const v = new THREE.Vector3(ex, ey, -0.45).applyEuler(lead.g.rotation).add(lead.g.position);
+      // จุดมองอยู่ปลายหน้าสุดของหัวขบวน: ตัวถังเป็นเปลือกกลวง ถ้ามองจากข้างในจะเห็นหัวรถแหว่ง/โคมไฟบังจอ
+      // รถความเร็วสูง: นั่งสูงเหนือสันจมูกเล็กน้อย มองข้ามจมูกรถตัวเองไปข้างหน้า (วัดความสูงผิวจมูกจากโมเดลจริงของแต่ละลาย)
+      const hsr = st.train.kind === "hsr";
+      if (hsr && view.noseKey !== carsKey) { view.noseKey = carsKey; view.nose = noseEye(lead); }
+      const ex = hsr ? view.nose.x : lead.len / 2 + 0.05, ey = hsr ? view.nose.y : st.train.eye;
+      const v = new THREE.Vector3(ex, ey, hsr ? 0 : -0.45).applyEuler(lead.g.rotation).add(lead.g.position);
       cam.position.copy(v);
       const sw = APH && aphN ? Math.atan2(Math.sin(lead.g.rotation.y - hd), Math.cos(lead.g.rotation.y - hd)) : 0;
-      const yaw = hd + sw + view.yaw, pitch = view.pitch - 0.04 + hp;
+      const yaw = hd + sw + view.yaw, pitch = view.pitch - (hsr ? 0.17 : 0.04) + hp;
       cam.up.set(0, 1, 0);
       cam.lookAt(v.x + Math.cos(yaw) * Math.cos(pitch), v.y + Math.sin(pitch), v.z - Math.sin(yaw) * Math.cos(pitch));
       // ห้องคนขับเอียงไปกับตัวรถในโค้งยกระดับ → เห็นขอบฟ้าเอียงเหมือนนั่งอยู่บนรถจริง
       const lr = lead.roll || 0;
       cam.rotateZ(-lr);
-      cab.visible = true; cab.position.copy(v); cab.rotation.set(lr, hd + sw, 0, "YXZ");
+      cab.visible = !hsr; cab.position.copy(v);   // แผงคอนโซลทึบบังจมูก → ซ่อนในรถความเร็วสูง
+      cab.rotation.set(lr, hd + sw, 0, "YXZ");
       cab.children.forEach((m) => { m.visible = true; });
       cab.position.add(new THREE.Vector3(Math.cos(hd + sw) * 0.9, -0.15, -Math.sin(hd + sw) * 0.9));
     } else {

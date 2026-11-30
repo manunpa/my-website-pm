@@ -138,7 +138,7 @@ function makeTrain(k, n) {
     t = { name: `รถจักรดีเซล + ตู้โดยสาร ${n} คัน`, sub: `ขบวนรถเร็ว/ด่วน · ${fmtN(mt)} ตัน · 2,400 kW`, kind: "diesel",
       mass: mt * 1e3, power: 2000e3, fmax: 380e3, adhMass: 88e3, vDesign: 120 / KMH, rot: 1.06, hcg: 1.8,
       A: mt * 12, B: mt * 0.35, bServ: 0.85, bEmer: 1.25, airLag: 1.6 + n * 0.13, dyn: 0, regen: false, tracLag: 2.5,
-      stopMin: 1, dwell: 60, eye: 3.7, eyeX: 9.8, dial: 160 };   // eyeX: จุดมองอยู่หน้าโคมไฟหัวรถ (ไม่ให้โคมบังเป็นวงกลมขาว)
+      stopMin: 1, dwell: 60, eye: 3.7, dial: 160 };
   } else if (k === "lux") {
     // ขบวนหรู: หัวจักรดีเซลทรงลู่ลม + ตู้นอน ตู้เสบียงกลางขบวน ตู้ชมวิวระเบียงเปิดท้ายขบวน (ตู้หนักกว่าปกติ ที่นั่งน้อย ห้องกว้าง)
     const mid = Math.floor(n / 2);
@@ -170,14 +170,14 @@ function makeTrain(k, n) {
     t = { name: `รถไฟความเร็วสูง 350 ปีกแดง ${n} คัน`, sub: `เร็วสูงสุด 300+ กม./ชม. · ${fmtN(mt)} ตัน · ${fmtN(1250 * n)} kW`, kind: "hsr",
       mass: mt * 1e3, power: 1250e3 * n, fmax: 40e3 * n, adhMass: mt * 1e3 * 0.5, vDesign: 350 / KMH, rot: 1.05, hcg: 1.45,
       A: mt * 8, B: mt * 0.18, bServ: 0.95, bEmer: 1.35, airLag: 0.6 + n * 0.03, dyn: 1100e3 * n, regen: true, tracLag: 0.35,
-      stopMin: 2, dwell: 60, eye: 3.2, eyeX: 6.4, dial: 400, electric: true, aero: [1.6, 0.0085] };
+      stopMin: 2, dwell: 60, eye: 3.2, dial: 400, electric: true, aero: [1.6, 0.0085] };
   } else {
     list = [{ type: "hsrNose", len: 27, style: hsrStyle }].concat(Array.from({ length: n - 2 }, (_, i) => ({ type: "hsr", len: 25, panto: i % 3 === 2 ? 1 : 0, style: hsrStyle }))).concat([{ type: "hsrNose", len: 27, flip: 1, style: hsrStyle }]);
     const mt = 49 * n;
     t = { name: `รถไฟความเร็วสูง ${n} คัน`, sub: `จอดสถานีหลัก 12 แห่ง · ${fmtN(mt)} ตัน · ${fmtN(960 * n)} kW`, kind: "hsr",
       mass: mt * 1e3, power: 960e3 * n, fmax: 30e3 * n, adhMass: mt * 1e3 * 0.53, vDesign: 250 / KMH, rot: 1.05, hcg: 1.5,
       A: mt * 9, B: mt * 0.2, bServ: 0.9, bEmer: 1.3, airLag: 0.6 + n * 0.03, dyn: 800e3 * n, regen: true, tracLag: 0.4,
-      stopMin: 2, dwell: 60, eye: 3.2, eyeX: 6.4, dial: 320, electric: true };
+      stopMin: 2, dwell: 60, eye: 3.2, dial: 320, electric: true };
   }
   t.cars = consist(list); t.n = n;
   const last = t.cars[t.cars.length - 1]; t.length = last.off + last.len / 2;
@@ -944,7 +944,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261201-8");
+    const mod = await import("./train_sim_3d.js?v=20261201-10");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก
