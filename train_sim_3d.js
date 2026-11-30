@@ -1417,6 +1417,89 @@ export function createWorld(host, api) {
     }
     sl.receiveShadow = true; g.add(sl);
   }
+  /* ---------------- สะพานเหล็กโครงถักสีดำ ตามรูปสะพานรถไฟจริง ----------------
+     โครงถักแบบวิ่งลอด แยกรางละหนึ่งชุด: เสาปลายเอียง · คานบน-ล่าง · เสาตั้ง + ค้ำทแยง · โครงไขว้เหนือหัว
+     แผ่นเหล็กประกับตรงรอยต่อ · ทางเดินตะแกรง + ราวกันตกเตี้ยสองข้าง · ช่วงยาวแบ่งเป็นช่วงละไม่เกิน ~52 ม. */
+  let bridgeRuns = null, BRM = null;
+  function runsOfBridge() {
+    if (bridgeRuns) return bridgeRuns;
+    bridgeRuns = []; let a = null;
+    for (let s = 0; s <= geo.total + 25; s += 25) {
+      const on = s <= geo.total && (geo.flag(s) & 2) !== 0;
+      if (on && a === null) a = s;
+      if (!on && a !== null) { bridgeRuns.push([Math.max(0, a - 12.5), s - 12.5]); a = null; }
+    }
+    return bridgeRuns;
+  }
+  function bridgeMats() {
+    if (BRM) return BRM;
+    BRM = { steel: mat(0x2c2f33, { metalness: 0.55, roughness: 0.52 }), plate: mat(0x3d4146, { metalness: 0.55, roughness: 0.5 }), deck: mat(0x55595e, { metalness: 0.5, roughness: 0.65 }) };
+    if (envTex) Object.values(BRM).forEach((m) => { m.envMap = envTex; });
+    Object.values(BRM).forEach((m) => trainMats.push(m));
+    return BRM;
+  }
+  function steelBridge(g, P, s0, s1, cx, cy) {
+    const BM = bridgeMats(), H = 6.9, W = 1.98;
+    const lists = { steel: [], plate: [], deck: [] };
+    const own = (s) => s >= s0 && s < s1;
+    const pt = (s, o, h) => { const t = trackPoint(Math.max(0, Math.min(geo.total, s))); return new THREE.Vector3(t.x - cx - Math.sin(t.th) * o, t.z + h, -(t.y - cy + Math.cos(t.th) * o)); };
+    const X = new THREE.Vector3(1, 0, 0), d = new THREE.Vector3();
+    // ชิ้นเหล็กจากจุด a ไป b: หนา t (แนวดิ่ง) กว้าง w (แนวราบ)
+    const bar = (kind, a, b, t, w = t) => {
+      d.subVectors(b, a); const len = d.length(); if (len < 0.01) return;
+      const q = new THREE.Quaternion().setFromUnitVectors(X, d.normalize());
+      lists[kind].push(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), q, new THREE.Vector3(len, t, w)));
+    };
+    runsOfBridge().forEach(([a, b]) => {
+      if (b < s0 || a > s1) return;
+      const nSpan = Math.max(1, Math.ceil((b - a) / 52)), span = (b - a) / nSpan;
+      for (let k = 0; k < nSpan; k++) {
+        const A = a + k * span, n = Math.max(4, Math.round(span / 6) & ~1), pl = span / n;   // จำนวนช่องเป็นเลขคู่ → ค้ำทแยงสมมาตร
+        [0, -DT].forEach((oc) => {
+          for (let i = 0; i < n; i++) {
+            const sa = A + i * pl, sb = sa + pl; if (!own((sa + sb) / 2)) continue;
+            [-W, W].forEach((side) => {
+              const o = oc + side;
+              bar('steel', pt(sa, o, -0.55), pt(sb, o, -0.55), 0.55, 0.26);                       // คานล่าง
+              if (i > 0 && i < n - 1) bar('steel', pt(sa, o, H), pt(sb, o, H), 0.36, 0.3);          // คานบน
+              if (i === 0) bar('plate', pt(sa, o, -0.4), pt(sb, o, H), 0.34, 0.34);                // เสาปลายเอียง
+              else if (i === n - 1) { bar('plate', pt(sb, o, -0.4), pt(sa, o, H), 0.34, 0.34); }
+              else if (i < n / 2) bar('steel', pt(sa, o, H), pt(sb, o, -0.4), 0.2, 0.2);            // ค้ำทแยง (ลาดเข้าหากลางช่วง)
+              else bar('steel', pt(sa, o, -0.4), pt(sb, o, H), 0.2, 0.2);
+              if (i >= 1) bar('steel', pt(sa, o, -0.4), pt(sa, o, H), 0.2, 0.24);                   // เสาตั้ง
+              if (i >= 1) { const m = pt(sa, o, H - 0.22), t = pt(sa + 0.6, o, H - 0.22); bar('plate', m.clone().multiplyScalar(2).sub(t), t, 0.62, 0.34); }   // ประกับบน
+              if (i >= 1) bar('plate', pt(sa - 0.55, o, -0.25), pt(sa + 0.55, o, -0.25), 0.46, 0.32);                                                        // ประกับล่าง
+              // ราวกันตกเตี้ยด้านในโครง
+              const ro = oc + Math.sign(side) * 1.78;
+              bar('steel', pt(sa, ro, 1.0), pt(sb, ro, 1.0), 0.06); bar('steel', pt(sa, ro, 0.55), pt(sb, ro, 0.55), 0.04);
+              for (let u = 0; u < 4; u++) bar('steel', pt(sa + u * pl / 4, ro, -0.08), pt(sa + u * pl / 4, ro, 1.0), 0.045);
+              // ทางเดินตะแกรง + คานรับราง
+              bar('deck', pt(sa, oc + Math.sign(side) * 1.36, -0.06), pt(sb, oc + Math.sign(side) * 1.36, -0.06), 0.06, 0.8);
+              bar('steel', pt(sa, oc + Math.sign(side) * 0.5, -0.34), pt(sb, oc + Math.sign(side) * 0.5, -0.34), 0.5, 0.18);
+            });
+            bar('deck', pt(sa, oc, 0.05), pt(sb, oc, 0.05), 0.03, 0.5);                             // แผ่นเหล็กกลางราง
+            bar('steel', pt(sa, oc - W, -0.65), pt(sa, oc + W, -0.65), 0.35, 0.24);                 // คานขวางพื้น
+            // โครงเหนือหัว: คานขวาง + ไขว้ X
+            if (i >= 1) { bar('steel', pt(sa, oc - W, H), pt(sa, oc + W, H), 0.24, 0.2); bar('steel', pt(sa, oc - W, H - 0.9), pt(sa, oc - W + 0.8, H), 0.12); bar('steel', pt(sa, oc + W, H - 0.9), pt(sa, oc + W - 0.8, H), 0.12); }
+            if (i >= 1 && i < n - 1) { bar('steel', pt(sa, oc - W, H + 0.1), pt(sb, oc + W, H + 0.1), 0.1); bar('steel', pt(sa, oc + W, H + 0.1), pt(sb, oc - W, H + 0.1), 0.1); }
+            if (i === n - 1) bar('steel', pt(sa, oc - W, H), pt(sa, oc + W, H), 0.3, 0.24);
+          }
+        });
+        // ตอม่อคอนกรีตที่ปลายแต่ละช่วง (รับทั้งสองราง)
+        [A, k === nSpan - 1 ? b : null].forEach((sp) => {
+          if (sp === null || !own(sp)) return;
+          const t = trackPoint(Math.max(0, Math.min(geo.total, sp))), top = pt(sp, -DT / 2, -0.85), hgt = 16;
+          const pier = new THREE.Mesh(geoBox, M.concrete); pier.scale.set(2.2, hgt, DT + 5); pier.position.set(top.x, top.y - hgt / 2, top.z); pier.rotation.y = t.th; pier.castShadow = true; g.add(pier);
+        });
+      }
+    });
+    Object.entries(lists).forEach(([kind, list]) => {
+      if (!list.length) return;
+      const im = new THREE.InstancedMesh(geoBox, BM[kind], list.length); list.forEach((m, i) => im.setMatrixAt(i, m));
+      im.castShadow = kind !== 'deck'; im.receiveShadow = true; im.frustumCulled = false; g.add(im);
+    });
+  }
+
   function buildChunk(ci) {
     const s0 = ci * CHUNK, s1 = Math.min(geo.total, s0 + CHUNK);
     if (s0 >= geo.total) return null;
@@ -1486,7 +1569,10 @@ export function createWorld(host, api) {
     if (bridgeIdx.length > 2) {
       const p = bridgeIdx[Math.floor(bridgeIdx.length / 2)];
       const w = new THREE.Mesh(new THREE.PlaneGeometry(bridgeIdx.length * 5 + 30, 260), M.water);
-      w.rotation.x = -Math.PI / 2; w.rotation.z = p.th + Math.PI / 2; w.position.set(p.x, p.z - 11, -p.y); g.add(w);
+      // ในเมือง: พื้นดินเรียบ → ผิวคลองอยู่เหนือพื้นเล็กน้อยให้มองเห็น · นอกเมือง: น้ำอยู่ก้นร่องเหมือนเดิม
+      if (urban) w.scale.x = Math.max(0.3, (bridgeIdx.length * 5 - 12) / (bridgeIdx.length * 5 + 30));
+      w.rotation.x = -Math.PI / 2; w.rotation.z = p.th;   // ด้านสั้นตามแนวราง ด้านยาวขวางราง (ลำน้ำตัดผ่านใต้สะพาน)
+      w.position.set(p.x, urban ? p.gz - 0.2 : p.z - 11, -p.y); g.add(w);
     }
     // --- หินโรยทาง (ไม่มีบนสะพาน)
     // หน้าหินโรยทางเอียงตามยกโค้งของแต่ละราง (ขอบนอกบ่าหินคงเดิม)
@@ -1509,29 +1595,8 @@ export function createWorld(host, api) {
     // --- รางที่ 2 (ทางคู่ ขาล่อง) ขวามือ 4.2 ม. — ช่วงทางยกระดับมีรางคู่ของตัวเองอยู่แล้ว
     { let run = []; const flush = () => { if (run.length > 1) trackAt(g, run, -DT, (p) => p.z, cx, cy, true); run = []; };
       P.forEach((p) => { if (isV(p)) flush(); else run.push(p); }); flush(); }
-    // --- สะพานเหล็กโครงถัก + ตอม่อ
-    if (bridgeIdx.length > 1) {
-      const deck = ribbon(bridgeIdx.map((p) => [off(p, -DT - 2.2, -0.05), off(p, 2.2, -0.05)])); g.add(new THREE.Mesh(deck, M.steel));
-      const under = ribbon(bridgeIdx.map((p) => [off(p, -DT - 2.2, -1.2), off(p, 2.2, -1.2)])); g.add(new THREE.Mesh(under, M.steel));
-      [2.3, -DT - 2.3].forEach((o) => {
-        const chordTop = ribbon(bridgeIdx.map((p) => [off(p, o, 5.6), off(p, o, 6.0)]));
-        const chordBot = ribbon(bridgeIdx.map((p) => [off(p, o, -1.2), off(p, o, 0.3)]));
-        g.add(new THREE.Mesh(chordTop, M.steelRed), new THREE.Mesh(chordBot, M.steelRed));
-      });
-      const nD = bridgeIdx.length * 2;
-      const diag = new THREE.InstancedMesh(geoBox, M.steelRed, nD * 2); let k = 0;
-      bridgeIdx.forEach((p, i) => [2.3, -DT - 2.3].forEach((o) => {
-        const [x, y, z] = off(p, o, 2.4);
-        eu.set(0, p.th, (i % 2 ? 1 : -1) * 0.78, "YXZ"); q.setFromEuler(eu);
-        m4.compose(v3.set(x, z, -y), q, sc.set(0.18, 7.2, 0.18)); diag.setMatrixAt(k++, m4);
-      }));
-      diag.count = k; diag.castShadow = true; g.add(diag);
-      for (let i = 0; i < bridgeIdx.length; i += 6) {
-        const p = bridgeIdx[i], hgt = 16;
-        const [px, py] = off(p, -DT / 2);
-        const pier = new THREE.Mesh(geoBox, M.concrete); pier.scale.set(2.2, hgt, 5 + DT); pier.position.set(px, p.z - 1.2 - hgt / 2, -py); pier.rotation.y = p.th; pier.castShadow = true; g.add(pier);
-      }
-    }
+    // --- สะพานเหล็กโครงถักสีดำ (ข้ามคลอง/แม่น้ำ) + ตอม่อ
+    if (bridgeIdx.length > 1) steelBridge(g, P, s0, s1, cx, cy);
     // --- อุโมงค์: ผนังโค้ง + ไฟ + ปากอุโมงค์
     const tun = P.filter((p) => isT(p) && !(G && p.s > G.s0 + 0.5 && p.s < G.s1 + 30));   // โถงสถานีใหญ่แทนอุโมงค์
     if (tun.length > 1) {
