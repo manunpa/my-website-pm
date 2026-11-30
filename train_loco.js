@@ -15,8 +15,17 @@ export const LOCO_MODELS = {
   mine: { name: "MINE แบตเตอรี่", note: "รถจักรไฟฟ้าแบตเตอรี่ ขาว–เขียว" }
 };
 
+export const COACH_MODELS = {
+  std: { name: "ดั้งเดิม", note: "ตู้ครีม คาดน้ำเงิน–แดง แบบเดิมของเกม" },
+  steel: { name: "สเตนเลส", note: "สีเงิน คาดแดง 2 เส้น หน้าต่างมุมมน" },
+  third: { name: "ชั้น 3 แดง", note: "บานเย็น แถบหน้าต่างขาว เส้นเหลือง" },
+  second: { name: "ปรับอากาศ ชั้น 2", note: "ขาว–เลือดหมู เส้นเหลือง มีป้ายชั้น" },
+  sleeper: { name: "ตู้นอนม่วง", note: "ม่วง คาดม่วงอ่อน ท้องสเตนเลสลอนลูกฟูก" },
+  crrc: { name: "รุ่นใหม่ เงิน–แดง", note: "เงิน แผงแดงเฉียงหัวท้าย แอร์บนหลังคา ตู้กลางเป็นตู้เสบียง" }
+};
+
 export function createLocoBuilder(k) {
-  const { THREE, mat, box, rod, lamp, lampW, lampR, trainMats, frameM, wheelM, envMap } = k;
+  const { THREE, mat, box, rod, lamp, lampW, lampR, trainMats, litMats, bogie, frameM, wheelM, envMap } = k;
   const PX = 80, Y0 = 1.38;
   const FONT = "'IBM Plex Sans Thai', system-ui, sans-serif";
 
@@ -373,7 +382,7 @@ export function createLocoBuilder(k) {
     cache.set(key, r); return r;
   }
 
-  return function build(gp, len, key) {
+  function build(gp, len, key) {
     if (!STYLES[key]) return false;
     const { S, mats } = parts(key), half = Math.min(S.half, len / 2 - 0.55), top = S.levels[S.levels.length - 1][0];
     shell(gp, half, S.levels, S.fold, mats);
@@ -397,5 +406,144 @@ export function createLocoBuilder(k) {
       if (S.horn) horns(gp, d * (half - inset(top) - 0.9), top + 0.05, 0, d);
     });
     return true;
+  }
+
+  /* =====================================================================
+     ตู้โดยสารตามรูปถ่ายจริง · หน้าตัดหลังคาโค้ง ยาว 20.5 ม. กว้าง 2.9 ม.
+     ประตูอยู่หัว–ท้ายตรงตำแหน่งเดียวกับตู้เดิม (บานเลื่อนในเกมจึงตรงกับลาย)
+     ===================================================================== */
+  const CY0 = 1.15, CYS = 3.55, HW = 1.45;
+  // หน้าต่าง: วาดทั้งลายสีและหน้ากากแสงไฟตอนกลางคืน
+  function win(P, lit, x0, x1, y0, y1, o = {}) {
+    P.glass(x0, x1, y0, y1, o.r === undefined ? 0.1 : o.r, o.frame || "#3a3d42");
+    if (o.sash) P.rect(x0, x1, y1 - 0.3, y1 - 0.25, "#e8e6e0");
+    if (o.mid) P.rect((x0 + x1) / 2 - 0.02, (x0 + x1) / 2 + 0.02, y0, y1, "#c9ccd0");
+    lit.push([x0, x1, y0, y1]);
+  }
+  const corrugate = (P, y0, y1, light, dark) => { for (let y = y0; y < y1 - 0.02; y += 0.09) { P.band(y, y + 0.025, light); P.band(y + 0.025, y + 0.045, dark); } };
+  const endDoors = (P, h, col) => [[-h + 0.75, -h + 1.75], [h - 1.75, h - 0.75]].forEach(([a, b]) => { P.rect(a - 0.05, b + 0.05, 1.25, 3.5, "#17181a"); P.rect(a, b, 1.3, 3.45, col); P.glass(a + 0.28, b - 0.28, 2.5, 3.2, 0.1); });
+
+  const COACHES = {
+    steel: {
+      door: 0xb9bdc1, roof: 0xaeb3b8, end: "#b9bdc1", ac: 2, metal: 0.55,
+      side(P, h, lit) {
+        P.fill("#c3c6c9"); corrugate(P, 3.2, 3.55, "#dfe1e3", "#a4a8ac"); corrugate(P, 1.15, 1.55, "#dfe1e3", "#a4a8ac");
+        P.band(2.02, 2.15, "#8f1d28"); P.band(1.68, 1.84, "#e2656c");
+        for (let i = 0; i < 4; i++) win(P, lit, -h + 2.35 + i * 2.2, -h + 3.85 + i * 2.2, 2.42, 3.12, { r: 0.16, frame: "#e4e6e8" });
+        for (let i = 0; i < 6; i++) win(P, lit, 0.75 + i * 1.15, 1.55 + i * 1.15, 2.45, 3.08, { r: 0.14, frame: "#e4e6e8" });
+        endDoors(P, h, "#b9bdc1"); P.dirt(0.14);
+      }
+    },
+    third: {
+      door: 0xb0155c, roof: 0xb4b7ba, end: "#b0155c", ac: 1,
+      side(P, h, lit) {
+        P.fill("#b0155c"); P.band(2.2, 3.32, "#efede8");
+        P.band(2.04, 2.15, "#f2b315"); P.band(3.38, 3.47, "#f2b315");
+        for (let i = 0; i < 12; i++) { const x = -h + 2.1 + i * 1.36; win(P, lit, x, x + 1.02, 2.36, 3.16, { sash: true, r: 0.08 }); }
+        P.text("3", -h + 6.01, 2.76, 0.34, "#222", { max: 0.28 });   // เลขชั้นบนเสาระหว่างหน้าต่าง
+        P.round(1.4, 2.5, 1.9, 2.04, 0.02, "#e9e6df");
+        endDoors(P, h, "#b0155c"); P.dirt(0.16);
+      }
+    },
+    second: {
+      door: 0x7c1530, roof: 0xa9adb2, end: "#efede8", ac: 4,
+      side(P, h, lit) {
+        P.fill("#efede8"); P.band(3.28, 3.55, "#7c1530"); P.band(1.15, 1.58, "#7c1530");
+        P.band(2.12, 2.2, "#7c1530"); P.band(2.0, 2.07, "#f2b315"); P.band(1.92, 2.0, "#7c1530"); P.band(1.72, 1.78, "#7c1530");
+        P.band(3.36, 3.43, "#f2b315");
+        for (let i = 0; i < 12; i++) { const x = -h + 2.15 + i * 1.35; win(P, lit, x, x + 1.0, 2.34, 3.18, { sash: true, r: 0.06 }); }
+        P.rect(-2.9, 2.9, 3.3, 3.52, "#7c1530"); P.text("รถนั่งปรับอากาศชั้น 2", 0, 3.41, 0.2, "#fff", { max: 5.4 });
+        endDoors(P, h, "#7c1530"); P.dirt(0.15);
+      }
+    },
+    sleeper: {
+      door: 0x4b2a78, roof: 0x9fa3a8, end: "#4b2a78", ac: 2, endEdge: "#e8a21a",
+      side(P, h, lit) {
+        P.fill("#4b2a78"); P.band(3.2, 3.34, "#b57ad6"); corrugate(P, 3.38, 3.55, "#d8dadd", "#9a9ea3");
+        P.band(1.98, 2.16, "#b57ad6"); P.band(1.15, 1.94, "#c0c3c7"); corrugate(P, 1.18, 1.9, "#e0e2e4", "#9fa3a8");
+        P.louvre(-h + 2.0, -h + 2.55, 2.9, 3.14, "#35205a", "#150b2a");
+        win(P, lit, -h + 3.0, -h + 4.5, 2.36, 3.06, { r: 0.06, frame: "#b9bdc1" });
+        for (let x = -h + 3.2; x < -h + 4.5; x += 0.16) P.rect(x, x + 0.025, 2.36, 3.06, "#8d9196");
+        for (let i = 0; i < 8; i++) { const x = -0.9 + i * 1.18; win(P, lit, x, x + 0.9, 2.4, 3.0, { r: 0.14, frame: "#d8dadd", mid: false }); }
+        P.disc(-3.1, 2.84, 0.17, "#e8e6ee"); P.poly([[-3.55, 2.74], [-3.1, 2.62], [-2.65, 2.74], [-3.1, 2.7]], "#e8e6ee"); P.disc(-3.1, 2.84, 0.09, "#4b2a78");
+        P.text("SRT", -3.1, 2.42, 0.3, "#fff", { skew: 0.15 });
+        endDoors(P, h, "#4b2a78"); P.dirt(0.2);
+      }
+    },
+    crrc: {
+      door: 0xa3141f, roof: 0xd5d8db, end: "#c4c8cc", ac: 3, metal: 0.45, bellows: true,
+      side(P, h, lit, variant) {
+        P.fill("#d3d6d9"); corrugate(P, 3.22, 3.55, "#e9ebed", "#c0c4c8");
+        [1, -1].forEach((d) => P.poly([[d * h, 1.95], [d * (h - 5.0), 1.95], [d * (h - 3.7), 3.45], [d * h, 3.45]], "#a3141f"));
+        P.band(1.88, 1.96, "#e9ebed"); P.band(1.7, 1.86, "#ee7b78"); P.band(1.6, 1.68, "#e9ebed"); P.band(1.15, 1.58, "#a7acb1");
+        win(P, lit, -h + 2.15, -h + 3.05, 2.3, 3.2, { r: 0.14, frame: "#f4f5f6" });
+        win(P, lit, -h + 3.35, -h + 3.95, 2.3, 3.1, { r: 0.04, frame: "#f4f5f6" });
+        for (let i = 0; i < 7; i++) { const x = -h + 5.3 + i * 1.62; win(P, lit, x, x + 1.18, 2.38, 3.14, { r: 0.13, frame: "#f4f5f6" }); }
+        endDoors(P, h, "#a3141f");
+        if (variant === "dining") {   // สัญลักษณ์ช้อนส้อม
+          const x = h - 2.5; [-0.13, 0.13].forEach((dx) => P.rect(x + dx - 0.03, x + dx + 0.03, 2.55, 3.05, "#fff"));
+          [-0.2, -0.13, -0.06].forEach((dx) => P.rect(x + dx - 0.014, x + dx + 0.014, 2.9, 3.12, "#fff")); P.round(x + 0.08, x + 0.2, 2.86, 3.12, 0.05, "#fff");
+        } else P.text("♿", h - 2.45, 2.8, 0.42, "#fff");
+        P.text("2", -h + 4.5, 2.7, 0.4, "#fff"); P.text("บกข.ป.1101", h - 3.0, 1.38, 0.17, "#fff");
+        P.dirt(0.08);
+      }
+    }
   };
+
+  const coachCache = new Map();
+  function coachParts(key, len, variant) {
+    const id = key + len + (variant || ""); if (coachCache.has(id)) return coachCache.get(id);
+    const S = COACHES[key], h = len / 2, lit = [];
+    const sideT = paint(len, CY0, CYS, (P) => S.side(P, h, lit, variant));
+    const maskT = paint(len, CY0, CYS, (P) => { P.fill("#000"); lit.forEach(([a, b, c, d]) => P.rect(a, b, c, d, "#fff")); });
+    const endT = paint(HW * 2, CY0, 4.0, (P) => {
+      P.fill(S.end); if (S.endEdge) [-1, 1].forEach((d) => P.rect(d > 0 ? HW - 0.14 : -HW, d > 0 ? HW : -HW + 0.14, CY0, 3.6, S.endEdge));
+      P.round(-0.66, 0.66, 1.3, 3.5, 0.12, "#17181a"); P.rect(-0.52, -0.02, 1.38, 3.36, "#d9dcde"); P.rect(0.02, 0.52, 1.38, 3.36, "#d9dcde");
+      [-0.4, 0.14].forEach((x) => P.glass(x, x + 0.26, 2.45, 3.15, 0.05));
+      [-1, 1].forEach((d) => { P.round(d * 1.05 - 0.16, d * 1.05 + 0.16, 2.35, 2.75, 0.04, "#9aa0a6"); P.disc(d * 1.05, 2.12, 0.08, "#b3121a"); });
+      P.dirt(0.2);
+    });
+    const metal = S.metal || 0.25;
+    const side = skin(sideT, { metalness: metal, emissiveMap: maskT, emissive: 0xffd99a, emissiveIntensity: 0 }); litMats.push(side);
+    const r = { S, side, end: skin(endT, { metalness: metal }), roof: skin(null, { color: new THREE.Color(S.roof), roughness: 0.45, metalness: 0.45 }) };
+    coachCache.set(id, r); return r;
+  }
+  function buildCoach(gp, len, key, variant) {
+    const S = COACHES[key]; if (!S) return false;
+    const { side, end, roof } = coachParts(key, len, variant), h = len / 2;
+    const arc = [[HW, CYS], [1.36, 3.76], [1.1, 3.9], [0.65, 3.98], [0, 4.01]], full = arc.concat(arc.slice(0, -1).reverse().map(([z, y]) => [-z, y]));
+    const sides = [], tops = [], caps = [];
+    [1, -1].forEach((sz) => {
+      const p = (x, y) => ({ p: [x, y, sz * HW], uv: [0.5 + sz * x / len, (y - CY0) / (CYS - CY0)] });
+      sides.push(...quad(p(-h, CY0), p(h, CY0), p(h, CYS), p(-h, CYS)));
+    });
+    for (let i = 0; i < full.length - 1; i++) {
+      const [z0, y0] = full[i], [z1, y1] = full[i + 1], p = (x, z, y) => ({ p: [x, y, z], uv: [0, 0] });
+      tops.push(...quad(p(-h, z0, y0), p(h, z0, y0), p(h, z1, y1), p(-h, z1, y1)));
+    }
+    [1, -1].forEach((d) => {
+      const p = (z, y) => ({ p: [d * h, y, z], uv: [0.5 - d * z / (HW * 2), (y - CY0) / (4.0 - CY0)] });
+      const ring = [[HW, CY0]].concat(full, [[-HW, CY0]]);
+      for (let i = 0; i < ring.length - 1; i++) caps.push([p(0, 2.4), p(ring[i][0], ring[i][1]), p(ring[i + 1][0], ring[i + 1][1])]);
+      caps.push([p(0, 2.4), p(-HW, CY0), p(HW, CY0)]);
+    });
+    mesh(gp, sides, side); mesh(gp, tops, roof); mesh(gp, caps, end);
+    box(gp, solid(0x26282c, { roughness: 0.7 }), len - 0.1, 0.12, 2.86, 0, CY0 - 0.05, 0, true);
+    // สันหลังคา + เครื่องปรับอากาศ
+    [0.75, -0.75].forEach((z) => box(gp, solid(0x8d9297), len - 1.2, 0.03, 0.05, 0, 3.98, z));
+    const acM = solid(0xc3c7cb, { metalness: 0.5, roughness: 0.45 }), grill = solid(0x555a60);
+    const units = S.ac === 3 ? [[-h + 2.4, 3.4], [h - 2.4, 3.4]] : S.ac === 4 ? [[-5.5, 1.3], [-1.8, 1.3], [1.8, 1.3], [5.5, 1.3]] : S.ac === 2 ? [[-4.5, 2.4], [4.5, 2.4]] : [[h - 2.6, 2.2]];
+    units.forEach(([x, l]) => { box(gp, acM, l, S.ac === 3 ? 0.42 : 0.24, 1.8, x, S.ac === 3 ? 4.14 : 4.06, 0, true); for (let a = -l / 2 + 0.25; a < l / 2 - 0.1; a += 0.3) [0.91, -0.91].forEach((z) => box(gp, grill, 0.14, 0.14, 0.02, x + a, S.ac === 3 ? 4.14 : 4.06, z)); });
+    // อุปกรณ์ใต้ท้อง
+    [[-3.4, 1.8], [-0.9, 2.4], [2.2, 1.4], [4.1, 1.2]].forEach(([x, l]) => box(gp, solid(0x2f3237, { metalness: 0.4 }), l, 0.48, 2.3, x, 0.82, 0, true));
+    bogie(gp, h - 2.7); bogie(gp, -h + 2.7);
+    [1, -1].forEach((d) => {
+      box(gp, solid(0x141517, { roughness: 0.95 }), 0.42, 2.45, 1.7, d * (h + 0.2), 2.45, 0);
+      if (S.bellows) for (let y = 1.35; y < 3.65; y += 0.2) box(gp, solid(0x26282b), 0.36, 0.07, 1.8, d * (h + 0.2), y, 0);
+      [1.0, -1.0].forEach((z) => box(gp, solid(0x9aa0a6, { metalness: 0.7 }), 0.4, 0.06, 0.5, d * (h - 1.25), 0.95, z * 1.28));   // บันไดใต้ประตู
+    });
+    return true;
+  }
+  build.coach = buildCoach;
+  return build;
 }

@@ -2285,7 +2285,7 @@ export function createWorld(host, api) {
   function doorSpec(type, len, style) {
     const hd = style && HSR_LOOK[style] ? HSR_LOOK[style].door : 0xeceef0;
     if (type === "coachLux") return { w: 2.95, y0: 1.3, y1: 3.45, col: 0x5a1426, list: style === "obs" ? [[len / 2 - 1.7, 0.9, 1]] : [[-len / 2 + 0.8, 0.9, 1], [len / 2 - 1.7, 0.9, 1]] };
-    if (type === "coach") return { w: 2.9, y0: 1.3, y1: 3.45, col: 0xddd7ca, list: [[-len / 2 + 0.75, 1.0, 1], [len / 2 - 1.75, 1.0, 1]] };
+    if (type === "coach") return { w: 2.9, y0: 1.3, y1: 3.45, col: { steel: 0xb9bdc1, third: 0xb0155c, second: 0x7c1530, sleeper: 0x4b2a78, crrc: 0xa3141f }[style] || 0xddd7ca, list: [[-len / 2 + 0.75, 1.0, 1], [len / 2 - 1.75, 1.0, 1]] };
     if (type === "dmu") return { w: 2.9, y0: 1.25, y1: 3.45, col: 0xdfe5ea, list: [[-len / 2 + 0.9, 1.2, 2], [len / 2 - 2.1, 1.2, 2]] };
     if (type === "emu" || type === "emuModern") return { w: 2.9, y0: 1.25, y1: 3.45, col: type === "emuModern" ? 0xe5edf1 : 0xdfe6eb, list: [[-len / 4 - 0.65, 1.3, 2], [len / 4 - 0.65, 1.3, 2]] };
     if (type === "hsr") return { w: 3.05, y0: 1.3, y1: 3.4, col: hd, list: [[-len / 2 + 0.7, 0.85, 1], [len / 2 - 1.55, 0.85, 1]] };
@@ -2312,7 +2312,7 @@ export function createWorld(host, api) {
     return out;
   }
   // หัวรถจักรตามรุ่นจริง (ตัวเลือกเพิ่ม) — สร้างครั้งแรกเมื่อถูกเลือก
-  const srtLoco = api.loco ? api.loco({ THREE, mat, box, rod, lamp, lampW, lampR, trainMats, frameM, wheelM, geoBox, envMap: () => envTex }) : null;
+  const srtLoco = api.loco ? api.loco({ THREE, mat, box, rod, lamp, lampW, lampR, trainMats, litMats, bogie, frameM, wheelM, geoBox, envMap: () => envTex }) : null;
   const headSpot = new THREE.SpotLight(0xfff3d6, 0, 400, 0.22, 0.4, 1.2);
   // สร้างตัวรถทั้งขบวนลงใน parent → [{ g, len, off, doors, doorX }] (doorX = กึ่งกลางประตูตามแนวรถ วัดไปทางหน้าขบวน)
   function buildCars(list, parent) {
@@ -2323,7 +2323,7 @@ export function createWorld(host, api) {
       if (c.type === "loco") { if (!(c.style && srtLoco && srtLoco(gp, len, c.style))) makeLoco(gp, len); }
       else if (c.type === "locoLux") makeLocoLux(gp, len);
       else if (c.type === "coachLux") makeCoachLux(gp, len, c.variant || "sleeper");
-      else if (c.type === "coach") makeCoach(gp, len);
+      else if (c.type === "coach") { if (!(c.style && srtLoco && srtLoco.coach(gp, len, c.style, c.variant))) makeCoach(gp, len); }
       else if (c.type === "dmu" || c.type === "emu" || c.type === "emuModern") makeMU(gp, len, c.type, !!(c.cab || c.cabRear), !!c.panto);
       else makeHSR(gp, len, c.type === "hsrNose", !!c.panto, c.style);
       // คันท้าย: ไฟหน้ากลายเป็นไฟท้ายสีแดง
