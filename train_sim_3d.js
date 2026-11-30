@@ -172,6 +172,16 @@ export function createWorld(host, api) {
   cityLit.push(M.bConc, M.bGlass);
   const B = api.bld || null;
   function lowerB(arr, v) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; } return lo; }
+  // สนามบินดอนเมือง + ถนนวิภาวดี/โทลล์เวย์ ข้างสถานีดอนเมือง (สายเหนือ)
+  const dmkSt = api.airport ? geo.stations.find((st) => st.n === "ดอนเมือง") : null;
+  const DMK = dmkSt ? api.airport({ THREE, scene, mat, ribbon, canvasTex, trackPoint, geo, geoBox: new THREE.BoxGeometry(1, 1, 1), station: dmkSt }) : null;
+  // ผังตึกอยู่ในเขตสนามบินไหม (จุดกลางหรือมุมใดมุมหนึ่ง)
+  function inAirport(pts, cx, cy, sMid) {
+    if (!DMK || Math.abs(sMid - DMK.s) > 3200) return false;
+    const t = trackPoint(Math.max(0, Math.min(geo.total, sMid))), cs = Math.cos(t.th), sn = Math.sin(t.th);
+    const mid = [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+    return [mid].concat(pts).some(([x, y]) => { const dx = x + cx - t.x, dy = y + cy - t.y; return DMK.inZone(sMid + dx * cs + dy * sn, -dx * sn + dy * cs); });
+  }
   /* ตึกทับเขตทางรถไฟไหม: ไล่จุดตามรางช่วงที่ตึกครอบคลุม แล้วดูว่าจุดในแนวกว้างของทางคู่อยู่ในผังตึกหรือเปล่า
      ใกล้สถานียกระดับใช้เขตกว้างขึ้น (ผังอาคารสถานีจริงจากแผนที่จะครอบรางพอดี — เกมสร้างตัวสถานีเองอยู่แล้ว) */
   const OFF_TRACK = [4.5, 2.2, 0, -2.1, -4.2, -6.4, -8.7], OFF_STATION = [18, 14, 10, 7, -11, -14, -18, -22];
@@ -208,7 +218,7 @@ export function createWorld(host, api) {
       if (TERM && B.s[i] < 660) { const t = tpe(B.s[i]), dx = wx - t.x, dy = wy - t.y; if (inTermZone(B.s[i] + dx * Math.cos(t.th) + dy * Math.sin(t.th), -dx * Math.sin(t.th) + dy * Math.cos(t.th))) continue; }   // พื้นที่สถานีหัวลำโพง
       let pts = []; for (let j = B.o[i]; j < B.o[i + 1]; j++) pts.push([bx + B.p[j * 2] / 10, by + B.p[j * 2 + 1] / 10]);
       if (APH && Math.abs(B.s[i] - APH.s) < 900 && aphBlocks(pts, cx, cy)) continue;   // พื้นที่สถานีกรุงเทพอภิวัฒน์
-      if (onTrack(pts, cx, cy, B.s[i])) continue;   // ไม่ให้ขบวนรถวิ่งทะลุตึก
+      if (onTrack(pts, cx, cy, B.s[i]) || inAirport(pts, cx, cy, B.s[i])) continue;   // ไม่ให้ขบวนรถวิ่งทะลุตึก
       emitBuilding(bk, pts, geo.ground(B.s[i]) - 0.4, B.h[i], ((i * 2654435761) >>> 0) / 4294967296, B.k[i] === 1);
     }
     flushBuildings(g, bk);
@@ -911,7 +921,7 @@ export function createWorld(host, api) {
     // ถนนเข้าสถานี + ถนนเลียบทางรถไฟ
     const lp = near.filter((p) => true);
     mesh(ribbon(lp.map((p) => [off(p, 58, p.gz - p.z - 0.3), off(p, 68, p.gz - p.z - 0.3)].map((q, k) => q.concat([k, p.s / 16])))), M.road);
-    mesh(ribbon(lp.map((p) => [off(p, -DT - 70, p.gz - p.z - 0.3), off(p, -DT - 60, p.gz - p.z - 0.3)].map((q, k) => q.concat([k, p.s / 16])))), M.road);
+    if (!(DMK && Math.abs(S - DMK.s) < 10)) mesh(ribbon(lp.map((p) => [off(p, -DT - 70, p.gz - p.z - 0.3), off(p, -DT - 60, p.gz - p.z - 0.3)].map((q, k) => q.concat([k, p.s / 16])))), M.road);
     if (S >= s0 && S < s1) { const t = trackPoint(S), q = { x: t.x - cx, y: t.y - cy, z: geo.ground(S), th: t.th }; const rows = []; for (let o = 30; o <= 420; o += 10) rows.push([off(q, o, -0.3).map((v, i) => (i === 0 ? v - Math.cos(q.th) * 5 : i === 1 ? v - Math.sin(q.th) * 5 : v)).concat([0, o / 16]), off(q, o, -0.3).map((v, i) => (i === 0 ? v + Math.cos(q.th) * 5 : i === 1 ? v + Math.sin(q.th) * 5 : v)).concat([1, o / 16])]); mesh(ribbon(rows), M.road); }
     const frac = near.length / P.length, want = Math.round((prov ? 150 : 75) * frac * Math.max(0.35, 1 - Math.abs((s0 + s1) / 2 - S) / R));
     const bk = { Wc: bucket(), Wg: bucket(), Rf: bucket() }, placed = [];
@@ -932,12 +942,12 @@ export function createWorld(host, api) {
       placed.push([x, y, rad]); n++;
       const th = p.th + (along ? 0 : (r() - 0.5) * 0.8), c = Math.cos(th), sn = Math.sin(th);
       const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => [x + a * c - b * sn, y + a * sn + b * c]);
-      if (onTrack(pts, cx, cy, p.s)) continue;
+      if (onTrack(pts, cx, cy, p.s) || inAirport(pts, cx, cy, p.s)) continue;
       emitBuilding(bk, pts, p.gz - 2.0, H + 1.6, r(), house);
     }
     flushBuildings(g, bk);
     // วัดประจำเมือง (เฉพาะตัวจังหวัด): โบสถ์หลังคาซ้อน + เจดีย์
-    const ts = S + 320; if (prov && ts >= s0 && ts < s1) {
+    const ts = S + 320; if (prov && ts >= s0 && ts < s1 && !(DMK && DMK.inZone(ts, -DT - 150))) {
       const t = trackPoint(ts), q = { x: t.x - cx, y: t.y - cy, z: geo.ground(ts), th: t.th }, [x, y, z] = off(q, -DT - 150, -1.5), wat = new THREE.Group();
       const b = new THREE.Mesh(geoBox, NM.temple); b.scale.set(26, 6, 12); b.position.y = 3; wat.add(b);
       [[15, 5, 28, 6.2], [11, 4.2, 20, 8.8], [7, 3.4, 12, 11.0]].forEach(([W, hr, L, yy]) => { const rr = gableRoof(W, hr, L, style === "lanna" ? NM.roof.lanna : NM.roof.thai); rr.position.y = yy; wat.add(rr); [-L / 2, L / 2].forEach((xx) => { const cf = new THREE.Mesh(new THREE.ConeGeometry(0.25, 1.8, 8), NM.gold); cf.position.set(xx, yy + hr + 0.6, 0); wat.add(cf); }); });
@@ -1349,7 +1359,7 @@ export function createWorld(host, api) {
       const th = p.th + (r() < 0.8 ? 0 : (r() - 0.5) * 0.7), c = Math.cos(th), s = Math.sin(th);
       const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => [x + a * c - b * s, y + a * s + b * c]);
       if (APH && Math.abs(p.s - APH.s) < 900 && aphBlocks(pts, cx, cy)) continue;
-      if (onTrack(pts, cx, cy, p.s)) continue;
+      if (onTrack(pts, cx, cy, p.s) || inAirport(pts, cx, cy, p.s)) continue;
       emitBuilding(bk, pts, p.gz - 0.4, H, r(), house);
     }
     flushBuildings(g, bk);
@@ -1731,7 +1741,7 @@ export function createWorld(host, api) {
     const nTree = Math.round(urban ? 45 : townC ? 70 : hill > 0.3 ? 420 : 140), trees = [];
     for (let i = 0; i < nTree; i++) {
       const p = P[Math.floor(r() * P.length)], side = r() < 0.5 ? -1 : 1, o = 14 + Math.pow(r(), 1.4) * (hill > 0.3 ? 500 : 380);
-      if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side)) continue;
+      if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side) || (DMK && DMK.inZone(p.s, o * side))) continue;
       const [x, y] = off(p, o * side);
       if (geo.stations.some((st) => Math.abs(st.s - p.s) < 130) && o < 30) continue;
       const far = Math.min(1, Math.max(0, (o - 5) / 70)), wx = x + cx, wy = y + cy;
@@ -1803,6 +1813,7 @@ export function createWorld(host, api) {
     if (TERM && ci === 0) terminal(g, cx, cy);
     addJunction(g, ci, cx, cy);
     addBuildings(g, s0, s1, cx, cy);
+    if (DMK) DMK.chunk(g, P, s0, s1, cx, cy);
     if (urban) addFiller(g, s0, s1, cx, cy, P, r);
     addRoads(g, ci, cx, cy);
     g.traverse((o) => { if (o.isMesh && o.castShadow === undefined) o.castShadow = false; });
@@ -2700,6 +2711,7 @@ export function createWorld(host, api) {
       if (st.derailed) { c.g.rotation.x += st.derailed.side * Math.min(1.35, st.derailed.t * 0.9) * (c === cars[0] ? 1 : 0.6); c.g.position.y -= Math.min(1.2, st.derailed.t); }
     });
     placeAI(st.ai, st.s);
+    if (DMK) DMK.tick(dt, st.s);
     people(Math.min(dt, 0.25) * (st.warp || 1), st);
     // ท้องฟ้า/ดวงอาทิตย์ตามกล้อง
     const k = ENV[env.tod]; const sd = new THREE.Vector3(k.sun[0], k.sun[1], k.sun[2]).normalize();
