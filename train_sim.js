@@ -124,17 +124,19 @@ const HSR_STYLES = {
   emerald: { name: "มรกต", note: "เขียวมรกตเมทัลลิก ท้องเงิน หัวลูกศรเงิน จมูกลิ่มสั้น 9 ม. ทรงดุดัน" }
 };
 let hsrStyle = "classic";
+let locoStyle = "std";   // หัวรถจักรของขบวนรถจักร ("std" = แบบเดิม)
+const { LOCO_MODELS, createLocoBuilder } = await import("./train_loco.js?v=20261201-1");
 const CAR_RANGE = { loco: [1, 20, "ตู้โดยสาร"], lux: [2, 14, "ตู้"], dmu: [2, 6, "คัน"], emu: [3, 16, "คัน"], emuModern: [3, 16, "คัน"], hsr: [4, 16, "คัน"], hsr350: [4, 16, "คัน"] };
 const fmtN = (x) => Math.round(x).toLocaleString("en-US");
 function makeTrain(k, n) {
   let t, list;
   if (k === "loco") {
-    list = [{ type: "loco", len: 20 }].concat(Array.from({ length: n }, () => ({ type: "coach", len: 20.5 })));
+    list = [{ type: "loco", len: 20, style: locoStyle === "std" ? undefined : locoStyle }].concat(Array.from({ length: n }, () => ({ type: "coach", len: 20.5 })));
     const mt = 90 + 44.25 * n;
     t = { name: `รถจักรดีเซล + ตู้โดยสาร ${n} คัน`, sub: `ขบวนรถเร็ว/ด่วน · ${fmtN(mt)} ตัน · 2,400 kW`, kind: "diesel",
       mass: mt * 1e3, power: 2000e3, fmax: 380e3, adhMass: 88e3, vDesign: 120 / KMH, rot: 1.06, hcg: 1.8,
       A: mt * 12, B: mt * 0.35, bServ: 0.85, bEmer: 1.25, airLag: 1.6 + n * 0.13, dyn: 0, regen: false, tracLag: 2.5,
-      stopMin: 1, dwell: 60, eye: 3.7, dial: 160 };
+      stopMin: 1, dwell: 60, eye: 3.7, eyeX: 9.8, dial: 160 };   // eyeX: จุดมองอยู่หน้าโคมไฟหัวรถ (ไม่ให้โคมบังเป็นวงกลมขาว)
   } else if (k === "lux") {
     // ขบวนหรู: หัวจักรดีเซลทรงลู่ลม + ตู้นอน ตู้เสบียงกลางขบวน ตู้ชมวิวระเบียงเปิดท้ายขบวน (ตู้หนักกว่าปกติ ที่นั่งน้อย ห้องกว้าง)
     const mid = Math.floor(n / 2);
@@ -208,7 +210,7 @@ const nowSec = () => { const d = new Date(); return d.getHours() * 3600 + d.getM
 const clockNow = () => S.clock0 + S.t;
 const fmtClock = (c) => { c = ((Math.floor(c) % 86400) + 86400) % 86400; return String(Math.floor(c / 3600)).padStart(2, "0") + ":" + String(Math.floor(c / 60) % 60).padStart(2, "0") + ":" + String(c % 60).padStart(2, "0"); };
 function setClockStart() { S.clock0 = clockSet === "now" ? nowSec() : (() => { const [h, m] = clockSet.split(":").map(Number); return h * 3600 + m * 60; })(); }
-const trainKey = () => S.type + TRAINS[S.type].n + (TRAINS[S.type].electric ? "e" : "") + (S.type === "hsr" ? hsrStyle : "");
+const trainKey = () => S.type + TRAINS[S.type].n + (TRAINS[S.type].electric ? "e" : "") + (S.type === "hsr" ? hsrStyle : S.type === "loco" ? locoStyle : "");
 
 /* ---------------- ฟิสิกส์ ---------------- */
 // สัมประสิทธิ์ยึดเกาะ Curtius–Kniffler (v เป็น กม./ชม.) × สภาพราง
@@ -672,6 +674,12 @@ function pressed(groupId, attr, val) { document.querySelectorAll(`#${groupId} bu
 function buildPanel() {
   renderTrains();
   $("trains").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.type = b.dataset.k; pressed("trains", "k", S.type); fillRoute(); restart(); updCarUI(); updStyleUI(); updDwellUI(); });
+  $("locoStyle").innerHTML = Object.entries(LOCO_MODELS).map(([k, v]) => `<button data-l="${k}" aria-pressed="${k === locoStyle}">${v.name}</button>`).join("");
+  $("locoStyle").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    locoStyle = b.dataset.l; TRAINS.loco = makeTrain("loco", CARS.loco); updStyleUI();   // เปลี่ยนแค่หน้าตา ฟิสิกส์เหมือนเดิม
+    flash("หัวรถจักร: " + LOCO_MODELS[locoStyle].name, "info", 1800);
+  });
   $("hsrStyle").innerHTML = Object.entries(HSR_STYLES).map(([k, v]) => `<button data-s="${k}" aria-pressed="${k === hsrStyle}">${v.name}</button>`).join("");
   $("hsrStyle").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -755,7 +763,7 @@ function updDwellUI() {
   pressed("dwellSel", "d", [0, 15, 30, 60, 120, 300].includes(dwellSet) ? dwellSet : -1);
   $("dwellNote").textContent = `จอดสถานีละ ${fmtDwell(dwellTime())} — นับตอนประตูเปิดสุด · ATO ปิดประตูและออกรถเองเมื่อครบเวลา`;
 }
-function updStyleUI() { $("hsrStyleSec").hidden = S.type !== "hsr"; pressed("hsrStyle", "s", hsrStyle); $("hsrStyleNote").textContent = HSR_STYLES[hsrStyle].note; }
+function updStyleUI() { $("locoSec").hidden = S.type !== "loco"; pressed("locoStyle", "l", locoStyle); $("locoNote").textContent = LOCO_MODELS[locoStyle].note; $("hsrStyleSec").hidden = S.type !== "hsr"; pressed("hsrStyle", "s", hsrStyle); $("hsrStyleNote").textContent = HSR_STYLES[hsrStyle].note; }
 function renderTrains() { $("trains").innerHTML = Object.entries(TRAINS).map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === S.type}"><strong>${t.name}</strong><span>${t.sub}</span></button>`).join(""); }
 // แสดงจำนวนตู้ + ผลทางฟิสิกส์ของการเพิ่ม/ลดตู้ (ยังไม่กดยืนยัน = แสดงค่าที่จะได้)
 function updCarUI(preview) {
@@ -928,7 +936,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261201-3");
+    const mod = await import("./train_sim_3d.js?v=20261201-4");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก
@@ -936,7 +944,7 @@ async function start() {
     const grand = LINE_ID === "arl" ? { name: "สุวรรณภูมิ", s0: 31720, s1: TOTAL - 6 } : null;
     const xb = LINE.xb ? { n: LINE.xb.n, e: LINE.xb.e, side: LINE.xb.side, dbl: LINE.xb.dbl, s: LINE.xb.s, lat: LINE.xb.lat.map((v) => v / 1e6), lon: LINE.xb.lon.map((v) => v / 1e6) } : null;   // ชุมทางยมราช: อีกสายที่แยกออกไป
     const term = geo.stations[0] && geo.stations[0].n === "กรุงเทพ" ? { name: "กรุงเทพ" } : null;   // สถานีหัวลำโพง (จุดเริ่ม)
-    world = mod.createWorld($("view"), { geo, bld, branch, grand, xb, term, towns: LINE_ID === "north", via: VIA, roads: roadsFor(), urban: (a, b) => LINE_ID === "arl" || countBld(bld, a, b) > 25, electric: () => !!TRAINS[S.type].electric });
+    world = mod.createWorld($("view"), { geo, bld, branch, grand, xb, term, loco: createLocoBuilder, towns: LINE_ID === "north", via: VIA, roads: roadsFor(), urban: (a, b) => LINE_ID === "arl" || countBld(bld, a, b) > 25, electric: () => !!TRAINS[S.type].electric });
     window.addEventListener("resize", () => world.resize());
     world.setEnv({ tod: S.tod, wx: S.wx });
   } catch (e) { console.error(e); flash("โหลดกราฟิก 3 มิติไม่สำเร็จ — ยังขับได้จากหน้าปัดและแผนที่", "", 6000); }

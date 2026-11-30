@@ -2311,6 +2311,8 @@ export function createWorld(host, api) {
     });
     return out;
   }
+  // หัวรถจักรตามรุ่นจริง (ตัวเลือกเพิ่ม) — สร้างครั้งแรกเมื่อถูกเลือก
+  const srtLoco = api.loco ? api.loco({ THREE, mat, box, rod, lamp, lampW, lampR, trainMats, frameM, wheelM, geoBox, envMap: () => envTex }) : null;
   const headSpot = new THREE.SpotLight(0xfff3d6, 0, 400, 0.22, 0.4, 1.2);
   // สร้างตัวรถทั้งขบวนลงใน parent → [{ g, len, off, doors, doorX }] (doorX = กึ่งกลางประตูตามแนวรถ วัดไปทางหน้าขบวน)
   function buildCars(list, parent) {
@@ -2318,7 +2320,7 @@ export function createWorld(host, api) {
     list.forEach((c) => {
       const gp = new THREE.Group(), len = c.len;
       const flip = !!(c.flip || c.cabRear);
-      if (c.type === "loco") makeLoco(gp, len);
+      if (c.type === "loco") { if (!(c.style && srtLoco && srtLoco(gp, len, c.style))) makeLoco(gp, len); }
       else if (c.type === "locoLux") makeLocoLux(gp, len);
       else if (c.type === "coachLux") makeCoachLux(gp, len, c.variant || "sleeper");
       else if (c.type === "coach") makeCoach(gp, len);
