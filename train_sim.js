@@ -191,7 +191,7 @@ const S = {
   type: LINES[LINE_ID].train, tr: null, s: 0, v: 0, a: 0, lever: 0, emer: false, trac: 0, brk: 0, fT: 0, fB: 0, fR: 0, fG: 0, fC: 0,
   slip: 0, slide: 0, au: 0, auT: 0, derailed: null, t: 0, energy: 0, regenE: 0, fuel: 0,
   from: 0, to: 0, stops: [], stopIdx: 0, dwell: 0, atStation: null, results: [], warp: 1, ato: false, done: false,
-  stopMode: "type", wx: "clear", tod: "day", sound: true, maxV: 0, clock0: 0,
+  plat: 0, stopMode: "type", wx: "clear", tod: "day", sound: true, maxV: 0, clock0: 0,
   dir: 1   // ทิศที่วิ่ง: +1 = ออกจากกรุงเทพ (กม. เพิ่ม) · −1 = ขากลับเข้ากรุงเทพ (กม. ลด) — ตัดสินจากต้นทาง/ปลายทางที่เลือก
 };
 // S.s = ตำแหน่งหัวขบวนบนแนวทาง (กม. จริง) · ขากลับรถวิ่งไปทาง s น้อย ตัวรถอยู่ฝั่ง s มาก
@@ -548,6 +548,8 @@ function drawNext() {
   const last = S.results[S.results.length - 1];
   if (last) h += `<div class="row"><span>จอดล่าสุด ${last.n}</span><span style="color:${!last.ok ? "var(--bad)" : Math.abs(last.err) <= 5 ? "var(--ok)" : "var(--warn)"}">${last.ok ? (last.err >= 0 ? "+" : "") + last.err.toFixed(1) + " ม." : "ไม่ได้จอด"}</span></div>`;
   if (S.ato) h += `<div class="row"><span style="color:var(--ok)">ATO: ${S.atoWhy || ""}</span><b>${Math.round((S.atoV || 0) * KMH)}</b></div>`;
+  const to = S.dwell > 0 || S.dwellDone ? S.atStation : st;
+  if (!S.done && to && to.n === "กรุงเทพอภิวัฒน์") h += `<div class="row"><span>ชานชาลา</span><b>${S.plat || (S.dir > 0 ? 8 : 7)}</b></div>`;
   $("next").innerHTML = h;
 }
 function drawPhys() {
@@ -695,6 +697,16 @@ function buildPanel() {
   $("from").addEventListener("change", () => { S.from = +$("from").value; if (S.to === S.from) { S.to = S.from === lastI ? 0 : lastI; $("to").value = S.to; } restart(); });
   $("to").addEventListener("change", () => { S.to = +$("to").value; if (S.to === S.from) { S.from = S.to === 0 ? lastI : 0; $("from").value = S.from; } restart(); });
   $("stopMode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.stopMode = b.dataset.m; pressed("stopMode", "m", S.stopMode); S.stops = stopsFor().filter((st) => ahead(stopMark(st)) > -25); S.stopIdx = 0; flash("ปรับรูปแบบการจอดแล้ว", "info"); });
+  $("aphSec").hidden = LINE_ID !== "north";
+  $("aphPlat").innerHTML = `<option value="0">ตามทางหลัก (ขาออก 8 · ขาเข้า 7)</option>` + Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">ชานชาลา ${i + 1}</option>`).join("");
+  $("aphPlat").addEventListener("change", () => {
+    const a = geo.stations.find((st) => st.n === "กรุงเทพอภิวัฒน์");
+    // เปลี่ยนได้ก่อนเข้าคอทางสับราง หรือตอนรถหยุดและประตูปิดสนิท (กันรถกระโดดข้ามรางกลางทาง)
+    if (S.doorOpen || S.doorT > 0 || (S.v > 0.05 && Math.abs(S.s - a.s) < 540 + S.tr.length)) { $("aphPlat").value = S.plat; flash("เปลี่ยนชานชาลาได้ก่อนเข้าเขตสถานีเท่านั้น", "", 2500); return; }
+    S.plat = +$("aphPlat").value;
+    if (world) { world.setPlatform(S.plat); world.warm(S.s); }
+    flash(S.plat ? `จะเข้ากรุงเทพอภิวัฒน์ ชานชาลา ${S.plat}` : "เข้ากรุงเทพอภิวัฒน์ตามทางหลัก", "info");
+  });
   $("doorTop").addEventListener("click", () => { setDoors(!S.doorOpen); $("doorTop").blur(); });
   $("btnStart").addEventListener("click", () => { restart(); showPanel(false); });
   $("camBtn").addEventListener("click", () => { const i = CAMS.indexOf(world ? world.mode : "cab"); setCam(CAMS[(i + 1) % CAMS.length]); $("camBtn").blur(); });
@@ -916,7 +928,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261201-1");
+    const mod = await import("./train_sim_3d.js?v=20261201-3");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก
