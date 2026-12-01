@@ -539,6 +539,9 @@ function fill(book, doc, layout, blocks, report, paint, driverCol) {
                 if (layout.route) setCell(doc, rows[at], layout.route, v[route] || '');
                 if (layout.jobTime) setCell(doc, rows[at], layout.jobTime, v[time] || '');
             });
+            // ชื่อลูกค้าลงช่องรูธงานบรรทัดที่สอง (ใต้รูธของ พขร.1)
+            const customers = [...new Set(v.trips.map((t) => t.cust || t.ship).filter(Boolean))];
+            if (layout.route && customers.length) setCell(doc, rows[1], layout.route, customers.join(' / '));
         }
         [['status', 'rest'], ['status2', 'rest2'], ['status3', 'rest3']].forEach(([status, rest], i) => {
             if (layout.status) setCell(doc, rows[i * 2], layout.status, v[status] || '');
