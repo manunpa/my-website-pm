@@ -90,11 +90,17 @@ const geo = {
   ground(s) { s = clamp(s, 0, TOTAL); const x = s / STEP, i = Math.min(N - 2, Math.floor(x)), t = x - i; return GZ[i] + (GZ[i + 1] - GZ[i]) * t; },
   flag(s) { return LINE.f[clamp(Math.round(s / STEP), 0, N - 1)]; },
   // ความโค้ง (1/R) แบบต่อเนื่อง: ประมาณค่าเชิงเส้นระหว่างจุด แล้วเฉลี่ยช่วง ±30 ม. → ไม่กระตุกเป็นขั้นทุก 50 ม.
-  curv(s) { const x = clamp(s, 0, TOTAL) / STEP, i = Math.min(N - 2, Math.floor(x)), t = x - i; return K[i] + (K[i + 1] - K[i]) * t; },
+  curv(s) { const x = clamp(s, 0, TOTAL) / STEP, i = Math.min(N - 2, Math.floor(x)), t = x - i, Ka = geo.hsrUp && HK ? HK.cur.K : K; return Ka[i] + (Ka[i + 1] - Ka[i]) * t; },
   curvS(s) { return (geo.curv(s - 30) + 2 * geo.curv(s - 15) + 3 * geo.curv(s) + 2 * geo.curv(s + 15) + geo.curv(s + 30)) / 9; },
-  radius(s) { const k = geo.curvS(s); return Math.abs(k) < 1 / 4000 ? 0 : Math.round(Math.sign(k) * Math.max(150, 1 / Math.abs(k))); },
+  radius(s) { const k = geo.curvS(s); return Math.abs(k) < 1 / (geo.hsrUp ? 12000 : 4000) ? 0 : Math.round(Math.sign(k) * Math.max(150, 1 / Math.abs(k))); },
   // ยกโค้งที่จุด s (ม./วินาที², มีเครื่องหมายตามทิศโค้ง: + = โค้งซ้าย ยกรางขวา) — ใช้ทั้งฟิสิกส์ รางในฉาก 3 มิติ และการเอียงตัวรถ
-  cant(s) { const x = clamp(s, 0, TOTAL) / STEP, i = Math.min(N - 2, Math.floor(x)), t = x - i; return CA[i] + (CA[i + 1] - CA[i]) * t; },
+  cant(s) { const x = clamp(s, 0, TOTAL) / STEP, i = Math.min(N - 2, Math.floor(x)), t = x - i, Ca = geo.hsrUp && HK ? HK.cur.CA : CA; return Ca[i] + (Ca[i + 1] - Ca[i]) * t; },
+  // แนวทางความเร็วสูงแยก (เฉพาะรถความเร็วสูงเมื่อเปิดตัวเลือก): ตำแหน่ง lat/lon ที่ระยะ s (ระยะวัดตามแนวทางเดิม) · d = ห่างจากทางเดิม (ม.)
+  hsrLL(s) {
+    if (!(geo.hsrUp && HK && HK.cur === HK.al)) return null;
+    s = clamp(s, 0, TOTAL); const x = s / STEP, i = Math.min(N - 2, Math.floor(x)), t = x - i, A = HK.al, i0 = Math.max(0, i - 1), i3 = Math.min(N - 1, i + 2);
+    return { lat: cr(A.lat[i0], A.lat[i], A.lat[i + 1], A.lat[i3], t), lon: cr(A.lon[i0], A.lon[i], A.lon[i + 1], A.lon[i3], t), d: A.off[i] + (A.off[i + 1] - A.off[i]) * t };
+  },
   // มุมเอียงหน้าตัดราง (เรเดียน): + = รางขวาสูงกว่ารางซ้าย (มองตามทิศ s เพิ่ม)
   bank(s) { return Math.asin(clamp(geo.cant(s) / G, -0.2, 0.2)); }
 };
@@ -107,19 +113,85 @@ const COMFORT = 0.65;  // ม./วินาที² แรงเหวี่ย�
 const V_LINE = (LINE.id === "arl" ? 160 : 120) / KMH;
 const CANT_MAX = LINE.id === "arl" ? G * 0.15 / 1.5 : G * 0.10 / 1.067;   // ม./วินาที² ≈ g × ยกราง / ระยะห่างราง
 const CANT_RAMP = 60;   // ม. ครึ่งความยาวช่วงเปลี่ยน
-function buildCurves() {
-  K = new Float32Array(N); for (let i = 0; i < N; i++) { const r = LINE.r[i]; K[i] = r ? Math.sign(r) / Math.max(150, Math.abs(r)) : 0; }
-  CA = new Float32Array(N);
-  const raw = new Float64Array(N);
+function cantArr(Kx, vLine, cantMax, comfort) {
+  const out = new Float32Array(N), raw = new Float64Array(N);
   for (let i = 0; i < N; i++) {
-    const k = Math.abs(K[i]); if (!k) continue;
-    const v = Math.min(V_LINE, Math.sqrt((CANT_MAX + COMFORT) / k));
-    raw[i] = Math.sign(K[i]) * Math.min(CANT_MAX, v * v * k);
+    const k = Math.abs(Kx[i]); if (!k) continue;
+    const v = Math.min(vLine, Math.sqrt((cantMax + comfort) / k));
+    raw[i] = Math.sign(Kx[i]) * Math.min(cantMax, v * v * k);
   }
   const w = Math.max(1, Math.round(CANT_RAMP / STEP)), pre = new Float64Array(N + 1);
   for (let i = 0; i < N; i++) pre[i + 1] = pre[i] + raw[i];
-  for (let i = 0; i < N; i++) { const a = Math.max(0, i - w), b = Math.min(N - 1, i + w); CA[i] = (pre[b + 1] - pre[a]) / (b - a + 1); }
+  for (let i = 0; i < N; i++) { const a = Math.max(0, i - w), b = Math.min(N - 1, i + w); out[i] = (pre[b + 1] - pre[a]) / (b - a + 1); }
+  return out;
 }
+function buildCurves() {
+  K = new Float32Array(N); for (let i = 0; i < N; i++) { const r = LINE.r[i]; K[i] = r ? Math.sign(r) / Math.max(150, Math.abs(r)) : 0; }
+  CA = cantArr(K, V_LINE, CANT_MAX, COMFORT);
+  HK = null;   // รถความเร็วสูง: คำนวณใหม่เมื่อใช้ (buildHsr)
+}
+/* ---------------- รถไฟความเร็วสูง: เกณฑ์โค้งของตัวเอง + เอียงตัวรถ + แนวทางแยก ----------------
+   1) ยกโค้งแบบรางมาตรฐาน 180 มม./1.435 ม. + ยอมให้แรงเหวี่ยงค้างได้ 0.85 ม./วินาที² (รถทั่วไป 0.65)
+   2) ระบบเอียงตัวรถ (เลือกได้): ผู้โดยสารไม่รู้สึกแรงเหวี่ยงเพิ่มอีก 0.45 ม./วินาที² — ขีดพลิกคว่ำเท่าเดิม
+   3) แนวทางความเร็วสูงแยก (เลือกได้): ทอดแนวใหม่ให้ตรงขึ้นด้วยการเกลี่ยตำแหน่งแนวเดิม (เฉพาะช่วงที่ไม่ผ่านสถานีหลัก/เมือง/อยุธยา/ลพบุรี)
+      ไม่เกิน 500 ม. จากทางเดิม · ระยะ s ยังวัดตามทางเดิม (แนวใหม่สั้นกว่าเล็กน้อย) */
+const CANT_MAX_H = G * 0.18 / 1.5, COMFORT_H = 0.85, TILT_ADD = 0.45, V_LINE_H = 300 / KMH;
+let hsrAlign = true, hsrTilt = false, HK = null;
+function buildHsr() {
+  HK = null;
+  if (LINE_ID !== "north") return;
+  const std = { K, CA: cantArr(K, V_LINE_H, CANT_MAX_H, COMFORT_H) };
+  HK = { std, al: null, cur: std };
+  const rs = geo.stations.find((st) => st.n === "รังสิต"), ay = geo.stations.find((st) => st.n === "อยุธยา");
+  const mains = geo.stations.filter((st) => st.m && !st.skip);
+  const lopA = LOP ? LOP.iA - 60 : -1, lopB = LOP ? LOP.iA + (lopOn ? LOP.lat.length - 1 : LOP.iB - LOP.iA) + 60 : -1;
+  const ok = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const s = i * STEP;
+    ok[i] = (!rs || s > rs.s + 400) && !(ay && Math.abs(s - ay.s) < 1700) && !(i >= lopA && i <= lopB) && !mains.some((st) => Math.abs(st.s - s) < 900) ? 1 : 0;
+  }
+  const kx = Math.cos(16 * Math.PI / 180) * 111320, la0 = LAT[0], lo0 = LON[0];
+  const X = new Float64Array(N), Y = new Float64Array(N);
+  for (let i = 0; i < N; i++) { X[i] = (LON[i] - lo0) * kx; Y[i] = (LAT[i] - la0) * 110574; }
+  const PX = Float64Array.from(X), PY = Float64Array.from(Y), OFF = new Float32Array(N), inRun = new Uint8Array(N);
+  const SIG = 40, TAPER = 3000, MAXO = 500, smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  const kern = []; for (let j = -3 * SIG; j <= 3 * SIG; j++) kern.push([j, Math.exp(-j * j / (2 * SIG * SIG))]);
+  for (let a = -1, i = 0; i <= N; i++) {
+    if (i < N && ok[i]) { if (a < 0) a = i; continue; }
+    if (a < 0) continue;
+    const b = i - 1; const lo = a; a = -1;
+    if ((b - lo) * STEP < 2400) continue;
+    for (let q = lo; q <= b; q++) {
+      let sx = 0, sy = 0, w = 0;
+      for (const [j, kw] of kern) {
+        const m = q + j;
+        if (m >= lo && m <= b) { sx += X[m] * kw; sy += Y[m] * kw; w += kw; }
+        else { const e = m < lo ? lo : b, mm = 2 * e - m; if (mm < lo || mm > b) continue; sx += (2 * X[e] - X[mm]) * kw; sy += (2 * Y[e] - Y[mm]) * kw; w += kw; }   // สะท้อนผ่านจุดปลาย → ปลายอยู่กับที่
+      }
+      const t = smooth((q - lo) * STEP / TAPER) * smooth((b - q) * STEP / TAPER);
+      let dx = (sx / w - X[q]) * t, dy = (sy / w - Y[q]) * t; const d = Math.hypot(dx, dy);
+      if (d > MAXO) { dx *= MAXO / d; dy *= MAXO / d; }
+      PX[q] = X[q] + dx; PY[q] = Y[q] + dy; OFF[q] = Math.hypot(dx, dy); inRun[q] = 1;
+    }
+  }
+  const curvOf = (px, py, i) => {
+    if (i < 1 || i > N - 2) return 0;
+    const h1 = Math.atan2(py[i] - py[i - 1], px[i] - px[i - 1]); let d = Math.atan2(py[i + 1] - py[i], px[i + 1] - px[i]) - h1;
+    while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    return d / ((Math.hypot(px[i + 1] - px[i], py[i + 1] - py[i]) + Math.hypot(px[i] - px[i - 1], py[i] - py[i - 1])) / 2);
+  };
+  // ความโค้งใหม่ = ความโค้งเดิม + (ความโค้งเชิงเรขาคณิตของแนวใหม่ − ของแนวเดิม) → ตัดสัญญาณรบกวนจากการสุ่มทุก 50 ม.
+  const Kn = new Float32Array(N);
+  for (let i = 0; i < N; i++) Kn[i] = inRun[i] ? K[i] + curvOf(PX, PY, i) - curvOf(X, Y, i) : K[i];
+  const Kh = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const k = inRun[i] ? (Kn[Math.max(0, i - 1)] + 2 * Kn[i] + Kn[Math.min(N - 1, i + 1)]) / 4 : Kn[i]; Kh[i] = Math.sign(k) * Math.min(Math.abs(k), 1 / 150); }
+  const lat = new Float64Array(N), lon = new Float64Array(N);
+  for (let i = 0; i < N; i++) { lat[i] = la0 + PY[i] / 110574; lon[i] = lo0 + PX[i] / kx; }
+  HK.al = { K: Kh, CA: cantArr(Kh, V_LINE_H, CANT_MAX_H, COMFORT_H), lat, lon, off: OFF };
+  HK.cur = hsrAlign ? HK.al : HK.std;
+}
+function selectHsr() { if (!HK) buildHsr(); if (HK) HK.cur = hsrAlign && HK.al ? HK.al : HK.std; }
+const comfortNow = () => (S.tr && S.tr.kind === "hsr" ? COMFORT_H + (hsrTilt ? TILT_ADD : 0) : COMFORT);
 buildCurves();
 // ยกโค้งที่ช่วยรถในโค้งรัศมี R ณ จุด s (ไม่ติดลบ: ช่วงต่อโค้งกลับทิศไม่นับเป็นตัวช่วย)
 const cantFor = (R, s) => (R ? Math.max(0, geo.cant(s) * Math.sign(R)) : 0);
@@ -359,7 +431,7 @@ function derail(side) {
   sfx.crash();
 }
 // ความเร็วสบาย/พลิกคว่ำในโค้งรัศมี R ที่จุด s (รวมยกโค้งจริงของจุดนั้น) · ไม่ส่ง s = โค้งที่รถอยู่ตอนนี้
-const safeV = (R, s = sAhead(-10)) => (R ? Math.sqrt((COMFORT + cantFor(R, s)) * Math.abs(R)) : Infinity);
+const safeV = (R, s = sAhead(-10)) => (R ? Math.sqrt((comfortNow() + cantFor(R, s)) * Math.abs(R)) : Infinity);
 const flipV = (R, tr, s = sAhead(-10)) => (R ? Math.sqrt((G * 0.535 / tr.hcg * 0.75 + cantFor(R, s)) * Math.abs(R)) : Infinity);
 // ระยะหยุดจากความเร็ว v ด้วยเบรกเต็มที่ (รวมเวลาหน่วงเบรกลม) บนความชันปัจจุบัน
 function stopDist(v, b) { const tr = TRAINS[S.type]; const d = Math.max(0.15, b + G * (S.grade || 0)); return v * tr.airLag * 0.5 + v * v / (2 * d); }
@@ -554,7 +626,7 @@ function drawSpeedo() {
   // แถบความเร็วปลอดภัยในโค้งข้างหน้า / เป้า ATO
   const vs = safeV(S.R) * KMH, vf = flipV(S.R, tr) * KMH;
   if (Number.isFinite(vs)) { g.strokeStyle = "rgba(255,176,32,.5)"; g.beginPath(); g.arc(cx, cy, R, ang(vs), ang(Math.min(vf, max))); g.stroke(); g.strokeStyle = "rgba(255,77,79,.7)"; g.beginPath(); g.arc(cx, cy, R, ang(Math.min(vf, max)), a1); g.stroke(); }
-  g.strokeStyle = S.au > COMFORT ? "#ff4d4f" : "#f5b301"; g.lineWidth = 22; g.beginPath(); g.arc(cx, cy, R, a0, ang(Math.abs(S.v) * KMH)); g.stroke();
+  g.strokeStyle = S.au > comfortNow() ? "#ff4d4f" : "#f5b301"; g.lineWidth = 22; g.beginPath(); g.arc(cx, cy, R, a0, ang(Math.abs(S.v) * KMH)); g.stroke();
   g.fillStyle = "#9aa6b8"; g.font = "600 22px system-ui"; g.textAlign = "center"; g.textBaseline = "middle";
   const stepT = max > 200 ? 40 : 20;
   for (let v = 0; v <= max; v += stepT) { const a = ang(v); g.fillText(v, cx + Math.cos(a) * (R - 40), cy + Math.sin(a) * (R - 40)); g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 3; g.beginPath(); g.moveTo(cx + Math.cos(a) * (R + 14), cy + Math.sin(a) * (R + 14)); g.lineTo(cx + Math.cos(a) * (R + 4), cy + Math.sin(a) * (R + 4)); g.stroke(); }
@@ -745,6 +817,10 @@ function drawProfile() {
 /* ---------------- แผงควบคุม ---------------- */
 function pressed(groupId, attr, val) { document.querySelectorAll(`#${groupId} button`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset[attr] === String(val)))); }
 // ชานชาลาอภิวัฒน์: รถความเร็วสูงใช้ชั้น 3 (13–24) · รถอื่นใช้ชั้น 2 (1–12) · ค่าใน S.plat เป็นตำแหน่งราง 1–12 เหมือนกันทั้งสองชั้น
+function updHsrOpt() {
+  $("hsrOptSec").hidden = !(LINE_ID === "north" && S.tr && S.tr.kind === "hsr");
+  pressed("hsrOpt", "o", ""); $("hsrOpt").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.o === "align" ? hsrAlign : hsrTilt)));
+}
 const aphBase = () => (geo.hsrUp ? 12 : 0);
 function updAphUI() {
   const sel = $("aphPlat"), b = aphBase();
@@ -793,6 +869,12 @@ function buildPanel() {
   $("stopMode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.stopMode = b.dataset.m; pressed("stopMode", "m", S.stopMode); S.stops = stopsFor().filter((st) => ahead(stopMark(st)) > -25); S.stopIdx = 0; flash("ปรับรูปแบบการจอดแล้ว", "info"); });
   $("aphSec").hidden = LINE_ID !== "north";
   // หัวลำโพง: ชานชาลา 1–10 (0 = ชานชาลาเดิม 7) · มีผลตอนออกจากกรุงเทพ
+  $("hsrOpt").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.o === "align") { hsrAlign = !hsrAlign; flash(hsrAlign ? "เปิดแนวทางความเร็วสูงแยก (โค้งกว้างขึ้น) — เริ่มใหม่ที่ต้นทาง" : "ใช้แนวทางเดิม — เริ่มใหม่ที่ต้นทาง", "info", 2600); restart(); }
+    else { hsrTilt = !hsrTilt; flash(hsrTilt ? "เปิดระบบเอียงตัวรถ: เข้าโค้งเร็วขึ้นได้อีก (ขีดพลิกคว่ำเท่าเดิม)" : "ปิดระบบเอียงตัวรถ", "info", 2600); }
+    updHsrOpt();
+  });
   $("klPlat").innerHTML = `<option value="0">ตามปกติ (ชานชาลา 7)</option>` + Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">ชานชาลา ${i + 1}</option>`).join("");
   $("klPlat").addEventListener("change", () => {
     S.klPlat = +$("klPlat").value;
@@ -860,7 +942,7 @@ function updDwellUI() {
   pressed("dwellSel", "d", [0, 15, 30, 60, 120, 300].includes(dwellSet) ? dwellSet : -1);
   $("dwellNote").textContent = `จอดสถานีละ ${fmtDwell(dwellTime())} — นับตอนประตูเปิดสุด · ATO ปิดประตูและออกรถเองเมื่อครบเวลา`;
 }
-function updStyleUI() { $("coachSec").hidden = S.type !== "loco"; pressed("coachStyle", "o", coachStyle); $("coachNote").textContent = COACH_MODELS[coachStyle].note; $("locoSec").hidden = S.type !== "loco"; pressed("locoStyle", "l", locoStyle); $("locoNote").textContent = LOCO_MODELS[locoStyle].note; $("hsrStyleSec").hidden = S.type !== "hsr"; pressed("hsrStyle", "s", hsrStyle); $("hsrStyleNote").textContent = HSR_STYLES[hsrStyle].note; }
+function updStyleUI() { updHsrOpt(); $("coachSec").hidden = S.type !== "loco"; pressed("coachStyle", "o", coachStyle); $("coachNote").textContent = COACH_MODELS[coachStyle].note; $("locoSec").hidden = S.type !== "loco"; pressed("locoStyle", "l", locoStyle); $("locoNote").textContent = LOCO_MODELS[locoStyle].note; $("hsrStyleSec").hidden = S.type !== "hsr"; pressed("hsrStyle", "s", hsrStyle); $("hsrStyleNote").textContent = HSR_STYLES[hsrStyle].note; }
 function renderTrains() { $("trains").innerHTML = Object.entries(TRAINS).map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === S.type}"><strong>${t.name}</strong><span>${t.sub}</span></button>`).join(""); }
 // แสดงจำนวนตู้ + ผลทางฟิสิกส์ของการเพิ่ม/ลดตู้ (ยังไม่กดยืนยัน = แสดงค่าที่จะได้)
 function updCarUI(preview) {
@@ -906,7 +988,7 @@ function resetRun(sStart) {
 }
 function restart() {
   S.tr = TRAINS[S.type]; setClockStart();
-  geo.hsrUp = LINE_ID === "north" && S.tr.kind === "hsr"; profBase = null; updAphUI();
+  geo.hsrUp = LINE_ID === "north" && S.tr.kind === "hsr"; if (geo.hsrUp) selectHsr(); profBase = null; updAphUI(); updHsrOpt();
   const a = geo.stations[S.from], b = geo.stations[S.to];
   S.dir = b.s >= a.s ? 1 : -1;
   traffic = TRAFFIC[-S.dir];   // ขบวนสวนวิ่งทิศตรงข้ามเราเสมอ (บนอีกราง)
@@ -939,7 +1021,7 @@ function setLop(on) {
   if (!(hi < sA - 100 || lo > sB + 100)) { flash("เปลี่ยนเส้นทางไม่ได้ — ขบวนผ่านจุดแยกลพบุรีเข้ามาแล้ว", "", 2800); return; }
   if (on && [S.from, S.to].some((i) => ["บ้านป่าหวาย", "ท่าแค"].includes(geo.stations[i].n))) { flash("ต้นทาง/ปลายทางอยู่บนเส้นเดิม — เปลี่ยนสถานีก่อน", "", 2800); return; }
   const done = new Set(S.stops.slice(0, S.stopIdx)), beyond = lo > sB;
-  setLopData(on);
+  setLopData(on); if (geo.hsrUp) selectHsr();
   if (beyond) S.s += lopEnd(on) - sB;
   S.stops = stopsFor().filter((st) => !done.has(st) && ahead(stopMark(st)) > -25); S.stopIdx = 0;
   Object.assign(TRAFFIC, { [-1]: makeTraffic(LINE_ID, geo, TTN, -1), [1]: makeTraffic(LINE_ID, geo, TTN, 1) });
@@ -1012,7 +1094,8 @@ let world = null, last = 0, hudT = 0, slowT = 0, warnT = 0;
 const rollFor = (s) => {
   const k = geo.curvS(s), c = geo.cant(s), sg = Math.sign(k) || Math.sign(c) || 1;
   const au = sg * (S.v * S.v * k - c);   // แรงเหวี่ยงเหลือ (+ = ออกนอกโค้ง)
-  return S.dir * (-geo.bank(s) + sg * clamp(au, -2, 3) / G * 0.12);
+  const tilt = hsrTilt && S.tr && S.tr.kind === "hsr" ? -sg * clamp((au - 0.3) / G, 0, 0.05) : 0;   // เอียงตัวรถเข้าโค้งเพิ่ม (สูงสุด ~2.9°)
+  return S.dir * (-geo.bank(s) + sg * clamp(au, -2, 3) / G * 0.12 + tilt);
 };
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1028,7 +1111,7 @@ function frame(now) {
   warnT -= dtR;
   if (warnT <= 0 && !S.derailed) {
     if (S.au > S.auLim * 0.8) { flash(`อันตราย! แรงเหวี่ยง ${S.au.toFixed(2)} ม./วิ² ใกล้ขีดพลิกคว่ำ ${S.auLim.toFixed(2)} — ลดความเร็วด่วน`, "", 1200); sfx.beep(); warnT = 0.6; }
-    else if (S.au > COMFORT) { flash(`แรงเหวี่ยงเกินระดับสบาย (${S.au.toFixed(2)} > ${COMFORT}) — ผู้โดยสารเซ`, "info", 1200); warnT = 1.5; }
+    else if (S.au > comfortNow()) { flash(`แรงเหวี่ยงเกินระดับสบาย (${S.au.toFixed(2)} > ${comfortNow().toFixed(2)}) — ผู้โดยสารเซ`, "info", 1200); warnT = 1.5; }
     else if (S.sand) { flash(S.slip ? "ล้อฟรี – กำลังโรยทราย (ยังลื่นอยู่ ลดคันเร่ง)" : "ล้อฟรี – กำลังโรยทราย ล้อจับรางแล้ว", "info", 1200); warnT = 0.4; }
     else if (S.slip) { flash("ล้อฟรี! ลดกำลังลง (แรงฉุดเกินแรงยึดเกาะ)", "info", 1200); warnT = TRAINS[S.type].kind === "diesel" ? 0.4 : 1.5; }
     else if (S.lever > 0 && (S.doorOpen || S.doorT > 0)) { flash("ประตูยังไม่ปิด — ระบบตัดกำลังขับเคลื่อน", "", 1200); warnT = 1.5; }
@@ -1079,7 +1162,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261202-6");
+    const mod = await import("./train_sim_3d.js?v=20261202-8");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก

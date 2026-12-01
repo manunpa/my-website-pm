@@ -114,6 +114,13 @@ export function createWorld(host, api) {
     const th = Math.atan2(y1 - y0, x1 - x0);
     return { x, y, z: p.z, th, pitch: Math.atan2(q.z - b.z, Math.hypot(x1 - x0, y1 - y0)) };
   }
+  // จุดบนแนวที่ขบวนเราวิ่งจริง: แนวทางความเร็วสูงแยก (ถ้าเปิด) หรือทางเดิม · z = ระดับทางเดิม
+  function ownTP(s) {
+    const sc = Math.max(0, Math.min(geo.total, s)), h = geo.hsrLL ? geo.hsrLL(sc) : null, m = trackPoint(sc);
+    if (!h) return m;
+    const p = toXY(h.lat, h.lon), a = geo.hsrLL(Math.max(0, sc - 3)), b = geo.hsrLL(Math.min(geo.total, sc + 3)), [x0, y0] = toXY(a.lat, a.lon), [x1, y1] = toXY(b.lat, b.lon);
+    return { x: p[0], y: p[1], z: m.z, th: Math.atan2(y1 - y0, x1 - x0), pitch: m.pitch, d: h.d };
+  }
   // ภูมิภาค: ภาคกลางราบ (ทุ่งนา) → ภาคเหนือภูเขา ตามละติจูด
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const hillness = (lat) => Math.max(0, Math.min(1, (lat - 16.9) / 0.9));
@@ -205,9 +212,11 @@ export function createWorld(host, api) {
   const LOPB = () => LOPc || (LOPc = api.lopburi({ THREE, trackPoint, geo, station: lopSt, rnd, DT, kit: api.ayutthaya({ THREE, mat, canvasTex, trackPoint, geo, station: lopSt, cityLit, rnd, DT, shops: api.lopShops }).kit }));
   // ฉากเมืองพิเศษที่คลุมตำแหน่ง s (ใช้แทนตึกทั่วไป)
   const heritage = (s) => (ayuSt && Math.abs(ayuSt.s - s) < 1500 ? AYU() : inCity() && Math.abs(lopSt.s - s) < 1000 ? LOPB() : null);
+  let hsrPts = null;   // จุดตามแนวทางความเร็วสูงแยกในชิ้นฉากที่กำลังสร้าง (พิกัดชิ้น)
   function onTrack(pts, cx, cy, sMid) {
     const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
     const rad = Math.max(...pts.map((p) => Math.hypot(p[0] - mx, p[1] - my)));
+    if (hsrPts && hsrPts.some(([x, y]) => Math.abs(x - mx) < rad + 3 && Math.abs(y - my) < rad + 3 && insidePoly(pts, x, y))) return true;   // แนวทางความเร็วสูงแยก
     const t0 = trackPoint(Math.max(0, Math.min(geo.total, sMid)));
     if (Math.hypot(t0.x - cx - mx, t0.y - cy - my) > rad + 60) return false;   // ห่างรางเกินกว่าจะแตะกันได้
     for (let s = Math.max(0, sMid - rad - 12); s <= Math.min(geo.total, sMid + rad + 12); s += 3) {
@@ -1500,6 +1509,35 @@ export function createWorld(host, api) {
     if (!WYE || sMid < 1950 || sMid > 3000) return false;
     return wyeXY(cx, cy).some(([x, y]) => insidePoly(pts, x, y) || pts.some(([px, py]) => Math.hypot(px - x, py - y) < 5));
   }
+  /* แนวทางความเร็วสูงแยก: ทางโล่งเป็นคันทางบัลลาสต์ · เขตเขา = อุโมงค์คอนกรีตมีไฟ (แนวใหม่ลอดผ่านภูเขา) */
+  function addHsrLine(g, P, cx, cy) {
+    if (!geo.hsrLL) return;
+    const lane = laneOf(DIR), off = (p, o, dz = 0) => [p.x - Math.sin(p.th) * o, p.y + Math.cos(p.th) * o, p.z + dz];
+    const pts = [];
+    P.forEach((p) => {
+      const h = geo.hsrLL(p.s); if (!h || h.d < 0.6) return;
+      const t = ownTP(p.s); pts.push({ s: p.s, x: t.x - cx, y: t.y - cy, z: p.z, th: t.th, tun: hillness(h.lat) > 0.08 && h.d > 8, d: h.d });
+    });
+    if (pts.length < 3) return;
+    const runs = []; let cur = [];
+    pts.forEach((p, i) => { if (cur.length && (p.s - cur[cur.length - 1].s > 6 || p.tun !== cur[cur.length - 1].tun)) { runs.push(cur); cur = []; } cur.push(p); });
+    if (cur.length) runs.push(cur);
+    const ARC = []; for (let a = 0; a <= 12; a++) { const t = Math.PI * a / 12; ARC.push([Math.cos(t) * 3.0, 2.4 + Math.sin(t) * 3.2]); }
+    const prof = [[3.0, -0.6]].concat(ARC).concat([[-3.0, -0.6]]);
+    runs.filter((r) => r.length > 2).forEach((Q) => {
+      const bal = ribbon(Q.map((p) => [off(p, lane - 4.6, -1.25), off(p, lane - 2.0, -0.45), off(p, lane - 1.35, 0.02), off(p, lane + 1.35, 0.02), off(p, lane + 2.0, -0.45), off(p, lane + 4.6, -1.25)].map((q, j) => q.concat([j * 0.5, p.s / 2]))));
+      const bm = new THREE.Mesh(bal, M.ballast); bm.receiveShadow = true; g.add(bm);
+      trackAt(g, Q, lane, (p) => p.z + 0.01, cx, cy);
+      if (Q[0].tun) {
+        g.add(new THREE.Mesh(ribbon(Q.map((p) => prof.map(([o, h]) => off(p, lane + o / 3 * 3.6, h)))), M.tunnel));
+        g.add(new THREE.Mesh(ribbon(Q.map((p) => [off(p, lane - 3.6, -0.62), off(p, lane + 3.6, -0.62)])), M.tunnel));
+        for (let i = 0; i < Q.length; i += 7) { const [x, y, z] = off(Q[i], lane + 2.2, 3.5); const l = new THREE.Mesh(geoBox, M.lamp); l.scale.set(0.3, 0.12, 1.2); l.position.set(x, z, -y); l.rotation.y = Q[i].th; g.add(l); }
+      } else {
+        g.add(new THREE.Mesh(ribbon(Q.map((p) => [off(p, lane - 0.02, 5.6), off(p, lane + 0.02, 5.6)])), M.wire));
+        for (let i = 0; i < Q.length; i += 8) { const [x, y, z] = off(Q[i], lane + 2.4, 0); const pole = new THREE.Mesh(geoBox, M.pole); pole.scale.set(0.16, 6.2, 0.16); pole.position.set(x, z + 3.1, -y); g.add(pole); }
+      }
+    });
+  }
   function addWye(g, ci, cx, cy) {
     if (!WYE) return;
     let a = -1, b = -1;
@@ -1856,6 +1894,15 @@ export function createWorld(host, api) {
     }
     const off = (p, o, dz = 0) => [p.x - Math.sin(p.th) * o, p.y + Math.cos(p.th) * o, p.z + dz];
     const isB = (p) => p.f & 2, isT = (p) => p.f & 1, isV = (p) => p.f & 4;
+    hsrPts = null;
+    if (geo.hsrLL && geo.hsrLL(mid.s || (s0 + s1) / 2)) {
+      const lane = laneOf(DIR), pl = [];
+      for (let s = Math.max(0, s0 - 700); s <= Math.min(geo.total, s1 + 700); s += 6) {
+        const h = geo.hsrLL(s); if (!h || h.d < 0.6) continue;
+        const t = ownTP(s); [lane - 2.4, lane, lane + 2.4].forEach((o) => pl.push([t.x - cx - Math.sin(t.th) * o, t.y - cy + Math.cos(t.th) * o]));
+      }
+      if (pl.length) hsrPts = pl;
+    }
     const urban = s0 < DENSE || !!(api.urban && api.urban(s0 - 200, s1 + 200));
     const under = (p) => isT(p) && p.gz > p.z + 3;   // ใต้ดินกลางเมือง (ผิวดินเรียบ ไม่ใช่ภูเขา)
     // --- ภูมิประเทศ: แถบตั้งฉากกับราง (ละเอียดใกล้ราง หยาบเมื่อไกล)
@@ -2047,6 +2094,7 @@ export function createWorld(host, api) {
       if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side) || (DMK && DMK.inZone(p.s, o * side)) || (heritage(p.s) && heritage(p.s).inZone(p.s, o * side))) continue;
       const [x, y] = off(p, o * side);
       if (o < 28 && flyOf(p.s).w > 3) continue;   // ใต้สะพานแยกของรถความเร็วสูง
+      if (hsrPts && hsrPts.some(([hx, hy]) => Math.abs(hx - x) < 9 && Math.abs(hy - y) < 9)) continue;   // บนแนวทางความเร็วสูงแยก
       if (GL && side > 0 && glO(p.s) > 6 && Math.abs(o - glO(p.s)) < (bsSt && Math.abs(p.s - bsSt.s) < BSH + 150 ? 40 : 9)) continue;
       if (geo.stations.some((st) => Math.abs(st.s - p.s) < 130) && o < 30) continue;
       const far = Math.min(1, Math.max(0, (o - 5) / 70)), wx = x + cx, wy = y + cy;
@@ -2120,6 +2168,7 @@ export function createWorld(host, api) {
     addJunction(g, ci, cx, cy);
     addWye(g, ci, cx, cy);
     addGround(g, P, s0, s1, cx, cy);
+    addHsrLine(g, P, cx, cy);
     const hzone = heritage((s0 + s1) / 2), oldTown = !!hzone;
     if (oldTown) hzone.chunk(g, s0, s1, cx, cy);
     else addBuildings(g, s0, s1, cx, cy);
@@ -2127,6 +2176,7 @@ export function createWorld(host, api) {
     if (s0 < DENSE) addDense(g, s0, s1, cx, cy, r);
     else if (urban && !oldTown) addFiller(g, s0, s1, cx, cy, P, r);
     addRoads(g, ci, cx, cy);
+    hsrPts = null;
     g.traverse((o) => { if (o.isMesh && o.castShadow === undefined) o.castShadow = false; });
     return g;
   }
@@ -2839,6 +2889,7 @@ export function createWorld(host, api) {
     const g = new THREE.Group(); return { key: spec.key, g, cars: buildCars(spec.cars, g) };
   }
   function aiRelease(m) { aiRoot.remove(m.g); if (!aiPool.has(m.key)) aiPool.set(m.key, []); aiPool.get(m.key).push(m); }
+  const sideMe = (s, o) => { const t = ownTP(s); return { x: t.x - Math.sin(t.th) * o, y: t.y + Math.cos(t.th) * o, z: t.z }; };
   const sideP = (s, o) => { const t = trackPoint(Math.max(0, Math.min(geo.total, s))); return { x: t.x - Math.sin(t.th) * o, y: t.y + Math.cos(t.th) * o, z: t.z }; };
   function placeAI(list, sNow) {
     const seen = new Set();
@@ -3069,7 +3120,7 @@ export function createWorld(host, api) {
     if (st.jumped) cars.forEach((c) => { c.roll = undefined; });
     // วางรถแต่ละคันตามราง: ตำแหน่ง = กลางระหว่างโบกี้หน้า/หลัง (ขากลับ: ตัวรถต่อไปทาง s มาก หัวรถหันไปทาง s น้อย บนรางที่ 2)
     cars.forEach((c) => {
-      const sc = st.s - DIR * c.off, h = c.len / 2 - 3.2, a = sideP(sc + DIR * h, myO(sc + DIR * h, lane)), b = sideP(sc - DIR * h, myO(sc - DIR * h, lane));
+      const sc = st.s - DIR * c.off, h = c.len / 2 - 3.2, a = sideMe(sc + DIR * h, myO(sc + DIR * h, lane)), b = sideMe(sc - DIR * h, myO(sc - DIR * h, lane));
       a.z += liftOf(sc + DIR * h); b.z += liftOf(sc - DIR * h);
       const th = Math.atan2(a.y - b.y, a.x - b.x), pitch = Math.atan2(a.z - b.z, Math.hypot(a.x - b.x, a.y - b.y));
       // เอียงตามยกโค้ง (cant) + เอียงเพิ่มตามแรงเหวี่ยง
@@ -3096,7 +3147,7 @@ export function createWorld(host, api) {
     const k = ENV[env.tod]; const sd = new THREE.Vector3(k.sun[0], k.sun[1], k.sun[2]).normalize();
     skyMat.uniforms.sunDir.value.copy(sd);
     // กล้อง
-    const lead = cars[0], t0 = trackPoint(st.s);
+    const lead = cars[0], t0 = ownTP(st.s);
     // ทิศหน้ารถ/ความชันตามทิศที่วิ่ง (ขากลับ = หันกลับ 180°)
     const hd = DIR > 0 ? t0.th : t0.th + Math.PI, hp = DIR * (t0.pitch + Math.atan2(liftOf(st.s + 2) - liftOf(st.s - 2), 4));
     if (view.mode === "cab") {
@@ -3144,14 +3195,14 @@ export function createWorld(host, api) {
     }
     // ในอุโมงค์/สถานีใต้ดิน: กล้องนอกตัวรถย้ายลงมาอยู่ในอุโมงค์กับขบวน (ไม่ลอยอยู่เหนือผิวดิน) · เปลี่ยนแบบนุ่มนวล
     {
-      const inT = (s) => (geo.flag(Math.max(0, Math.min(geo.total, s))) & 1) !== 0;
+      const inT = (s) => { const sc = Math.max(0, Math.min(geo.total, s)); if ((geo.flag(sc) & 1) !== 0) return true; const h = geo.hsrLL ? geo.hsrLL(sc) : null; return !!h && h.d > 8 && hillness(h.lat) > 0.08; };   // รวมอุโมงค์แนวทางความเร็วสูงแยก
       const want = view.mode !== "cab" && inT(st.s - DIR * 5) && inT(st.s - DIR * Math.min(lead.len, 25)) ? 1 : 0;
       view.tk = view.tk === undefined ? want : view.tk + (want - view.tk) * Math.min(1, dt * 1.8);
       if (view.mode !== "cab" && view.tk > 0.002) {
         // ไม่ให้กล้องหลุดออกนอกโถงสถานีใต้ดิน/ปลายราง (ทั้งสองทิศ)
         const hall = !!(G && st.s > G.s0 - 30 && st.s < G.s1 + 50), sLo = hall ? G.s0 + 1 : 3, sHi = hall ? G.s1 - 1 : geo.total - 3;
         const sl = (s) => Math.max(sLo, Math.min(sHi, s));
-        const tpv = (s, o, h) => { const t = trackPoint(Math.max(0, Math.min(geo.total, s))); return new THREE.Vector3(t.x - Math.sin(t.th) * o, t.z + h, -(t.y + Math.cos(t.th) * o)); };
+        const tpv = (s, o, h) => { const t = ownTP(s); return new THREE.Vector3(t.x - Math.sin(t.th) * o, t.z + h, -(t.y + Math.cos(t.th) * o)); };
         const cen = lead.g.position; let ip, look;
         if (view.mode === "side") { const c = cars[Math.min(cars.length - 1, Math.floor(cars.length / 2))]; ip = tpv(sl(st.s - DIR * (c.off - 9)), mirO(hall ? -11 : -6.4), hall ? 3.4 : 2.4); look = c.g.position.clone().add(new THREE.Vector3(0, 1.8, 0)); }
         else if (view.mode === "track") { const rel = DIR * (st.s - view.tin); if (!view.tin || rel > 25 || rel < -500) view.tin = sl(st.s + DIR * 150); ip = tpv(view.tin, mirO(hall ? -11 : -6.3), hall ? 2.8 : 2.2); look = cen.clone().add(new THREE.Vector3(0, 1.8, 0)); }

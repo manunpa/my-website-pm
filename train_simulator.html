@@ -240,6 +240,11 @@
     <div class="seg" id="hsrStyle"></div>
     <p class="note" id="hsrStyleNote" style="margin-top:6px"></p>
   </section>
+  <section id="hsrOptSec" hidden>
+    <h2>รถไฟความเร็วสูง: โค้ง</h2>
+    <div class="seg" id="hsrOpt"><button data-o="align" aria-pressed="true">แนวทางความเร็วสูงแยก</button><button data-o="tilt" aria-pressed="false">เอียงตัวรถ</button></div>
+    <p class="note" style="margin-top:6px">ยกโค้งแบบรางมาตรฐาน 180 มม. ใช้เสมอ · แนวแยก: ทอดแนวใหม่ให้โค้งกว้างขึ้นนอกเมือง/สถานีหลัก (ห่างทางเดิมไม่เกิน 500 ม.) · เอียงตัวรถ: เข้าโค้งเร็วขึ้นอีก</p>
+  </section>
   <section>
     <h2>สายรถไฟ</h2>
     <select id="line" aria-label="เลือกสาย"></select>
@@ -327,6 +332,6 @@
 <div id="big"><div id="bigText"></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="./train_sim.js?v=20261202-7"></script>
+<script type="module" src="./train_sim.js?v=20261202-9"></script>
 </body>
 </html>
