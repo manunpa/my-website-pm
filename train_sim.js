@@ -127,7 +127,7 @@ let hsrStyle = "classic";
 let locoStyle = "std";   // หัวรถจักรของขบวนรถจักร ("std" = แบบเดิม)
 const { createAirport } = await import("./train_airport.js?v=20261201-2");
 let coachStyle = "std";   // ตู้โดยสารที่หัวรถจักรลาก
-const { LOCO_MODELS, COACH_MODELS, createLocoBuilder } = await import("./train_loco.js?v=20261201-3");
+const { LOCO_MODELS, COACH_MODELS, createLocoBuilder } = await import("./train_loco.js?v=20261201-4");
 const CAR_RANGE = { loco: [1, 20, "ตู้โดยสาร"], lux: [2, 14, "ตู้"], dmu: [2, 6, "คัน"], emu: [3, 16, "คัน"], emuModern: [3, 16, "คัน"], hsr: [4, 16, "คัน"], hsr350: [4, 16, "คัน"] };
 const fmtN = (x) => Math.round(x).toLocaleString("en-US");
 function makeTrain(k, n) {
@@ -753,7 +753,7 @@ function buildPanel() {
     const n = traffic.trains.length;
     $("trafficNote").textContent = LINE_ID === "arl"
       ? (S.dir > 0 ? `แอร์พอร์ตเรล ลิงก์ สุวรรณภูมิ → พญาไท ${n} เที่ยว/วัน (05:30–24:00 ทุก 10–13 นาที) วิ่งรางฝั่งขวา` : `แอร์พอร์ตเรล ลิงก์ พญาไท → สุวรรณภูมิ ${n} เที่ยว/วัน (05:30–24:00 ทุก 10–13 นาที) วิ่งรางฝั่งขวา`)
-      : (S.dir > 0 ? `ขบวนขาล่องตามตารางการรถไฟฯ ${n} ขบวน/วัน วิ่งรางที่ 2 ฝั่งขวา · ดูตำแหน่งได้ในแผนที่ (จุดสีฟ้า)` : `ขบวนขาขึ้น ${n} ขบวน/วัน วิ่งรางฝั่งขวา — เวลาจำลองจากรูปแบบขาล่อง (ยังไม่มีตารางขาขึ้นจริงในเกม) · ดูตำแหน่งได้ในแผนที่ (จุดสีฟ้า)`);
+      : (S.dir > 0 ? `ขบวนขาล่องตามตารางการรถไฟฯ ${n} ขบวน/วัน วิ่งรางที่ 2 ฝั่งขวา · ดูตำแหน่งได้ในแผนที่ (จุดสีฟ้า)` : `ขบวนขาขึ้นตามตารางการรถไฟฯ ${n} ขบวน/วัน (เวลาจริงที่สถานีหลัก รวมรถสายอีสานถึงบ้านภาชี) วิ่งรางฝั่งขวา · ดูตำแหน่งได้ในแผนที่ (จุดสีฟ้า)`);
   };
   $("clockSel").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; clockSet = b.dataset.c; $("clockCustom").value = ""; S.clock0 = (clockSet === "now" ? nowSec() : (+clockSet.slice(0, 2)) * 3600 + (+clockSet.slice(3)) * 60) - S.t; updClockUI(); });
   $("clockCustom").addEventListener("change", () => { const v = $("clockCustom").value; if (!/^\d\d:\d\d/.test(v)) return; clockSet = v.slice(0, 5); S.clock0 = (+v.slice(0, 2)) * 3600 + (+v.slice(3, 5)) * 60 - S.t; updClockUI(); });

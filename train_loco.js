@@ -8,10 +8,10 @@ export const LOCO_MODELS = {
   std: { name: "ดั้งเดิม", note: "รถจักรส้ม–น้ำเงินแบบเดิมของเกม" },
   ge40: { name: "GE 4045", note: "เหลือง คาดแดง–เงิน ตะแกรงดำยาว หน้ามน 3 บาน" },
   als: { name: "Alsthom", note: "ส้ม–เลือดหมู เส้นขาวรูปตัว V กรอบกระจกดำ" },
-  hid: { name: "Hitachi 4517", note: "เหลือง–น้ำเงิน คาดแดง ตัวอักษร รฟท." },
+  hid: { name: "Hitachi 4517", note: "เหลือง–น้ำเงิน คาดแดง ตัวอักษร SIM" },
   cm22: { name: "GE 4551", note: "หน้าส้ม ข้างน้ำตาลแดง โคมกลมคู่ แตรบนหลังคา" },
   sda3: { name: "CSR 5114", note: "น้ำเงินเข้ม หน้าเหลือง แถบขาว" },
-  qsy: { name: "CRRC 5213", note: "เทา–แดง ตัวอักษร SRT ใหญ่ ลายพลิ้ว" },
+  qsy: { name: "CRRC 5213", note: "เทา–แดง ตัวอักษร SIM ใหญ่ ลายพลิ้ว" },
   mine: { name: "MINE แบตเตอรี่", note: "รถจักรไฟฟ้าแบตเตอรี่ ขาว–เขียว" }
 };
 
@@ -58,6 +58,11 @@ export function createLocoBuilder(k) {
         g.font = `${o.weight || 700} ${Math.round(h * PX)}px ${FONT}`; g.fillText(t, 0, 0, o.max ? o.max * PX : undefined); g.restore();
       },
       disc(x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(X(x), Y(y), r * PX, 0, 7); g.fill(); },
+      emblem(x, y, r, fg, bg) {   // ตราของเกมเอง: รางคู่ในวงกลม
+        P.disc(x, y, r, fg); P.disc(x, y, r * 0.8, bg);
+        [-1, 1].forEach((d) => P.line([[x + d * r * 0.5, y - r * 0.55], [x + d * r * 0.14, y + r * 0.55]], fg, r * 0.13));
+        [[-0.35, 0.46], [0, 0.36], [0.33, 0.27]].forEach(([dy, w]) => P.line([[x - r * w, y + r * dy], [x + r * w, y + r * dy]], fg, r * 0.11));
+      },
       seam(x, y0, y1) { g.strokeStyle = "rgba(0,0,0,.28)"; g.lineWidth = 2; g.beginPath(); g.moveTo(X(x), Y(y0)); g.lineTo(X(x), Y(y1)); g.stroke(); },
       dirt(a = 0.22) { const gr = g.createLinearGradient(0, c.height * 0.55, 0, c.height); gr.addColorStop(0, "rgba(60,40,25,0)"); gr.addColorStop(1, `rgba(60,40,25,${a})`); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height); }
     };
@@ -192,8 +197,8 @@ export function createLocoBuilder(k) {
         P.rect(-h + 2.55, h - 2.55, 2.95, 3.68, "#17191b"); for (let x = -h + 2.7; x < h - 2.7; x += 0.62) P.louvre(x, x + 0.54, 2.99, 3.64, "#22252a", "#0c0d0f", true);
         [-2.6, -1.9, 3.4, 4.1].forEach((x) => P.glass(x, x + 0.55, 1.95, 2.85, 0.06));
         cabSide(P, h, { wy0: 2.85, wy1: 3.65, door: "#f7b214" });
-        P.disc(h - 2.75, 3.3, 0.17, "#d8232a");
-        [h - 3.6, -h + 3.6].forEach((x) => { P.text("SRT", x, 2.34, 0.16, "#111"); num(P, "4045", x, 2.07, 0.34, "#111"); });
+        P.emblem(h - 2.75, 3.3, 0.19, "#d8232a", "#fff");
+        [h - 3.6, -h + 3.6].forEach((x) => { P.text("SIM", x, 2.34, 0.16, "#111"); num(P, "4045", x, 2.07, 0.34, "#111"); });
         P.dirt(0.15);
       },
       front(P, hw) {
@@ -201,9 +206,9 @@ export function createLocoBuilder(k) {
         P.band(1.9, 2.3, "#b9bdc2"); P.band(2.3, 2.46, "#d8232a"); P.band(1.7, 1.76, "#b9bdc2");
         P.round(-hw + 0.1, hw - 0.1, 2.76, 3.78, 0.18, "#121315");
         P.glass(-hw + 0.2, -0.52, 2.86, 3.68, 0.14); P.glass(-0.42, 0.42, 2.9, 3.72, 0.12); P.glass(0.52, hw - 0.2, 2.86, 3.68, 0.14);
-        P.round(-0.42, 0.42, 2.48, 2.78, 0.05, "#121315"); P.text("SRT", 0, 2.63, 0.27, "#fff", { skew: 0.2 });
+        P.round(-0.42, 0.42, 2.48, 2.78, 0.05, "#121315"); P.text("SIM", 0, 2.63, 0.27, "#fff", { skew: 0.2 });
         P.louvre(-0.16, 0.16, 2.0, 2.28, "#f7b214", "#6a4a05");
-        P.disc(0, 1.6, 0.1, "#d8232a"); num(P, "4045", -0.98, 1.56, 0.18, "#111"); num(P, "4045", 0.98, 1.56, 0.18, "#111");
+        P.emblem(0, 1.6, 0.13, "#d8232a", "#fff"); num(P, "4045", -0.98, 1.56, 0.18, "#111"); num(P, "4045", 0.98, 1.56, 0.18, "#111");
         P.dirt(0.15);
       }
     },
@@ -217,10 +222,10 @@ export function createLocoBuilder(k) {
         for (let x = -h + 3.1; x < -1.4; x += 0.7) { P.glass(x, x + 0.42, 2.78, 3.22, 0.04); P.glass(x, x + 0.42, 2.2, 2.66, 0.04); }
         P.louvre(1.4, 3.7, 2.0, 3.28, "#3c0c15", "#16060a", true);
         for (let x = 4.0; x < h - 3.0; x += 0.75) P.louvre(x, x + 0.55, 2.55, 3.2, "#8d1c1c", "#2a0808");
-        P.disc(0, 2.85, 0.24, "#e39b2d"); P.disc(0, 2.85, 0.15, "#7a1a1a");
+        P.emblem(0, 2.85, 0.25, "#e39b2d", "#7a1a1a");
         cabSide(P, h, { wy0: 2.75, wy1: 3.6, door: "#e4451a" });
         [h - 3.2, -h + 3.2].forEach((x) => num(P, "4xxx", x, 1.95, 0.28, "#fff"));
-        P.text("SRT", h - 2.75, 2.45, 0.28, "#fff", { skew: 0.15, max: 0.7 });
+        P.text("SIM", h - 2.75, 2.45, 0.28, "#fff", { skew: 0.15, max: 0.7 });
         for (let x = -h + 1; x < h; x += 1.35) P.seam(x, 1.62, 2.1); P.dirt(0.18);
       },
       front(P, hw) {
@@ -229,7 +234,7 @@ export function createLocoBuilder(k) {
         P.glass(-hw + 0.14, -0.08, 2.74, 3.56, 0.1); P.glass(0.08, hw - 0.14, 2.74, 3.56, 0.1);
         P.poly([[-hw, 2.78], [0, 2.36], [hw, 2.78], [hw, 2.56], [0, 2.14], [-hw, 2.56]], "#f2ece4");
         P.poly([[-hw, 2.56], [0, 2.14], [hw, 2.56], [hw, 1.9], [-hw, 1.9]], "#e4451a");
-        P.round(-0.9, 0.9, 1.45, 1.98, 0.08, "#f08a1e"); P.text("SRT", 0, 1.71, 0.38, "#14100d", { skew: 0.2 });
+        P.round(-0.9, 0.9, 1.45, 1.98, 0.08, "#f08a1e"); P.text("SIM", 0, 1.71, 0.38, "#14100d", { skew: 0.2 });
         [-1, 1].forEach((d) => { [0.98, 1.24].forEach((x) => { P.disc(d * x, 1.72, 0.12, "#2a2a2c"); P.disc(d * x, 1.72, 0.08, "#e9eef0"); }); num(P, "4xxx", d * 1.02, 2.06, 0.2, "#fff"); });
         P.dirt(0.15);
       }
@@ -243,7 +248,7 @@ export function createLocoBuilder(k) {
         P.band(2.28, 2.52, "#f6c915"); P.band(1.86, 2.28, "#c3131f"); P.band(1.78, 1.86, "#fff"); P.band(1.38, 1.78, "#2646a8");
         for (let x = -3.9; x < 3.4; x += 1.15) P.louvre(x, x + 0.95, 2.65, 3.6, "#1d3580", "#0e1a45", true);
         cabSide(P, h, { wy0: 2.82, wy1: 3.62, door: "#f6c915" });
-        P.text("SRT", 0, 2.06, 0.32, "#fff", { skew: 0.2 }); [h - 3.1, -h + 3.1].forEach((x) => num(P, "4517", x, 2.06, 0.3, "#fff"));
+        P.text("SIM", 0, 2.06, 0.32, "#fff", { skew: 0.2 }); [h - 3.1, -h + 3.1].forEach((x) => num(P, "4517", x, 2.06, 0.3, "#fff"));
         P.dirt(0.2);
       },
       front(P, hw) {
@@ -251,7 +256,7 @@ export function createLocoBuilder(k) {
         P.round(-hw + 0.12, hw - 0.12, 2.72, 3.74, 0.2, "#6e1420");
         P.glass(-hw + 0.24, -0.07, 2.86, 3.6, 0.14); P.glass(0.07, hw - 0.24, 2.86, 3.6, 0.14);
         P.band(1.86, 2.5, "#c3131f"); P.band(1.78, 1.84, "#fff"); P.band(2.5, 2.56, "#fff");
-        P.text("รฟท.", 0, 2.18, 0.38, "#fff", { weight: 700 });
+        P.text("SIM", 0, 2.18, 0.38, "#fff", { weight: 700 });
         [-1, 1].forEach((d) => { P.round(d * 1.18 - 0.24, d * 1.18 + 0.24, 2.0, 2.36, 0.16, "#d7dade"); P.disc(d * 1.09, 2.18, 0.12, "#f4f8fa"); P.disc(d * 1.31, 2.18, 0.08, "#a3121c"); num(P, "4517", d * 0.98, 1.58, 0.18, "#111"); });
         P.dirt(0.18);
       }
@@ -270,7 +275,7 @@ export function createLocoBuilder(k) {
         [-5.6, -5.0, 4.6, 5.2].forEach((x) => P.louvre(x, x + 0.5, 2.1, 3.55));
         [-1.9, -1.3, -0.55, 0.9, 1.6, 2.4].forEach((x) => P.louvre(x, x + 0.45, 1.65, 3.4, "#1b1416", "#070505"));
         [-3.5, -2.6, 3.4, 3.9].forEach((x) => P.glass(x, x + 0.28, 3.05, 3.55, 0.1));
-        P.g.globalAlpha = 0.35; P.disc(-3.1, 2.6, 0.42, "#e8e0d0"); P.disc(-3.1, 2.6, 0.26, "#6e2b31"); P.g.globalAlpha = 1;
+        P.g.globalAlpha = 0.35; P.emblem(-3.1, 2.6, 0.42, "#e8e0d0", "#6e2b31"); P.g.globalAlpha = 1;
         cabSide(P, h, { wy0: 2.82, wy1: 3.6, door: "#6e2b31" });
         num(P, "4551", h - 3.1, 1.95, 0.26, "#e8e0d0"); num(P, "4551", -h + 3.1, 1.95, 0.26, "#e8e0d0");
         for (let x = -h + 1; x < h; x += 1.2) P.seam(x, 1.5, 3.8); P.dirt(0.4);
@@ -286,9 +291,9 @@ export function createLocoBuilder(k) {
           P.louvre(d * 0.32 - 0.24, d * 0.32 + 0.24, 2.06, 2.34, "#d57819", "#6d3a08");
           num(P, "4551", d * 0.94, 1.7, 0.17, "#141414");
         });
-        P.text("ร.ฟ.ท.", 0, 1.88, 0.27, "#141414", { weight: 700 });
+        P.text("SIM", 0, 1.88, 0.27, "#141414", { weight: 700 });
         P.poly([[-hw, 1.66], [0, 1.44], [hw, 1.66], [hw, 1.54], [0, 1.34], [-hw, 1.54]], "#1d1b1e"); P.line([[-hw, 1.5], [0, 1.38], [hw, 1.5]], "#8d1418", 0.07);
-        P.round(-0.18, 0.18, 1.4, 1.72, 0.03, "#4b2a12"); P.disc(0, 1.56, 0.09, "#c9841f");
+        P.round(-0.18, 0.18, 1.4, 1.72, 0.03, "#4b2a12"); P.emblem(0, 1.56, 0.13, "#c9841f", "#4b2a12");
         P.dirt(0.35);
       }
     },
@@ -324,8 +329,8 @@ export function createLocoBuilder(k) {
         [1, -1].forEach((d) => P.poly([[d * h, 3.74], [d * (h - 1.0), 3.74], [d * (h - 2.35), 2.55], [d * (h - 2.35), 2.2], [d * (h - 1.5), 2.2], [d * (h - 1.5), 2.9], [d * h, 3.2]], "#b81f26"));
         [1.2, 1.95, 2.7, 3.45].forEach((x) => { P.louvre(x, x + 0.7, 1.98, 2.7, "#8f1a1f", "#4d0b0f", true); P.louvre(x, x + 0.7, 2.76, 3.55, "#8c9096", "#4f5358", true); });
         for (let x = -4.9; x < -1.6; x += 0.82) { P.seam(x, 1.75, 3.7); P.seam(x + 0.04, 1.75, 3.7); }
-        P.glass(-0.2, 0.28, 2.85, 3.5, 0.08); P.disc(0.62, 3.1, 0.17, "#b81f26");
-        P.text("SRT", -3.25, 2.82, 1.15, "#c4161f", { skew: 0.22, weight: 700, max: 2.5 });
+        P.glass(-0.2, 0.28, 2.85, 3.5, 0.08); P.emblem(0.62, 3.1, 0.2, "#b81f26", "#fff");
+        P.text("SIM", -3.25, 2.82, 1.15, "#c4161f", { skew: 0.22, weight: 700, max: 2.5 });
         [[-5.4, -4.75, 3.05], [-5.2, -4.7, 2.7], [-1.75, -1.1, 3.0], [-1.85, -1.35, 2.6]].forEach(([a, b, y]) => P.poly([[a, y], [b, y + 0.09], [b - 0.1, y]], "#c4161f"));
         cabSide(P, h, { wy0: 2.8, wy1: 3.65, door: "#a9adb3" });
         [h - 2.7, -h + 2.7].forEach((x) => num(P, "5213", x, 1.54, 0.2, "#fff")); P.dirt(0.1);
@@ -340,8 +345,8 @@ export function createLocoBuilder(k) {
           P.poly([[d * 1.34, 2.52], [d * 1.02, 2.42], [d * 0.86, 2.02], [d * 1.28, 1.92], [d * 1.36, 2.0]], "#eef1f3"); P.disc(d * 1.12, 2.14, 0.11, "#7d8894"); P.disc(d * 1.2, 2.38, 0.07, "#fff");
           P.poly([[d * hw, 1.46], [d * 0.52, 1.46], [d * 0.72, 1.82], [d * hw, 1.82]], "#c4161f"); num(P, "5213", d * 1.08, 1.64, 0.2, "#fff");
         });
-        P.disc(0, 2.3, 0.14, "#c4161f"); P.poly([[-0.34, 2.18], [0, 2.1], [0.34, 2.18], [0.2, 2.02], [-0.2, 2.02]], "#c4161f"); P.poly([[-0.07, 2.42], [0, 2.6], [0.07, 2.42]], "#c4161f");
-        P.text("SRT", 0, 1.64, 0.36, "#c4161f", { skew: 0.25 });
+        P.emblem(0, 2.3, 0.24, "#c4161f", "#fff");
+        P.text("SIM", 0, 1.64, 0.36, "#c4161f", { skew: 0.25 });
         P.band(1.38, 1.44, "#52565c"); P.dirt(0.1);
       }
     },
@@ -355,7 +360,7 @@ export function createLocoBuilder(k) {
         P.band(2.12, 2.2, "#f4f5f6");
         P.rect(-5.4, 5.8, 2.52, 2.58, "#1d6b3c"); P.rect(-4.6, 1.5, 2.72, 2.78, "#7ed321"); P.rect(0.4, 5.2, 2.36, 2.4, "#7ed321"); P.rect(-2.4, 3.2, 2.9, 2.93, "#1d6b3c");
         [[2.6, 3.3], [2.6, 1.95], [-4.4, 3.3]].forEach(([x, y]) => P.louvre(x, x + 0.8, y, y + 0.42, "#aeb3b8", "#4c5258", true));
-        P.text("mine", -0.35, 3.34, 0.62, "#fff", { weight: 600 }); P.round(-1.75, -1.2, 3.0, 3.6, 0.06, "#16a64a"); P.text("E@", -1.48, 3.3, 0.3, "#fff");
+        P.text("SIM", -0.35, 3.34, 0.62, "#fff", { weight: 600 }); P.round(-1.75, -1.2, 3.0, 3.6, 0.06, "#16a64a"); P.emblem(-1.48, 3.3, 0.23, "#fff", "#16a64a");
         P.glass(-2.6, -2.15, 3.1, 3.5);
         cabSide(P, h, { wy0: 2.78, wy1: 3.6, door: "#c9cdd1" });
         for (let x = -h + 3; x < h - 2.4; x += 1.5) P.seam(x, 1.8, 3.75); P.dirt(0.08);
@@ -365,7 +370,7 @@ export function createLocoBuilder(k) {
         P.round(-0.34, 0.34, 3.8, 4.0, 0.04, "#eef3f6");
         P.glass(-hw + 0.28, hw - 0.28, 2.72, 3.64, 0.14);
         P.poly([[-0.34, 2.68], [0.34, 2.68], [0.1, 1.82], [-0.1, 1.82]], "#16a64a"); P.line([[-0.46, 2.68], [-0.18, 1.82]], "#fff", 0.07); P.line([[0.46, 2.68], [0.18, 1.82]], "#fff", 0.07);
-        P.text("E@", 0, 2.5, 0.26, "#fff"); P.round(-0.3, 0.3, 2.14, 2.34, 0.1, "#17181a"); P.rect(-0.18, 0.18, 2.22, 2.26, "#7ed321");
+        P.text("SIM", 0, 2.5, 0.24, "#fff"); P.round(-0.3, 0.3, 2.14, 2.34, 0.1, "#17181a"); P.rect(-0.18, 0.18, 2.22, 2.26, "#7ed321");
         [-1, 1].forEach((d) => { P.round(d * 0.95 - 0.14, d * 0.95 + 0.14, 1.72, 2.14, 0.04, "#2b2f34"); P.disc(d * 0.95, 2.02, 0.08, "#f4f8fa"); P.disc(d * 0.95, 1.84, 0.07, "#cfd6dc"); P.rect(d > 0 ? 0.55 : -hw, d > 0 ? hw : -0.55, 2.1, 2.14, "#16a64a"); });
         P.band(1.38, 1.72, "#1a1c1f");
       }
@@ -465,8 +470,8 @@ export function createLocoBuilder(k) {
         win(P, lit, -h + 3.0, -h + 4.5, 2.36, 3.06, { r: 0.06, frame: "#b9bdc1" });
         for (let x = -h + 3.2; x < -h + 4.5; x += 0.16) P.rect(x, x + 0.025, 2.36, 3.06, "#8d9196");
         for (let i = 0; i < 8; i++) { const x = -0.9 + i * 1.18; win(P, lit, x, x + 0.9, 2.4, 3.0, { r: 0.14, frame: "#d8dadd", mid: false }); }
-        P.disc(-3.1, 2.84, 0.17, "#e8e6ee"); P.poly([[-3.55, 2.74], [-3.1, 2.62], [-2.65, 2.74], [-3.1, 2.7]], "#e8e6ee"); P.disc(-3.1, 2.84, 0.09, "#4b2a78");
-        P.text("SRT", -3.1, 2.42, 0.3, "#fff", { skew: 0.15 });
+        P.emblem(-3.1, 2.82, 0.2, "#e8e6ee", "#4b2a78");
+        P.text("SIM", -3.1, 2.42, 0.3, "#fff", { skew: 0.15 });
         endDoors(P, h, "#4b2a78"); P.dirt(0.2);
       }
     },
