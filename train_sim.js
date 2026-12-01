@@ -76,7 +76,17 @@ const geo = {
     const i0 = Math.max(0, i - 1), i3 = Math.min(N - 1, i + 2);
     return { lat: cr(LAT[i0], LAT[i], LAT[i + 1], LAT[i3], t), lon: cr(LON[i0], LON[i], LON[i + 1], LON[i3], t), z: cr(Z[i0], Z[i], Z[i + 1], Z[i3], t) };
   },
-  z(s) { s = clamp(s, 0, TOTAL); const x = s / STEP, i = Math.min(N - 2, Math.floor(x)), t = x - i; return Z[i] + (Z[i + 1] - Z[i]) * t; },
+  z(s) { s = clamp(s, 0, TOTAL); const x = s / STEP, i = Math.min(N - 2, Math.floor(x)), t = x - i; return Z[i] + (Z[i + 1] - Z[i]) * t + geo.lift(s); },
+  // สะพานแยกขึ้นชั้น 3 ของสถานีกลางกรุงเทพอภิวัฒน์ (สูงกว่าชั้น 2 อีก 10.6 ม.): แยกออกจากทางยกระดับเดิม ใช้เฉพาะรถความเร็วสูง
+  // fly(s): h = สูงกว่าทางชั้น 2 · w = เบี่ยงออกด้านข้าง (กลับเข้าแนวเมื่อถึงตัวอาคาร) · lift(s) = ระดับที่ขบวนเราบวกเพิ่ม (at() ยังเป็นชั้น 2)
+  fly(s) {
+    if (geo.aphS === undefined) return { h: 0, w: 0 };
+    const sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, d = s - geo.aphS, x = d < 0 ? d + 2012 : 1790 - d;
+    if (x <= 0) return { h: 0, w: 0 };
+    return { h: 10.6 * sm(x / (d < 0 ? 1482 : 1260)), w: 14 * sm(x / 450) * sm((Math.abs(d) - 298) / 260) };
+  },
+  hsrUp: false, aphS: LINE_ID === "north" ? (LINE.st.find((st) => st.n === "กรุงเทพอภิวัฒน์") || {}).s : undefined,
+  lift(s) { return geo.hsrUp ? geo.fly(s).h : 0; },
   ground(s) { s = clamp(s, 0, TOTAL); const x = s / STEP, i = Math.min(N - 2, Math.floor(x)), t = x - i; return GZ[i] + (GZ[i + 1] - GZ[i]) * t; },
   flag(s) { return LINE.f[clamp(Math.round(s / STEP), 0, N - 1)]; },
   // ความโค้ง (1/R) แบบต่อเนื่อง: ประมาณค่าเชิงเส้นระหว่างจุด แล้วเฉลี่ยช่วง ±30 ม. → ไม่กระตุกเป็นขั้นทุก 50 ม.
@@ -603,7 +613,7 @@ function drawNext() {
   if (last) h += `<div class="row"><span>จอดล่าสุด ${last.n}</span><span style="color:${!last.ok ? "var(--bad)" : Math.abs(last.err) <= 5 ? "var(--ok)" : "var(--warn)"}">${last.ok ? (last.err >= 0 ? "+" : "") + last.err.toFixed(1) + " ม." : "ไม่ได้จอด"}</span></div>`;
   if (S.ato) h += `<div class="row"><span style="color:var(--ok)">ATO: ${S.atoWhy || ""}</span><b>${Math.round((S.atoV || 0) * KMH)}</b></div>`;
   const to = S.dwell > 0 || S.dwellDone ? S.atStation : st;
-  if (!S.done && to && to.n === "กรุงเทพอภิวัฒน์") h += `<div class="row"><span>ชานชาลา</span><b>${S.plat || (S.dir > 0 ? 8 : 7)}</b></div>`;
+  if (!S.done && to && to.n === "กรุงเทพอภิวัฒน์") h += `<div class="row"><span>ชานชาลา</span><b>${(S.plat || (S.dir > 0 ? 8 : 7)) + aphBase()}</b></div>`;
   $("next").innerHTML = h;
 }
 function drawPhys() {
@@ -734,6 +744,13 @@ function drawProfile() {
 
 /* ---------------- แผงควบคุม ---------------- */
 function pressed(groupId, attr, val) { document.querySelectorAll(`#${groupId} button`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset[attr] === String(val)))); }
+// ชานชาลาอภิวัฒน์: รถความเร็วสูงใช้ชั้น 3 (13–24) · รถอื่นใช้ชั้น 2 (1–12) · ค่าใน S.plat เป็นตำแหน่งราง 1–12 เหมือนกันทั้งสองชั้น
+const aphBase = () => (geo.hsrUp ? 12 : 0);
+function updAphUI() {
+  const sel = $("aphPlat"), b = aphBase();
+  sel.innerHTML = `<option value="0">ตามทางหลัก (ขาออก ${8 + b} · ขาเข้า ${7 + b})</option>` + Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">ชานชาลา ${i + 1 + b}${b ? " (ชั้น 3)" : ""}</option>`).join("");
+  sel.value = String(S.plat || 0);
+}
 function buildPanel() {
   renderTrains();
   $("trains").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.type = b.dataset.k; pressed("trains", "k", S.type); fillRoute(); restart(); updCarUI(); updStyleUI(); updDwellUI(); });
@@ -777,14 +794,14 @@ function buildPanel() {
   $("aphSec").hidden = LINE_ID !== "north";
   $("lopSec").hidden = !LOP;
   $("lopSel").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { setLop(b.dataset.r === "1"); b.blur(); } });
-  $("aphPlat").innerHTML = `<option value="0">ตามทางหลัก (ขาออก 8 · ขาเข้า 7)</option>` + Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">ชานชาลา ${i + 1}</option>`).join("");
+  updAphUI();
   $("aphPlat").addEventListener("change", () => {
     const a = geo.stations.find((st) => st.n === "กรุงเทพอภิวัฒน์");
     // เปลี่ยนได้ก่อนเข้าคอทางสับราง หรือตอนรถหยุดและประตูปิดสนิท (กันรถกระโดดข้ามรางกลางทาง)
     if (S.doorOpen || S.doorT > 0 || (S.v > 0.05 && Math.abs(S.s - a.s) < 540 + S.tr.length)) { $("aphPlat").value = S.plat; flash("เปลี่ยนชานชาลาได้ก่อนเข้าเขตสถานีเท่านั้น", "", 2500); return; }
     S.plat = +$("aphPlat").value;
     if (world) { world.setPlatform(S.plat); world.warm(S.s); }
-    flash(S.plat ? `จะเข้ากรุงเทพอภิวัฒน์ ชานชาลา ${S.plat}` : "เข้ากรุงเทพอภิวัฒน์ตามทางหลัก", "info");
+    flash(S.plat ? `จะเข้ากรุงเทพอภิวัฒน์ ชานชาลา ${S.plat + aphBase()}` : "เข้ากรุงเทพอภิวัฒน์ตามทางหลัก", "info");
   });
   $("doorTop").addEventListener("click", () => { setDoors(!S.doorOpen); $("doorTop").blur(); });
   $("btnStart").addEventListener("click", () => { restart(); showPanel(false); });
@@ -873,6 +890,7 @@ function resetRun(sStart) {
 }
 function restart() {
   S.tr = TRAINS[S.type]; setClockStart();
+  geo.hsrUp = LINE_ID === "north" && S.tr.kind === "hsr"; profBase = null; updAphUI();
   const a = geo.stations[S.from], b = geo.stations[S.to];
   S.dir = b.s >= a.s ? 1 : -1;
   traffic = TRAFFIC[-S.dir];   // ขบวนสวนวิ่งทิศตรงข้ามเราเสมอ (บนอีกราง)
@@ -1042,7 +1060,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261202-1");
+    const mod = await import("./train_sim_3d.js?v=20261202-2");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก
