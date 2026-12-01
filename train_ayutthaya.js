@@ -384,7 +384,7 @@ export function createAyutthaya(api) {
     goods: [0xe23b32, 0xf2b01e, 0x2f8fd6, 0x39a85a, 0xf06ca0, 0xf5f0e0].map((c) => m(c, { roughness: 0.45 })),
     inside: m(0x4a3a2c), apron: m(0xb4ac9e, { roughness: 0.95 }), street: m(0x77726b, { roughness: 0.95 }), skin: m(0xc9916a), steel: m(0xbfc3c8, { metalness: 0.7, roughness: 0.35 })
   };
-  const SHOPS = [
+  const SHOPS = api.shops || [
     ["ร้านป้าแจ๋ว · ของชำ", "#0d5f3a"], ["ก๋วยเตี๋ยวเรืออยุธยา", "#8e1f1a"], ["โรตีสายไหม แม่ประนอม", "#b04a86"], ["กาแฟโบราณ · ชาเย็น", "#4a2b17"],
     ["ข้าวแกง แม่สมศรี", "#c25a10"], ["ร้านชำ ลุงหมาย", "#1f4fb0"], ["กุ้งแม่น้ำเผา เจ๊หมวย", "#a8341b"], ["ซ่อมมอเตอร์ไซค์ ช่างต้น", "#2b2f36"]
   ];
@@ -393,12 +393,12 @@ export function createAyutthaya(api) {
   const signGeo = SHOPS.map((_, i) => { const p = new THREE.PlaneGeometry(1, 1), uv = p.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / 8); return p; });
   const pick = (list, r) => list[Math.floor(r() * list.length)];
   // หลังคาจั่ว (สันขนานแนวราง)
-  const gable = (p, material, L, W, h, y, z = 0) => {
+  const gable = (p, material, L, W, h, y, z = 0, x = 0) => {
     const a = Math.atan2(h, W / 2), len = Math.hypot(h, W / 2);
-    [-1, 1].forEach((d) => { box(p, material, L, 0.12, len + 0.15, 0, y + h / 2 - 0.06, z + d * W / 4).rotation.x = d * a; });
+    [-1, 1].forEach((d) => { box(p, material, L, 0.12, len + 0.15, x, y + h / 2 - 0.06, z + d * W / 4).rotation.x = d * a; });
     const sh = new THREE.Shape(); sh.moveTo(-W / 2, 0); sh.lineTo(W / 2, 0); sh.lineTo(0, h); sh.lineTo(-W / 2, 0);
     const gm = new THREE.ShapeGeometry(sh);
-    [-1, 1].forEach((e) => { add(p, gm, C.plank, e * (L / 2 - 0.35), y, z).rotation.y = e * Math.PI / 2; });
+    [-1, 1].forEach((e) => { add(p, gm, C.plank, x + e * (L / 2 - 0.35), y, z).rotation.y = e * Math.PI / 2; });
   };
   const person = (p, x, z, r) => { const k = 0.9 + r() * 0.2; [-0.12, 0.12].forEach((d) => box(p, M.black, 0.16, 0.75 * k, 0.18, x + d, 0, z)); box(p, pick(C.goods, r), 0.46, 0.66 * k, 0.28, x, 0.75 * k, z); add(p, G.ico, C.skin, x, 1.62 * k, z, 0.17, 0.2, 0.17); if (r() < 0.3) cone(p, M.cream, 0.34, 0.18, x, 1.75 * k, z); };
   const moto = (p, x, z, r) => { const g = group(p, x, 0, z, (r() - 0.5) * 0.6 + Math.PI / 2); [-0.6, 0.6].forEach((d) => { add(g, G.cyl8, M.black, d, 0.28, 0, 0.28, 0.12, 0.28).rotation.x = Math.PI / 2; }); box(g, pick(C.goods, r), 0.9, 0.3, 0.28, 0, 0.42, 0); box(g, M.black, 0.6, 0.12, 0.24, -0.22, 0.72, 0); box(g, C.steel, 0.07, 0.6, 0.07, 0.55, 0.42, 0); box(g, M.black, 0.08, 0.06, 0.62, 0.55, 1.02, 0); };
@@ -562,5 +562,7 @@ export function createAyutthaya(api) {
     const baked = bake(fc); signs.forEach((o) => baked.add(o));
     put(g, baked, S, 19.6, cx, cy, trackPoint(S).z + 0.9);
   }
-  return { near, inZone, chunk, building, ground };
+  // ชุดชิ้นส่วนให้ฉากเมืองอื่น (ลพบุรี) ใช้ร่วม
+  const kit = { M, C, G, m, add, box, cyl, cone, group, bake, buddha, chedi, prang, thaiRoof, gable, shop, stiltHouse, house, person, moto, tuktuk, cart, tree, banana, frangipani, sugarPalm, plants, stall, lantern, flag, textMat, pick, put, ground };
+  return { near, inZone, chunk, building, ground, kit };
 }

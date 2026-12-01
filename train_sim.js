@@ -164,7 +164,8 @@ const HSR_STYLES = {
 let hsrStyle = "classic";
 let locoStyle = "std";   // หัวรถจักรของขบวนรถจักร ("std" = แบบเดิม)
 const { createAirport } = await import("./train_airport.js?v=20261201-2");
-const { createAyutthaya } = await import("./train_ayutthaya.js?v=20261202-1");
+const { createAyutthaya } = await import("./train_ayutthaya.js?v=20261202-2");
+const { createLopburi, SHOPS_LOPBURI } = await import("./train_lopburi.js?v=20261202-1");
 let coachStyle = "std";   // ตู้โดยสารที่หัวรถจักรลาก
 const { LOCO_MODELS, COACH_MODELS, createLocoBuilder } = await import("./train_loco.js?v=20261201-4");
 const CAR_RANGE = { loco: [1, 20, "ตู้โดยสาร"], lux: [2, 14, "ตู้"], dmu: [2, 6, "คัน"], emu: [3, 16, "คัน"], emuModern: [3, 16, "คัน"], hsr: [4, 16, "คัน"], hsr350: [4, 16, "คัน"] };
@@ -1041,7 +1042,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261201-15");
+    const mod = await import("./train_sim_3d.js?v=20261202-1");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก
@@ -1049,7 +1050,7 @@ async function start() {
     const grand = LINE_ID === "arl" ? { name: "สุวรรณภูมิ", s0: 31720, s1: TOTAL - 6 } : null;
     const xb = LINE.xb ? { n: LINE.xb.n, e: LINE.xb.e, side: LINE.xb.side, dbl: LINE.xb.dbl, s: LINE.xb.s, lat: LINE.xb.lat.map((v) => v / 1e6), lon: LINE.xb.lon.map((v) => v / 1e6) } : null;   // ชุมทางยมราช: อีกสายที่แยกออกไป
     const term = geo.stations[0] && geo.stations[0].n === "กรุงเทพ" ? { name: "กรุงเทพ" } : null;   // สถานีหัวลำโพง (จุดเริ่ม)
-    world = mod.createWorld($("view"), { geo, bld, branch, grand, xb, term, loco: createLocoBuilder, airport: LINE_ID === "north" ? createAirport : null, ayutthaya: LINE_ID === "north" ? createAyutthaya : null, towns: LINE_ID === "north", via: VIA, roads: roadsFor(), urban: (a, b) => LINE_ID === "arl" || countBld(bld, a, b) > 25, electric: () => !!TRAINS[S.type].electric });
+    world = mod.createWorld($("view"), { geo, bld, branch, grand, xb, term, loco: createLocoBuilder, airport: LINE_ID === "north" ? createAirport : null, ayutthaya: LINE_ID === "north" ? createAyutthaya : null, lopburi: LINE_ID === "north" ? createLopburi : null, lopShops: SHOPS_LOPBURI, towns: LINE_ID === "north", via: VIA, roads: roadsFor(), urban: (a, b) => LINE_ID === "arl" || countBld(bld, a, b) > 25, electric: () => !!TRAINS[S.type].electric });
     window.addEventListener("resize", () => world.resize());
     world.setEnv({ tod: S.tod, wx: S.wx });
   } catch (e) { console.error(e); flash("โหลดกราฟิก 3 มิติไม่สำเร็จ — ยังขับได้จากหน้าปัดและแผนที่", "", 6000); }

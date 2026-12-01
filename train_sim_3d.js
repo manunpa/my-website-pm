@@ -198,6 +198,13 @@ export function createWorld(host, api) {
   const ayuSt = api.ayutthaya ? geo.stations.find((st) => st.n === "อยุธยา") : null;
   let AYUc = null;
   const AYU = () => AYUc || (AYUc = ayuSt ? api.ayutthaya({ THREE, mat, canvasTex, trackPoint, geo, station: ayuSt, cityLit, rnd, DT }) : null);
+  // ลพบุรี (เส้นเข้าตัวเมือง): โบราณสถาน ลิง ชุมชน ทุ่งทานตะวัน — ปิดเมื่อเลือกทางยกระดับ (สถานีถูกเปลี่ยนเป็น "ลพบุรี 2")
+  const lopSt = api.lopburi ? geo.stations.find((st) => st.n === "ลพบุรี" || st.n === "ลพบุรี 2") : null;
+  const inCity = () => !!lopSt && lopSt.n === "ลพบุรี";
+  let LOPc = null;
+  const LOPB = () => LOPc || (LOPc = api.lopburi({ THREE, trackPoint, geo, station: lopSt, rnd, DT, kit: api.ayutthaya({ THREE, mat, canvasTex, trackPoint, geo, station: lopSt, cityLit, rnd, DT, shops: api.lopShops }).kit }));
+  // ฉากเมืองพิเศษที่คลุมตำแหน่ง s (ใช้แทนตึกทั่วไป)
+  const heritage = (s) => (ayuSt && Math.abs(ayuSt.s - s) < 1500 ? AYU() : inCity() && Math.abs(lopSt.s - s) < 1000 ? LOPB() : null);
   function onTrack(pts, cx, cy, sMid) {
     const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
     const rad = Math.max(...pts.map((p) => Math.hypot(p[0] - mx, p[1] - my)));
@@ -879,6 +886,7 @@ export function createWorld(host, api) {
       const pz = []; for (let s = S - 55; s <= S + 55; s += 10) pz.push(tp(s)); strip(pz, [[10.9, 0.5], [62, 0.5]], NM.paving, (q, k) => [k * 8, q.s / 8]);
       AYU().building(g, cx, cy); return;
     }
+    if (st === lopSt && inCity()) LOPB().forecourt(g, cx, cy);
     const p = tp(S), Lb = style === "modern" ? 220 : prov ? 52 : 34, D = style === "modern" ? 46 : 12, o0 = 11.2, oc = o0 + D / 2;
         { const pz = []; for (let s = S - Lb / 2 - 20; s <= S + Lb / 2 + 20; s += 10) pz.push(tp(s)); strip(pz, [[o0 - 0.3, 0.9], [o0 + D + (style === "modern" ? 40 : 30), 0.9]], NM.paving, (q, k) => [k * 8, q.s / 8]); }
     const bld = new THREE.Group();
@@ -913,7 +921,7 @@ export function createWorld(host, api) {
       const nm = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.6), sm); nm.position.set(0, Hw - 1.0, D / 2 + (style === "thai" ? 4.6 : style === "colonial" ? 0.7 : 0.1)); bld.add(nm);
     }
     put(bld, p, oc, 0.9, 0);
-    if (style !== "modern") {
+    if (style !== "modern" && !(st === lopSt && inCity())) {   // ลพบุรี: ไม่ตั้งหอถังน้ำ จะได้ไม่บังพระปรางค์สามยอด
       const wt = new THREE.Group(); [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => { const leg = box(NM.steel, 0.2, 9, 0.2); leg.position.set(a * 1.6, 4.5, b * 1.6); wt.add(leg); });
       const tk = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 3.2, 20), NM.tank); tk.position.y = 10.6; wt.add(tk); const tc = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.0, 20), NM.tank); tc.position.y = 12.7; wt.add(tc);
       put(wt, tp(S + Lb / 2 + 26), 16, 0);
@@ -922,7 +930,7 @@ export function createWorld(host, api) {
   // ---- ตัวเมืองรอบสถานีหลัก (ช่วงที่ไม่มีข้อมูลตึก OSM)
   function mainNear(s) { let best = null; geo.stations.forEach((st) => { if (!isMain(st) || st.h || st.rural) return; const R = st.m === 2 ? 950 : 600; if (Math.abs(st.s - s) < R && (!best || Math.abs(st.s - s) < Math.abs(best.s - s))) best = st; }); return best; }
   function addTown(g, s0, s1, cx, cy, P, r) {
-    const st = mainNear((s0 + s1) / 2); if (!st || st === ayuSt) return;
+    const st = mainNear((s0 + s1) / 2); if (!st || st === ayuSt || (st === lopSt && inCity())) return;
     const NM = northMats(), prov = st.m === 2, R = prov ? 950 : 600, latMax = prov ? 430 : 280, S = st.s, style = STYLE[st.n] || "thai";
     const off = (p, o, dz = 0) => [p.x - Math.sin(p.th) * o, p.y + Math.cos(p.th) * o, p.z + dz];
     const near = P.filter((p) => Math.abs(p.s - S) < R); if (near.length < 2) return;
@@ -1698,7 +1706,7 @@ export function createWorld(host, api) {
         col.set([c.r, c.g, c.b], i * 3);
       }
       geom.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      const m = new THREE.Mesh(geom, s0 < DENSE ? denseGround() : urban || (TOWNS && hill < 0.3 && mainNear((s0 + s1) / 2)) ? M.city : hill > 0.3 ? M.forest : M.rice); if (ayuSt && Math.abs(ayuSt.s - (s0 + s1) / 2) < 1500) m.material = AYU().ground;
+      const m = new THREE.Mesh(geom, s0 < DENSE ? denseGround() : urban || (TOWNS && hill < 0.3 && mainNear((s0 + s1) / 2)) ? M.city : hill > 0.3 ? M.forest : M.rice); const hz = heritage((s0 + s1) / 2); if (hz) m.material = hz.ground;
       m.receiveShadow = true; m.userData.ground = true; g.add(m);
     };
     terrainSide(1); terrainSide(-1);
@@ -1841,7 +1849,7 @@ export function createWorld(host, api) {
     const nTree = Math.round(s0 < DENSE ? 22 : urban ? 45 : townC ? 70 : hill > 0.3 ? 420 : 140), trees = [];
     for (let i = 0; i < nTree; i++) {
       const p = P[Math.floor(r() * P.length)], side = r() < 0.5 ? -1 : 1, o = 14 + Math.pow(r(), 1.4) * (hill > 0.3 ? 500 : 380);
-      if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side) || (DMK && DMK.inZone(p.s, o * side)) || (ayuSt && AYU().inZone(p.s, o * side))) continue;
+      if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side) || (DMK && DMK.inZone(p.s, o * side)) || (heritage(p.s) && heritage(p.s).inZone(p.s, o * side))) continue;
       const [x, y] = off(p, o * side);
       if (geo.stations.some((st) => Math.abs(st.s - p.s) < 130) && o < 30) continue;
       const far = Math.min(1, Math.max(0, (o - 5) / 70)), wx = x + cx, wy = y + cy;
@@ -1913,8 +1921,8 @@ export function createWorld(host, api) {
     if (G && s1 >= G.s0 - 5 && s0 <= G.s1 + 10) grandHall(g, P, s0, s1, cx, cy);
     if (TERM && ci === 0) terminal(g, cx, cy);
     addJunction(g, ci, cx, cy);
-    const oldTown = !!ayuSt && Math.abs(ayuSt.s - (s0 + s1) / 2) < 1500;
-    if (oldTown) AYU().chunk(g, s0, s1, cx, cy);
+    const hzone = heritage((s0 + s1) / 2), oldTown = !!hzone;
+    if (oldTown) hzone.chunk(g, s0, s1, cx, cy);
     else addBuildings(g, s0, s1, cx, cy);
     if (DMK) DMK.chunk(g, P, s0, s1, cx, cy);
     if (s0 < DENSE) addDense(g, s0, s1, cx, cy, r);
