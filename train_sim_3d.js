@@ -194,6 +194,10 @@ export function createWorld(host, api) {
     }
     return inside;
   };
+  // อยุธยา: อาคารสถานีทรงไทย + เมืองเก่ารอบสถานี (สายเหนือ)
+  const ayuSt = api.ayutthaya ? geo.stations.find((st) => st.n === "อยุธยา") : null;
+  let AYUc = null;
+  const AYU = () => AYUc || (AYUc = ayuSt ? api.ayutthaya({ THREE, mat, canvasTex, trackPoint, geo, station: ayuSt, cityLit, rnd, DT }) : null);
   function onTrack(pts, cx, cy, sMid) {
     const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
     const rad = Math.max(...pts.map((p) => Math.hypot(p[0] - mx, p[1] - my)));
@@ -871,6 +875,10 @@ export function createWorld(host, api) {
     }
     // ---- อาคารสถานี (หันหน้าเข้าราง) + ลานหน้าสถานี + หอถังน้ำ
     if (!own(S)) return;
+    if (st === ayuSt) {
+      const pz = []; for (let s = S - 55; s <= S + 55; s += 10) pz.push(tp(s)); strip(pz, [[10.9, 0.5], [62, 0.5]], NM.paving, (q, k) => [k * 8, q.s / 8]);
+      AYU().building(g, cx, cy); return;
+    }
     const p = tp(S), Lb = style === "modern" ? 220 : prov ? 52 : 34, D = style === "modern" ? 46 : 12, o0 = 11.2, oc = o0 + D / 2;
         { const pz = []; for (let s = S - Lb / 2 - 20; s <= S + Lb / 2 + 20; s += 10) pz.push(tp(s)); strip(pz, [[o0 - 0.3, 0.9], [o0 + D + (style === "modern" ? 40 : 30), 0.9]], NM.paving, (q, k) => [k * 8, q.s / 8]); }
     const bld = new THREE.Group();
@@ -914,7 +922,7 @@ export function createWorld(host, api) {
   // ---- ตัวเมืองรอบสถานีหลัก (ช่วงที่ไม่มีข้อมูลตึก OSM)
   function mainNear(s) { let best = null; geo.stations.forEach((st) => { if (!isMain(st) || st.h || st.rural) return; const R = st.m === 2 ? 950 : 600; if (Math.abs(st.s - s) < R && (!best || Math.abs(st.s - s) < Math.abs(best.s - s))) best = st; }); return best; }
   function addTown(g, s0, s1, cx, cy, P, r) {
-    const st = mainNear((s0 + s1) / 2); if (!st) return;
+    const st = mainNear((s0 + s1) / 2); if (!st || st === ayuSt) return;
     const NM = northMats(), prov = st.m === 2, R = prov ? 950 : 600, latMax = prov ? 430 : 280, S = st.s, style = STYLE[st.n] || "thai";
     const off = (p, o, dz = 0) => [p.x - Math.sin(p.th) * o, p.y + Math.cos(p.th) * o, p.z + dz];
     const near = P.filter((p) => Math.abs(p.s - S) < R); if (near.length < 2) return;
@@ -1690,7 +1698,8 @@ export function createWorld(host, api) {
         col.set([c.r, c.g, c.b], i * 3);
       }
       geom.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      const m = new THREE.Mesh(geom, s0 < DENSE ? denseGround() : urban || (TOWNS && hill < 0.3 && mainNear((s0 + s1) / 2)) ? M.city : hill > 0.3 ? M.forest : M.rice); m.receiveShadow = true; m.userData.ground = true; g.add(m);
+      const m = new THREE.Mesh(geom, s0 < DENSE ? denseGround() : urban || (TOWNS && hill < 0.3 && mainNear((s0 + s1) / 2)) ? M.city : hill > 0.3 ? M.forest : M.rice); if (ayuSt && Math.abs(ayuSt.s - (s0 + s1) / 2) < 1500) m.material = AYU().ground;
+      m.receiveShadow = true; m.userData.ground = true; g.add(m);
     };
     terrainSide(1); terrainSide(-1);
     // --- น้ำใต้สะพาน
@@ -1832,7 +1841,7 @@ export function createWorld(host, api) {
     const nTree = Math.round(s0 < DENSE ? 22 : urban ? 45 : townC ? 70 : hill > 0.3 ? 420 : 140), trees = [];
     for (let i = 0; i < nTree; i++) {
       const p = P[Math.floor(r() * P.length)], side = r() < 0.5 ? -1 : 1, o = 14 + Math.pow(r(), 1.4) * (hill > 0.3 ? 500 : 380);
-      if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side) || (DMK && DMK.inZone(p.s, o * side))) continue;
+      if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side) || (DMK && DMK.inZone(p.s, o * side)) || (ayuSt && AYU().inZone(p.s, o * side))) continue;
       const [x, y] = off(p, o * side);
       if (geo.stations.some((st) => Math.abs(st.s - p.s) < 130) && o < 30) continue;
       const far = Math.min(1, Math.max(0, (o - 5) / 70)), wx = x + cx, wy = y + cy;
@@ -1904,10 +1913,12 @@ export function createWorld(host, api) {
     if (G && s1 >= G.s0 - 5 && s0 <= G.s1 + 10) grandHall(g, P, s0, s1, cx, cy);
     if (TERM && ci === 0) terminal(g, cx, cy);
     addJunction(g, ci, cx, cy);
-    addBuildings(g, s0, s1, cx, cy);
+    const oldTown = !!ayuSt && Math.abs(ayuSt.s - (s0 + s1) / 2) < 1500;
+    if (oldTown) AYU().chunk(g, s0, s1, cx, cy);
+    else addBuildings(g, s0, s1, cx, cy);
     if (DMK) DMK.chunk(g, P, s0, s1, cx, cy);
     if (s0 < DENSE) addDense(g, s0, s1, cx, cy, r);
-    else if (urban) addFiller(g, s0, s1, cx, cy, P, r);
+    else if (urban && !oldTown) addFiller(g, s0, s1, cx, cy, P, r);
     addRoads(g, ci, cx, cy);
     g.traverse((o) => { if (o.isMesh && o.castShadow === undefined) o.castShadow = false; });
     return g;
