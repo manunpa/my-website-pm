@@ -83,7 +83,7 @@ const geo = {
     if (geo.aphS === undefined) return { h: 0, w: 0 };
     const sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, d = s - geo.aphS, x = d < 0 ? d + 2012 : 1790 - d;
     if (x <= 0) return { h: 0, w: 0 };
-    return { h: 10.6 * sm(x / (d < 0 ? 1482 : 1260)), w: 14 * sm(x / 450) * sm((Math.abs(d) - 298) / 260) };
+    return { h: 10.6 * sm(x / (d < 0 ? 1482 : 1260)), w: 16 * sm(x / 450) * sm((Math.abs(d) - 298) / 260) };
   },
   hsrUp: false, aphS: LINE_ID === "north" ? (LINE.st.find((st) => st.n === "กรุงเทพอภิวัฒน์") || {}).s : undefined,
   lift(s) { return geo.hsrUp ? geo.fly(s).h : 0; },
@@ -1162,7 +1162,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261202-8");
+    const mod = await import("./train_sim_3d.js?v=20261202-9");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก

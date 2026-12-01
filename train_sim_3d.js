@@ -222,7 +222,7 @@ export function createWorld(host, api) {
     for (let s = Math.max(0, sMid - rad - 12); s <= Math.min(geo.total, sMid + rad + 12); s += 3) {
       const t = trackPoint(s), sn = Math.sin(t.th), cs = Math.cos(t.th), x = t.x - cx, y = t.y - cy;
       const hit = (o) => insidePoly(pts, x - sn * o, y + cs * o);
-      const fw = flyOf(s).w; if (fw > 3 && [fw - 2, fw + 1, fw + 4, -DT - fw + 2, -DT - fw - 1, -DT - fw - 4].some(hit)) return true;
+      const fw = flyOf(s).w; if (fw > 3 && [-fw + 3, -fw, -fw - 2.1, -fw - DT, -fw - DT - 3, -fw - DT - 6].some(hit)) return true;
       if (OFF_TRACK.some(hit)) return true;
       if ((geo.flag(s) & 4) && geo.stations.some((st) => Math.abs(st.s - s) < 120) && OFF_STATION.some(hit)) return true;
     }
@@ -625,7 +625,7 @@ export function createWorld(host, api) {
   const liftOf = (s) => (geo.lift ? geo.lift(s) : 0);   // ระดับเพิ่มของขบวนเรา (รถความเร็วสูงวิ่งชั้น 3)
   const platO = (s, lane) => (APH && aphN ? lane + (aphTrack(aphN) - lane) * aphBlend(s) : lane);
   // สะพานแยกของรถความเร็วสูง: ราง 1 เบี่ยงซ้าย รางที่ 2 เบี่ยงขวา (ไม่ตัดกัน)
-  const myO = (s, lane) => (klN && DIR > 0 && s < 660 ? klO(Math.max(0, s)) : platO(s, lane)) + (geo.hsrUp ? flyOf(s).w * (lane === 0 ? 1 : -1) : 0);
+  const myO = (s, lane) => (klN && DIR > 0 && s < 660 ? klO(Math.max(0, s)) : platO(s, lane)) + (geo.hsrUp ? -flyOf(s).w : 0);
   // ขบวนสวน: ถ้าเราเลือกรางที่เขาใช้อยู่ ให้เขาสลับไปรางเดิมของเรา จะได้ไม่ซ้อนกัน
   const aiO = (s, lane) => (APH && aphN && !geo.hsrUp && Math.abs(aphTrack(aphN) - lane) < 0.1 ? lane + (laneOf(DIR) - lane) * aphBlend(s) : lane);
   const aphRoof = (u, ds) => 29 + 11 * Math.max(0, 1 - (u / 84) * (u / 84)) + 2.5 * Math.sin(ds / (AHL * 2) * Math.PI * 3);
@@ -676,34 +676,61 @@ export function createWorld(host, api) {
     const off = (p, o, dz = 0) => [p.x - Math.sin(p.th) * o, p.y + Math.cos(p.th) * o, p.z + dz];
     const mesh = (geom, m2) => { const me = new THREE.Mesh(geom, m2); me.receiveShadow = true; me.castShadow = true; g.add(me); return me; };
     const box = (m2, sx, sy, sz, p, o, h) => { const b = new THREE.Mesh(geoBox, m2); b.scale.set(sx, sy, sz); const [x, y] = off(p, o); b.position.set(x, p.z + h, -y); b.rotation.y = p.th; b.castShadow = true; g.add(b); };
-    [[0, 1], [-DT, -1]].forEach(([lane, sw]) => {
-      const oAt = (s) => (geo.hsrUp && lane === laneOf(DIR) ? platO(s, lane) : lane) + sw * flyOf(s).w;
-      [-1, 1].forEach((end) => {
-        const run = P.filter((p) => (p.s - APH.s) * end >= AHL - 0.5 && flyOf(p.s).h > 0.03);
-        if (run.length < 2) return;
-        const Q = run.map((p) => { const F = flyOf(p.s), [x, y] = off(p, oAt(p.s)); return Object.assign({}, p, { x, y, z: p.z + F.h }); });
-        const strip = (cols) => mesh(ribbon(Q.map((q) => cols.map(([o, h]) => off(q, o, h).concat([o / 3, q.s / 3])))), M.concDS);
-        strip([[1.95, -0.5], [-1.95, -0.5]]); strip([[1.95, -1.4], [-1.95, -1.4]]);                 // พื้นสะพาน
-        [-1.95, 1.95].forEach((o) => strip([[o, -1.4], [o, 0.9]]));                                  // ขอบข้าง + กันตก
-        trackAt(g, Q, 0, (p) => p.z + 0.01, cx, cy);
-        mesh(ribbon(Q.map((q) => [off(q, -0.02, 5.6), off(q, 0.02, 5.6)])), M.wire);
-        run.forEach((p) => {
-          const s = Math.round(p.s), F = flyOf(p.s), o = oAt(p.s), d = Math.abs(p.s - APH.s);
-          if (s % 30 !== 0) return;
-          box(M.pole, 0.16, 6.2, 0.16, p, o + sw * 2.2, F.h + 3.1); box(M.pole, 0.1, 0.1, 2.3, p, o + sw * 1.1, F.h + 5.8);   // เสาและแขนจ่ายไฟ
-          if (F.h < 1.5) return;
-          const base = p.gz - p.z, top = F.h - 1.4;
-          if (d >= AHL + AEXT) {                                                                       // นอกคอทาง: ตอม่อเดี่ยวใต้สะพานแยก
-            if (F.w < 5) return;
-            box(M.concrete, 1.6, top - base, 2.0, p, o, base + (top - base) / 2); box(M.concrete, 1.8, 0.8, 4.4, p, o, top - 0.4);
-          } else if (s % 60 === 0) {                                                                   // เหนือรางชั้น 2 ที่บานออก: เสาโครงคร่อม
-            const t = clamp01((d - AHL) / AEXT), k = 1 - t * t * (3 - 2 * t), edge = sw > 0 ? 5.2 + aphTrack(12) * k : -DT - 5.2 + (aphTrack(1) + 4.2) * k;
-            const co = sw > 0 ? Math.max(edge, o + 3) : Math.min(edge, o - 3), mid = sw > 0 ? -DT - 3.4 : 3.4;
-            const far = sw > 0 ? -DT - 5.2 + (aphTrack(1) + 4.2) * k : 5.2 + aphTrack(12) * k;
-            [co, far].forEach((c) => box(M.concrete, 1.3, top - base, 1.3, p, c, base + (top - base) / 2));
-            box(M.concrete, 1.4, 0.9, Math.abs(co - far) + 1.3, p, (co + far) / 2, top - 0.45);
-          }
-        });
+    const dir = laneOf(DIR);
+    const T3 = [-3, -2, -1, 0, 1, 2].flatMap((k) => [-2.1 + 16.2 * k - 2.1, -2.1 + 16.2 * k + 2.1]);   // ศูนย์กลางรางชั้น 3 ทั้ง 12 เส้นในอาคาร
+    // ศูนย์กลางรางของแต่ละเลนบนสะพานแยก: ทางคู่เลื่อนไปทางตะวันออกด้วยกัน · เลนที่ผู้เล่นใช้ไหลไปตามชานชาลาที่เลือก
+    const oAt = (lane, s) => (geo.hsrUp && lane === dir ? platO(s, lane) : lane) - flyOf(s).w;
+    [-1, 1].forEach((end) => {
+      const run = P.filter((p) => (p.s - APH.s) * end >= AHL - 0.5 && flyOf(p.s).h > 0.03);
+      if (run.length < 2) return;
+      const Q = run.map((p) => Object.assign({}, p, { z: p.z + flyOf(p.s).h }));
+      // ---- รางชั้น 3 ทั้ง 12 เส้น: ออกจากปลายอาคารตรง ๆ แล้วไหลรวมเข้าสองเลนของสะพานทางคู่ (เหมือนชั้น 2)
+      const ease3 = (d) => { const u = clamp01((d - AHL) / AEXT); return u * u * (3 - 2 * u); };
+      const o3 = (ok, s) => { const d = Math.abs(s - APH.s), tg = (ok > -2.1 ? 0 : -DT) - flyOf(s).w; return ok + (tg - ok) * ease3(d); };
+      const exLane = [oAt(0, APH.s + end * AHL), oAt(-DT, APH.s + end * AHL)];   // เลนที่วาดไว้แล้ว (รวมรางที่ผู้เล่นเลือก)
+      // ---- พื้นสะพาน: กว้างตามรางที่บานออก (ไม่มีรอยต่อกระโดด) แล้วค่อยบีบเหลือสองเลน
+      const ext = (p) => {
+        let lo = Math.min(oAt(0, p.s), oAt(-DT, p.s)), hi = Math.max(oAt(0, p.s), oAt(-DT, p.s));
+        T3.forEach((ok) => { const o = o3(ok, p.s); lo = Math.min(lo, o); hi = Math.max(hi, o); });
+        return [lo - 1.95, hi + 1.95];
+      };
+      // ---- สะพานแยกรายราง: แต่ละรางมีสะพานแคบของตัวเอง ไหลออกจากสะพานหลักไปเข้าชานชาลาแต่ละช่อง (โปร่ง ไม่ปูแผ่นทึบ)
+      const deckO = [(s) => oAt(0, s), (s) => oAt(-DT, s)].concat(T3.filter((ok) => !exLane.some((e) => Math.abs(e - ok) < 0.1)).map((ok) => (s) => o3(ok, s)));
+      deckO.forEach((fo) => {
+        const U = mesh(ribbon(Q.map((q) => { const o = fo(q.s); return [[o - 1.95, 0.9], [o - 1.95, -1.4], [o + 1.95, -1.4], [o + 1.95, 0.9]].map(([oo, h]) => off(q, oo, h).concat([oo / 3, q.s / 3])); })), M.concDS);
+        mesh(ribbon(Q.map((q) => { const o = fo(q.s); return [[o + 1.95, -0.5], [o - 1.95, -0.5]].map(([oo, h]) => off(q, oo, h).concat([oo / 3, q.s / 3])); })), M.concDS);
+      });
+      // ---- รางชั้น 3 ที่เหลือ (ไม่ซ้ำกับเลนที่วาดด้านล่าง)
+      const T3run = run.filter((p) => Math.abs(p.s - APH.s) <= AHL + AEXT + 25);
+      if (T3run.length > 1) T3.forEach((ok) => {
+        if (exLane.some((e) => Math.abs(e - ok) < 0.1)) return;
+        const R = T3run.map((p) => { const [x, y] = off(p, o3(ok, p.s)); const dd = Math.abs(p.s - APH.s), u = ease3(dd), dw = (o3(ok, p.s + end * 4) - o3(ok, p.s - end * 4)) / 8 * end; return Object.assign({}, p, { x, y, th: p.th + Math.atan(dw), z: p.z + flyOf(p.s).h }); });
+        trackAt(g, R, 0, (p) => p.z + 0.01, cx, cy);
+      });
+      // ---- ราง + สายไฟ ของแต่ละเลน
+      [0, -DT].forEach((lane) => {
+        const R = run.map((p) => { const F = flyOf(p.s), [x, y] = off(p, oAt(lane, p.s)); return Object.assign({}, p, { x, y, z: p.z + F.h }); });
+        trackAt(g, R, 0, (p) => p.z + 0.01, cx, cy);
+        mesh(ribbon(R.map((q) => [off(q, -0.02, 5.6), off(q, 0.02, 5.6)])), M.wire);
+      });
+      // ---- เสาไฟ + ตอม่อ
+      run.forEach((p) => {
+        const s = Math.round(p.s), F = flyOf(p.s), d = Math.abs(p.s - APH.s);
+        if (s % 30 !== 0) return;
+        const a = oAt(0, p.s), b = oAt(-DT, p.s), mid = (a + b) / 2, [e, w] = ext(p);
+        box(M.pole, 0.16, 6.2, 0.16, p, e - 0.6, F.h + 3.1); box(M.pole, 0.16, 6.2, 0.16, p, w + 0.6, F.h + 3.1);   // เสาไฟสองฝั่ง
+        [a, b].forEach((o) => box(M.pole, 0.1, 0.1, 2.3, p, o + (o > mid ? 1.1 : -1.1), F.h + 5.8));
+        if (F.h < 1.5) return;
+        const base = p.gz - p.z, top = F.h - 1.4;
+        if (d >= AHL + AEXT) {                                                                       // นอกคอทาง: ตอม่อใต้สะพานทางคู่ทุก 30 ม.
+          if (F.w < 3) return;
+          box(M.concrete, 1.8, top - base, 2.2, p, mid, base + (top - base) / 2); box(M.concrete, 1.8, 0.8, w - e + 0.6, p, mid, top - 0.4);
+        } else if (s % 60 === 0) {                                                                   // เหนือรางชั้น 2 ที่บานออก: เสาโครงคร่อมสองฝั่งของกลุ่มราง
+          const t = clamp01((d - AHL) / AEXT), k = 1 - t * t * (3 - 2 * t);
+          const ce = Math.min(e + 1, -DT - 5.2 + (aphTrack(1) + 4.2) * k), cw = Math.max(w - 1, 5.2 + aphTrack(12) * k);   // ครอบทั้งชั้น 2 และรางชั้น 3 ที่บานออก
+          [ce, cw].forEach((c) => box(M.concrete, 1.3, top - base, 1.3, p, c, base + (top - base) / 2));
+          box(M.concrete, 1.4, 0.9, cw - ce + 1.3, p, (ce + cw) / 2, top - 0.45);
+        }
       });
     });
   }
