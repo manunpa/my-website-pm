@@ -164,7 +164,7 @@ const HSR_STYLES = {
 let hsrStyle = "classic";
 let locoStyle = "std";   // หัวรถจักรของขบวนรถจักร ("std" = แบบเดิม)
 const { createAirport } = await import("./train_airport.js?v=20261201-2");
-const { createAyutthaya } = await import("./train_ayutthaya.js?v=20261201-1");
+const { createAyutthaya } = await import("./train_ayutthaya.js?v=20261202-1");
 let coachStyle = "std";   // ตู้โดยสารที่หัวรถจักรลาก
 const { LOCO_MODELS, COACH_MODELS, createLocoBuilder } = await import("./train_loco.js?v=20261201-4");
 const CAR_RANGE = { loco: [1, 20, "ตู้โดยสาร"], lux: [2, 14, "ตู้"], dmu: [2, 6, "คัน"], emu: [3, 16, "คัน"], emuModern: [3, 16, "คัน"], hsr: [4, 16, "คัน"], hsr350: [4, 16, "คัน"] };

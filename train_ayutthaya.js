@@ -302,6 +302,8 @@ export function createAyutthaya(api) {
     return g;
   }
 
+  const at = (s) => Math.max(0, Math.min(geo.total, s));
+  const sideO = (o) => (o >= 0 ? o : o - DT);   // ฝั่งขวานับจากรางที่ 2
   /* ---------------- กลุ่มวัด ---------------- */
   const yard = (g, w, d) => { box(g, M.soil, w, 0.5, d, 0, -0.42, 0); };
   const SITES = {
@@ -372,12 +374,156 @@ export function createAyutthaya(api) {
     ["prangs", 470, -140, 72, 64], ["active", 680, -80, 54, 40], ["trio", 700, 130, 76, 46], ["recline", 940, 70, 52, 28], ["great", 960, -120, 68, 60], ["ruins", 1220, 90, 66, 46],
     ["bodhi", 1250, -62, 40, 34], ["trio", -760, 250, 76, 46], ["great", -170, -260, 68, 60], ["prangs", 380, 285, 72, 64], ["great", -1080, -230, 68, 60], ["trio", 860, -280, 76, 46]
   ];
-  const at = (s) => Math.max(0, Math.min(geo.total, s));
-  const sideO = (o) => (o >= 0 ? o : o - DT);   // ฝั่งขวานับจากรางที่ 2
-  // เขตห้ามปลูกต้นไม้สุ่ม: ลานสถานี + ผังวัด
+  /* ---------------- ชุมชนรอบสถานี: ห้องแถว ร้านชำ ร้านอาหาร เรือนไม้ใต้ถุนสูง ---------------- */
+  const tin = (base, rust) => m(0xffffff, { map: T(128, 128, (g, w, h) => { const r = rnd(base.length * 7 + rust * 100); g.fillStyle = base; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 10) { g.fillStyle = "rgba(255,255,255,.22)"; g.fillRect(x, 0, 3, h); g.fillStyle = "rgba(0,0,0,.2)"; g.fillRect(x + 6, 0, 3, h); } for (let i = 0; i < 60 * rust; i++) { g.fillStyle = `rgba(130,60,20,${0.15 + r() * 0.35})`; g.fillRect(r() * w, r() * h, 2 + r() * 14, 3 + r() * 20); } }, 1, 1), roughness: 0.55, metalness: 0.25 });
+  const C = {
+    tinGray: tin("#a7adb0", 1), tinRust: tin("#96705a", 1), tinBlue: tin("#4f7f9e", 0.3), tinGreen: tin("#5d8a6c", 0.3),
+    plank: m(0xffffff, { map: T(128, 128, (g, w, h) => { const r = rnd(88); for (let x = 0; x < w; x += 16) { g.fillStyle = `hsl(${22 + r() * 8},${40 + r() * 15}%,${26 + r() * 14}%)`; g.fillRect(x, 0, 15, h); g.fillStyle = "#2b170b"; g.fillRect(x + 15, 0, 1, h); } }, 2, 1) }),
+    walls: [0xf0e2bd, 0xcfe3d8, 0xf2c9b4, 0xd8dcef, 0xf6f1e6, 0xe9d089].map((c) => m(c, { roughness: 0.8 })),
+    shutters: [0x2f7d6b, 0x8a4a2a, 0x2c5f9e, 0x9a3b3b].map((c) => m(c, { roughness: 0.6 })),
+    goods: [0xe23b32, 0xf2b01e, 0x2f8fd6, 0x39a85a, 0xf06ca0, 0xf5f0e0].map((c) => m(c, { roughness: 0.45 })),
+    inside: m(0x4a3a2c), apron: m(0xb4ac9e, { roughness: 0.95 }), street: m(0x77726b, { roughness: 0.95 }), skin: m(0xc9916a), steel: m(0xbfc3c8, { metalness: 0.7, roughness: 0.35 })
+  };
+  const SHOPS = [
+    ["ร้านป้าแจ๋ว · ของชำ", "#0d5f3a"], ["ก๋วยเตี๋ยวเรืออยุธยา", "#8e1f1a"], ["โรตีสายไหม แม่ประนอม", "#b04a86"], ["กาแฟโบราณ · ชาเย็น", "#4a2b17"],
+    ["ข้าวแกง แม่สมศรี", "#c25a10"], ["ร้านชำ ลุงหมาย", "#1f4fb0"], ["กุ้งแม่น้ำเผา เจ๊หมวย", "#a8341b"], ["ซ่อมมอเตอร์ไซค์ ช่างต้น", "#2b2f36"]
+  ];
+  const signAtlas = canvasTex(1024, 1024, (g) => { g.textAlign = "center"; g.textBaseline = "middle"; SHOPS.forEach(([text, bg], i) => { g.fillStyle = bg; g.fillRect(0, i * 128, 1024, 128); g.strokeStyle = "#ffe9a8"; g.lineWidth = 6; g.strokeRect(8, i * 128 + 8, 1008, 112); g.fillStyle = "#fff8e0"; g.font = "700 68px 'IBM Plex Sans Thai', system-ui"; g.fillText(text, 512, i * 128 + 66, 970); }); });
+  const signMat = new THREE.MeshStandardMaterial({ map: signAtlas, roughness: 0.6, emissive: 0xffffff, emissiveMap: signAtlas, emissiveIntensity: 0.2 });
+  const signGeo = SHOPS.map((_, i) => { const p = new THREE.PlaneGeometry(1, 1), uv = p.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / 8); return p; });
+  const pick = (list, r) => list[Math.floor(r() * list.length)];
+  // หลังคาจั่ว (สันขนานแนวราง)
+  const gable = (p, material, L, W, h, y, z = 0) => {
+    const a = Math.atan2(h, W / 2), len = Math.hypot(h, W / 2);
+    [-1, 1].forEach((d) => { box(p, material, L, 0.12, len + 0.15, 0, y + h / 2 - 0.06, z + d * W / 4).rotation.x = d * a; });
+    const sh = new THREE.Shape(); sh.moveTo(-W / 2, 0); sh.lineTo(W / 2, 0); sh.lineTo(0, h); sh.lineTo(-W / 2, 0);
+    const gm = new THREE.ShapeGeometry(sh);
+    [-1, 1].forEach((e) => { add(p, gm, C.plank, e * (L / 2 - 0.35), y, z).rotation.y = e * Math.PI / 2; });
+  };
+  const person = (p, x, z, r) => { const k = 0.9 + r() * 0.2; [-0.12, 0.12].forEach((d) => box(p, M.black, 0.16, 0.75 * k, 0.18, x + d, 0, z)); box(p, pick(C.goods, r), 0.46, 0.66 * k, 0.28, x, 0.75 * k, z); add(p, G.ico, C.skin, x, 1.62 * k, z, 0.17, 0.2, 0.17); if (r() < 0.3) cone(p, M.cream, 0.34, 0.18, x, 1.75 * k, z); };
+  const moto = (p, x, z, r) => { const g = group(p, x, 0, z, (r() - 0.5) * 0.6 + Math.PI / 2); [-0.6, 0.6].forEach((d) => { add(g, G.cyl8, M.black, d, 0.28, 0, 0.28, 0.12, 0.28).rotation.x = Math.PI / 2; }); box(g, pick(C.goods, r), 0.9, 0.3, 0.28, 0, 0.42, 0); box(g, M.black, 0.6, 0.12, 0.24, -0.22, 0.72, 0); box(g, C.steel, 0.07, 0.6, 0.07, 0.55, 0.42, 0); box(g, M.black, 0.08, 0.06, 0.62, 0.55, 1.02, 0); };
+  const plants = (p, x, z, r) => { for (let i = 0; i < 3; i++) { const px = x + i * 0.55; cyl(p, M.brickD, 0.18, 0.35, px, 0, z, G.cyl8); add(p, G.ico, r() < 0.3 ? M.lotus : M.leaf, px, 0.58, z, 0.28, 0.28 + r() * 0.2, 0.28); } };
+  const banana = (p, x, z, r) => { cyl(p, M.moss, 0.14, 2.2, x, 0, z, G.cyl8); for (let k = 0; k < 6; k++) { const a = k * 1.05 + r(), l = add(p, G.box, M.leaf, x + Math.cos(a) * 0.9, 2.3 + (k % 2) * 0.3, z + Math.sin(a) * 0.9, 1.9, 0.05, 0.6); l.rotation.set(0, -a, -0.35 + r() * 0.2); } };
+  const tree = (p, x, z, r) => { cyl(p, M.trunk, 0.2, 2.4, x, 0, z, G.cyl8); for (let i = 0; i < 4; i++) add(p, G.ico, i % 2 ? M.leaf : M.leafD, x + (r() - 0.5) * 2.4, 3.2 + r() * 1.4, z + (r() - 0.5) * 2.4, 1.5, 1.2, 1.5); };
+  const table = (p, x, z, r) => { cyl(p, C.steel, 0.55, 0.06, x, 0.72, z, G.cyl8); cyl(p, M.black, 0.05, 0.72, x, 0, z, G.cyl8); const c = pick(C.goods, r); [-0.8, 0.8].forEach((d) => cyl(p, c, 0.2, 0.45, x + d, 0, z, G.cyl8)); if (r() < 0.55) person(p, x + 0.8, z - 0.1, r); };
+  const cart = (p, x, z, r) => { box(p, C.steel, 1.7, 0.7, 0.8, x, 0.35, z); box(p, M.glow, 1.2, 0.5, 0.6, x - 0.15, 1.05, z); cyl(p, C.steel, 0.28, 0.4, x + 0.6, 1.05, z, G.cyl8); [-0.65, 0.65].forEach((d) => { add(p, G.cyl8, M.black, x + d, 0.28, z + 0.42, 0.28, 0.1, 0.28).rotation.x = Math.PI / 2; }); cyl(p, C.steel, 0.04, 2.2, x, 0.9, z - 0.3, G.cyl8); cone(p, pick(C.goods, r), 1.3, 0.5, x, 3.0, z - 0.3); person(p, x, z - 0.9, r); };
+  // ชั้นวางของหน้าร้านชำ
+  const shelves = (p, r) => {
+    [-2.2, 0, 2.2].forEach((x) => { box(p, M.wood, 1.9, 2.1, 0.35, x, 0.25, 1.9); for (let y = 0.5; y < 2.2; y += 0.55) for (let i = -0.7; i <= 0.71; i += 0.35) box(p, pick(C.goods, r), 0.26, 0.22 + r() * 0.16, 0.18, x + i, y, 2.14); });
+    for (let x = -3; x <= 3; x += 0.55) box(p, pick(C.goods, r), 0.3, 0.42, 0.08, x, 2.35 + r() * 0.2, 3.25);       // ขนมถุงแขวนหน้าร้าน
+    box(p, C.goods[0], 1.2, 0.85, 0.75, -2.6, 0.2, 3.25); box(p, C.steel, 1.25, 0.08, 0.8, -2.6, 1.05, 3.25);        // ตู้น้ำแข็ง
+    for (let i = 0; i < 3; i++) cyl(p, C.goods[2], 0.22, 0.55, 1.6 + i * 0.5, 0.2, 3.25, G.cyl8);                    // ถังน้ำดื่ม
+    box(p, C.goods[1], 0.6, 0.4, 0.45, 3.3, 0.2, 3.2); box(p, C.goods[3], 0.6, 0.4, 0.45, 3.3, 0.6, 3.2);            // ลังน้ำอัดลม
+    person(p, -0.6, 3.1, r);
+  };
+  // ห้องแถว 2 ชั้น (หันหน้าร้าน = +z) กว้าง 7.8
+  function shop(g, r) {
+    const wallM = r() < 0.3 ? C.plank : pick(C.walls, r), shut = pick(C.shutters, r), sign = Math.floor(r() * SHOPS.length), H = r() < 0.25 ? 3.2 : 5.9;
+    box(g, M.stucco, 7.8, 0.2, 7.6, 0, 0, 0.1);
+    box(g, wallM, 7.7, H, 4.6, 0, 0.2, -1.1); box(g, C.inside, 7.1, 2.6, 0.15, 0, 0.2, 1.22);
+    [-3.75, 3.75].forEach((x) => box(g, wallM, 0.2, H, 2.4, x, 0.2, 2.3));
+    box(g, wallM, 7.7, H - 2.75, 2.4, 0, 2.95, 2.3);
+    if (H > 4) {
+      [-2.4, 0, 2.4].forEach((x) => { box(g, M.white, 1.65, 1.75, 0.08, x, 3.8, 3.5); [-0.38, 0.38].forEach((d) => box(g, shut, 0.72, 1.6, 0.12, x + d, 3.87, 3.52)); box(g, M.white, 1.8, 0.1, 0.3, x, 5.65, 3.55); });
+      if (r() < 0.5) { box(g, M.stucco, 7.4, 0.14, 0.8, 0, 3.35, 3.9); for (let x = -3.5; x <= 3.5; x += 0.7) box(g, M.black, 0.06, 0.75, 0.06, x, 3.49, 4.25); box(g, M.black, 7.2, 0.07, 0.08, 0, 4.24, 4.25); for (let i = 0; i < 4; i++) box(g, pick(C.goods, r), 0.7, 0.75, 0.04, -2.4 + i * 1.5 + r() * 0.3, 3.55, 4.32); }
+      if (r() < 0.5) box(g, M.white, 0.8, 0.5, 0.35, 3.0, 3.0, -3.55);
+    }
+    gable(g, pick([C.tinGray, C.tinRust, C.tinGray, M.tile, C.tinBlue], r), 7.9, 7.6, 1.6 + r() * 0.5, 0.2 + H, 0);
+    const aw = box(g, pick([C.tinGray, C.tinRust, C.tinGreen, C.tinBlue, M.red], r), 7.6, 0.08, 2.1, 0, 2.72, 4.45); aw.rotation.x = 0.2;
+    add(g, signGeo[sign], signMat, 0, 3.15, H > 4 ? 4.3 : 3.6, 6.4, 0.8, 1);   // ป้ายร้าน
+    if (sign === 0 || sign === 5) shelves(g, r);
+    else if (sign === 7) { [-2.2, 0.2, 2.4].forEach((x) => moto(g, x, 3.6, r)); for (let i = 0; i < 4; i++) cyl(g, M.black, 0.42, 0.18, -3.3, 0.2 + i * 0.22, 2.4, G.cyl8); person(g, 1.2, 2.5, r); }
+    else {
+      box(g, M.wood, 2.4, 0.95, 0.7, -2.2, 0.2, 2.4); for (let i = 0; i < 5; i++) box(g, pick(C.goods, r), 0.32, 0.24, 0.32, -3.1 + i * 0.45, 1.15, 2.4);
+      cyl(g, C.steel, 0.35, 0.45, -1.4, 1.15, 2.4, G.cyl8); person(g, -2.2, 1.7, r);
+      table(g, 0.9, 2.9, r); table(g, 2.7, 3.8, r);
+    }
+    if (r() < 0.5) moto(g, 3.0, 5.0, r);
+    if (r() < 0.45) plants(g, -3.5, 4.4, r);
+    if (r() < 0.25) cart(g, -1.4, 4.9, r);
+  }
+  // เรือนไม้ยกใต้ถุนสูง มีชาน บันได โอ่งน้ำ ราวตากผ้า
+  function stiltHouse(g, r) {
+    const roof = pick([C.tinRust, C.tinGray, M.tile, C.tinGreen], r);
+    [-3, 0, 3].forEach((x) => [-2.2, 0.8, 2.8].forEach((z) => box(g, M.wood, 0.24, 2.3, 0.24, x, 0, z)));
+    box(g, M.wood, 7, 0.18, 6, 0, 2.3, 0.3); box(g, C.plank, 6.6, 2.5, 3.8, 0, 2.48, -0.7);
+    [-2, 2].forEach((x) => { box(g, M.cream, 1.3, 1.3, 0.1, x, 3.2, 1.22); box(g, pick(C.shutters, r), 1.1, 1.1, 0.14, x, 3.3, 1.22); }); box(g, C.inside, 1.1, 2.0, 0.12, 0, 2.48, 1.22);
+    gable(g, roof, 7.6, 5.4, 2.6 + r() * 0.6, 4.98, -0.7);
+    const eave = box(g, roof, 7.4, 0.08, 2.0, 0, 4.55, 2.1); eave.rotation.x = 0.3;
+    for (let x = -3.3; x <= 3.31; x += 0.55) if (Math.abs(x - 1.9) > 0.8) box(g, M.wood, 0.07, 0.75, 0.07, x, 2.48, 3.22);
+    for (let k = 0; k < 8; k++) box(g, M.wood, 1.2, 0.1, 0.34, 1.9, k * 0.31, 5.4 - k * 0.3);
+    jar(g, -3.7, 3.6); if (r() < 0.6) jar(g, -3.7, 2.1);
+    box(g, M.wood, 2.2, 0.12, 1.2, -1.2, 0.55, 0.6); if (r() < 0.7) person(g, -1.2, 1.5, r);           // แคร่ใต้ถุน
+    if (r() < 0.6) moto(g, 0.6, -0.8, r);
+    if (r() < 0.55) { box(g, M.black, 3.4, 0.03, 0.03, -1.4, 1.9, -1.8); for (let i = 0; i < 5; i++) box(g, pick(C.goods, r), 0.5, 0.65, 0.04, -2.8 + i * 0.7, 1.22, -1.8); }
+    banana(g, 4.4, -1.5 + r() * 3, r); if (r() < 0.4) { box(g, M.white, 0.22, 1.4, 0.22, 4.3, 0, 3.6); box(g, M.gold, 0.9, 0.6, 0.8, 4.3, 1.4, 3.6); cone(g, M.red, 0.65, 0.7, 4.3, 2.0, 3.6); } else plants(g, -3, 4.8, r);
+  }
+  // บ้านปูนชั้นเดียว มีรั้วและต้นไม้หน้าบ้าน
+  function house(g, r) {
+    const wallM = pick(C.walls, r), w = 5.4 + r() * 1.4;
+    box(g, wallM, w, 3.0, 5, 0, 0, -0.8); gable(g, pick([M.tile, C.tinBlue, C.tinGray, M.tile, C.tinGreen], r), w + 0.7, 6.2, 1.7, 3.0, -0.8);
+    box(g, M.wood, 1.1, 2.2, 0.1, 0.4, 0, 1.72); [-1.8, 1.9].forEach((x) => { box(g, M.white, 1.4, 1.2, 0.08, x, 0.95, 1.72); box(g, pick(C.shutters, r), 1.2, 1.0, 0.12, x, 1.05, 1.72); });
+    for (let x = -3.6; x <= 3.61; x += 0.6) if (Math.abs(x - 0.6) > 0.9) box(g, M.white, 0.09, 0.9, 0.09, x, 0, 4.3);
+    if (r() < 0.6) tree(g, -2.9, 3.0, r); else banana(g, -3, 2.9, r);
+    if (r() < 0.5) plants(g, 1.8, 2.2, r); if (r() < 0.4) moto(g, 2.6, 3.2, r); if (r() < 0.3) person(g, 0.5, 3.1, r);
+  }
+  // แถวชุมชน: [ระยะห่างราง, หันหน้าเข้าราง?, ความกว้างแปลง, ชนิด]
+  const CR = 390;
+  const ROWS = [[26, false, 7.9, "front"], [45, true, 7.9, "front"], [60, false, 9.4, "home"], [79, true, 7.9, "front"], [95, true, 10.5, "home"]];
+  const STREETS = [35.5, 69.5];
+  const overSite = (d, o, mw, md) => PLAN.some(([, ds, oo, w, dp]) => Math.abs(d - ds) < w / 2 + mw && Math.abs(o - sideO(oo)) < dp / 2 + md);
+  const atStation = (d, o) => Math.abs(d) < 48 && o > -DT && o < 66;
+  const laneGap = (d) => Math.abs(((d + 1000) % 104) - 52) < 4.5;      // ซอยตัดขวาง
+  const LOTS = [];
+  [1, -1].forEach((side) => ROWS.forEach(([off, face, w, kind], row) => {
+    const r = rnd(4001 + row * 37 + (side > 0 ? 0 : 500));
+    for (let d = -CR + r() * 4; d <= CR; d += w) {
+      const o = sideO(side * off);
+      if (laneGap(d) || atStation(d, o) || overSite(d, o, w / 2 + 2, 7) || (row === 4 && r() < 0.3)) continue;
+      const k = r(), type = kind === "front" ? (k < 0.86 ? "shop" : k < 0.93 ? "house" : "stilt") : (k < 0.55 ? "stilt" : "house");
+      LOTS.push({ d, off: side * off, face, type, seed: Math.floor(r() * 1e9) });
+    }
+  }));
+  const inTown = (d, o) => Math.abs(d) < CR + 8 && Math.abs(o) > 18 && Math.abs(o) < (o > 0 ? 104 : 108) && !overSite(d, o, 6, 6);
+  function community(g, s0, s1, cx, cy) {
+    if (s1 < S - CR - 10 || s0 > S + CR + 10) return;
+    const own = (s) => s >= s0 && s < s1;
+    const town = new THREE.Group(), tm = trackPoint(at((s0 + s1) / 2));
+    const spot = (d, o, flip) => { const t = trackPoint(at(S + d)); return group(town, t.x - cx - Math.sin(t.th) * o, t.z - tm.z, -(t.y - cy + Math.cos(t.th) * o), t.th + (o < 0 ? Math.PI : 0) + (flip ? Math.PI : 0)); };
+    LOTS.forEach((L) => { if (!own(S + L.d)) return; const r = rnd(L.seed), one = spot(L.d, sideO(L.off), !L.face); ({ shop, stilt: stiltHouse, house })[L.type](one, r); });
+    // ถนนในชุมชน เสาไฟพร้อมสายไฟ คนเดินถนน รถ
+    [1, -1].forEach((side) => STREETS.forEach((off, si) => {
+      const r = rnd(Math.floor(s0) + 7 + si * 3 + (side > 0 ? 0 : 11)), o = sideO(side * off);
+      for (let d = -CR; d < CR; d += 8) {
+        if (!own(S + d) || atStation(d, o) || overSite(d, o, 5, 3)) continue;
+        const q = spot(d + 4, o, false);
+        box(q, C.apron, 8.2, 0.06, 10.6, 0, -0.025, 0); box(q, C.street, 8.2, 0.08, 4.6, 0, -0.01, 0);
+        if (Math.round((d + CR) / 8) % 4 === 0) { cyl(q, M.stucco, 0.16, 7.5, 0, 0, 2.5, G.cyl8); box(q, M.black, 0.1, 0.1, 1.3, 0, 7.0, 2.5); box(q, M.glow, 0.5, 0.16, 0.3, 0, 6.4, 1.7); }
+        [2.0, 2.6, 3.1].forEach((z, i) => box(q, M.black, 8.1, 0.025, 0.025, 0, 6.7 + i * 0.14, z));
+        const k = r();
+        if (k < 0.16) person(q, (r() - 0.5) * 6, (r() - 0.5) * 3, r);
+        else if (k < 0.24) moto(q, (r() - 0.5) * 6, 1.2, r);
+        else if (k < 0.29) tuktuk(q, 0, -0.6, r() < 0.5 ? 0 : Math.PI, pick([M.blue, M.red, M.green, M.saffron], r));
+        else if (k < 0.34) cart(q, (r() - 0.5) * 4, -1.4, r);
+      }
+    }));
+    // ซอยตัดขวาง
+    for (let d = -CR; d <= CR; d++) {
+      if (((d + 1000) % 104) !== 52 || !own(S + d)) continue;
+      [1, -1].forEach((side) => { for (let off = 22; off < 98; off += 6) { const o = sideO(side * off); if (atStation(d, o) || overSite(d, o, 4, 4)) continue; box(spot(d, o, false), C.street, 4.4, 0.09, 6.2, 0, -0.01, 0); } });
+    }
+    if (town.children.length) {
+      const b = bake(town); b.position.y = tm.z - 1.0; g.add(b);
+      const big = new Set([...C.walls, C.plank, C.tinGray, C.tinRust, C.tinBlue, C.tinGreen, M.tile, M.leaf, M.leafD]);
+      b.children.forEach((me) => { me.castShadow = big.has(me.material); });     // ของจุกจิกไม่ต้องทอดเงา (ลดภาระการวาด)
+    }
+  }
+
+  // เขตห้ามปลูกต้นไม้สุ่ม: ลานสถานี + ผังวัด + ชุมชน
   function inZone(s, o) {
     const d = s - S;
     if (Math.abs(d) < 75 && o > -DT - 16 && o < 66) return true;
+    if (inTown(d, o)) return true;
     return PLAN.some(([, ds, oo, w, dp]) => Math.abs(d - ds) < w / 2 + 6 && Math.abs(o - sideO(oo)) < dp / 2 + 6);
   }
   const near = (s) => Math.abs(s - S) < R;
@@ -389,6 +535,7 @@ export function createAyutthaya(api) {
   };
   function chunk(g, s0, s1, cx, cy) {
     if (s1 < S - R || s0 > S + R) return;
+    community(g, s0, s1, cx, cy);
     const own = (s) => s >= s0 && s < s1;
     PLAN.forEach(([kind, ds, o, w], i) => {
       const s = S + ds; if (!own(s)) return;
