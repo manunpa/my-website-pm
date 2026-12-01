@@ -539,13 +539,13 @@ function drawReadouts() {
     ...(tr.kind === "diesel" ? [["โรยทราย", S.sand ? `<span style="color:var(--warn)">● กำลังโรย</span>` : "○ พร้อม (อัตโนมัติ)"]] : []),
     ["แรงเบรก", kN(S.fB || 0) + (S.slide ? " ⚠ล้อไถล" : "") + (S.fDyn ? ` (ไฟฟ้า ${kN(S.fDyn)})` : "")],
     ["กำลังที่ล้อ", ((S.fT || 0) * Math.abs(S.v) / 1000).toFixed(0) + " kW", 1],
-    ["ประตู", S.doorT === 0 ? "ปิดสนิท" : S.doorT === 1 ? "เปิด" : S.doorOpen ? "กำลังเปิด…" : "กำลังปิด…"],
-    ["เวลา", fmtTime(S.t) + (S.warp > 1 ? ` (×${S.warp})` : "")],
+    ["ประตู", S.doorT === 0 ? "ปิดสนิท" : S.doorT === 1 ? "เปิด" : S.doorOpen ? "กำลังเปิด…" : "กำลังปิด…", 0, 1],
+    ["เวลา", fmtTime(S.t) + (S.warp > 1 ? ` (×${S.warp})` : ""), 0, S.warp <= 1],
     ["นาฬิกา", fmtClock(clockNow())],
     ["ขบวนสวน", oncoming()],
     [tr.electric ? "พลังงานไฟฟ้า" : "น้ำมัน", tr.electric ? `${S.energy.toFixed(0)} kWh${tr.regen ? ` (คืน ${S.regenE.toFixed(0)})` : ""}` : `${S.fuel.toFixed(0)} ลิตร`, 1]
   ];
-  $("readouts").innerHTML = rows.map(([k, v, x]) => `<span${x ? ' class="x"' : ""}>${k}</span><b${x ? ' class="x"' : ""}>${v}</b>`).join("") + leverHTML();
+  $("readouts").innerHTML = rows.map(([k, v, x, mh]) => { const c = x ? ' class="x"' : mh ? ' class="mh"' : ""; return `<span${c}>${k}</span><b${c}>${v}</b>`; }).join("") + leverHTML();
 }
 function drawNext() {
   const st = S.stops[S.stopIdx], nx = nextStation();
@@ -955,7 +955,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261201-11");
+    const mod = await import("./train_sim_3d.js?v=20261201-12");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก

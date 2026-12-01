@@ -1785,10 +1785,11 @@ export function createWorld(host, api) {
       const W0 = -6.6, W1 = 2.6;
       g.add(new THREE.Mesh(ribbon(via.map((p) => [off(p, W0, -0.5), off(p, W1, -0.5)])), M.concDS));
       g.add(new THREE.Mesh(ribbon(via.map((p) => [off(p, W0 + 1.2, -2.3), off(p, W1 - 1.2, -2.3)])), M.concDS));
-      // ราวกันตก: เว้นช่วงในอาคารอภิวัฒน์ (ไม่ให้โผล่บนชานชาลา)
-      const inHall = (p) => !!APH && Math.abs(p.s - APH.s) <= AHL + AEXT - 60;
+      // ราวกันตก: เว้นช่วงในอาคารอภิวัฒน์ · ช่วงคอทางเข้า/ออกให้บานออกตามรางนอกสุด (ชานชาลา 1 และ 12) ไม่ให้ตัดข้ามราง
+      const inHall = (p) => !!APH && Math.abs(p.s - APH.s) <= AHL;
+      const flare = (p, e) => { if (!APH) return e; const t = clamp01((Math.abs(p.s - APH.s) - AHL) / AEXT), k = 1 - t * t * (3 - 2 * t); return e + (e < 0 ? aphTrack(1) + 4.2 : aphTrack(12)) * k; };
       const runs = [[]]; via.forEach((p) => { if (inHall(p)) runs.push([]); else runs[runs.length - 1].push(p); });
-      runs.filter((r2) => r2.length > 1).forEach((run) => [[W0, W0 + 1.2], [W1, W1 - 1.2]].forEach(([e, i]) => g.add(new THREE.Mesh(ribbon(run.map((p) => [off(p, i, -2.3), off(p, e, -0.9), off(p, e, 1.1), off(p, e + Math.sign(i - e) * 0.25, 1.1), off(p, e + Math.sign(i - e) * 0.25, -0.5)])), M.concDS))));
+      runs.filter((r2) => r2.length > 1).forEach((run) => [[W0, W0 + 1.2], [W1, W1 - 1.2]].forEach(([e, i]) => g.add(new THREE.Mesh(ribbon(run.map((p) => { const f = flare(p, e), d = Math.sign(i - e); return [off(p, f + (i - e), -2.3), off(p, f, -0.9), off(p, f, 1.1), off(p, f + d * 0.25, 1.1), off(p, f + d * 0.25, -0.5)]; })), M.concDS))));
       for (let i = 0; i < via.length; i += 6) {
         const p = via[i], hp = p.z - 2.3 - p.gz; if (hp < 1.5) continue;
         const [x, y] = off(p, (W0 + W1) / 2);
