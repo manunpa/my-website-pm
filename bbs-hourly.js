@@ -582,12 +582,6 @@ function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
                 setCell(doc, rows[1], layout.route, customers.join('\n'));
                 const cell = cellAt(rows[1], layout.route);
                 if (cell) plain(cell);
-                // แถวสูงพอให้เห็นครบทุกบรรทัด
-                const need = 16 * customers.length + 4;
-                if (customers.length > 1 && Number(rows[1].getAttribute('ht') || 0) < need) {
-                    rows[1].setAttribute('ht', String(need));
-                    rows[1].setAttribute('customHeight', '1');
-                }
             }
         }
         [['status', 'rest'], ['status2', 'rest2'], ['status3', 'rest3']].forEach(([status, rest], i) => {
