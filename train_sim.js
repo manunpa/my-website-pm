@@ -125,7 +125,7 @@ const HSR_STYLES = {
 };
 let hsrStyle = "classic";
 let locoStyle = "std";   // หัวรถจักรของขบวนรถจักร ("std" = แบบเดิม)
-const { createAirport } = await import("./train_airport.js?v=20261201-1");
+const { createAirport } = await import("./train_airport.js?v=20261201-2");
 let coachStyle = "std";   // ตู้โดยสารที่หัวรถจักรลาก
 const { LOCO_MODELS, COACH_MODELS, createLocoBuilder } = await import("./train_loco.js?v=20261201-3");
 const CAR_RANGE = { loco: [1, 20, "ตู้โดยสาร"], lux: [2, 14, "ตู้"], dmu: [2, 6, "คัน"], emu: [3, 16, "คัน"], emuModern: [3, 16, "คัน"], hsr: [4, 16, "คัน"], hsr350: [4, 16, "คัน"] };
@@ -955,7 +955,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261201-12");
+    const mod = await import("./train_sim_3d.js?v=20261201-13");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก

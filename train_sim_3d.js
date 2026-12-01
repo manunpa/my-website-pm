@@ -174,10 +174,11 @@ export function createWorld(host, api) {
   function lowerB(arr, v) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; } return lo; }
   // สนามบินดอนเมือง + ถนนวิภาวดี/โทลล์เวย์ ข้างสถานีดอนเมือง (สายเหนือ)
   const dmkSt = api.airport ? geo.stations.find((st) => st.n === "ดอนเมือง") : null;
-  const DMK = dmkSt ? api.airport({ THREE, scene, mat, ribbon, canvasTex, trackPoint, geo, geoBox: new THREE.BoxGeometry(1, 1, 1), station: dmkSt }) : null;
+  const tollA = geo.stations.find((st) => st.n === "จตุจักร"), tollB = geo.stations.find((st) => st.n === "รังสิต");   // โทลล์เวย์ดอนเมือง + ถนนวิภาวดี
+  const DMK = dmkSt ? api.airport({ THREE, scene, mat, ribbon, canvasTex, trackPoint, geo, geoBox: new THREE.BoxGeometry(1, 1, 1), station: dmkSt, toll: tollA && tollB ? [tollA.s - 600, tollB.s - 150] : null }) : null;
   // ผังตึกอยู่ในเขตสนามบินไหม (จุดกลางหรือมุมใดมุมหนึ่ง)
   function inAirport(pts, cx, cy, sMid) {
-    if (!DMK || Math.abs(sMid - DMK.s) > 3200) return false;
+    if (!DMK || !(Math.abs(sMid - DMK.s) < 3200 || DMK.road(sMid))) return false;
     const t = trackPoint(Math.max(0, Math.min(geo.total, sMid))), cs = Math.cos(t.th), sn = Math.sin(t.th);
     const mid = [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
     return [mid].concat(pts).some(([x, y]) => { const dx = x + cx - t.x, dy = y + cy - t.y; return DMK.inZone(sMid + dx * cs + dy * sn, -dx * sn + dy * cs); });
@@ -1364,6 +1365,96 @@ export function createWorld(host, api) {
     }
     flushBuildings(g, bk);
   }
+  /* ---------------- เมืองแน่นกรุงเทพ–รังสิต (สายเหนือ): บ้านเรือน ตึกแถว ชุมชนติดทางรถไฟ เต็มสองข้าง ---------------- */
+  const rsSt = TOWNS ? geo.stations.find((st) => st.n === "รังสิต") : null;
+  const DENSE = rsSt ? rsSt.s + 400 : 0;
+  let denseM = null;
+  function denseGround() {   // พื้นเมือง: ปูน ซอย หลังคาบ้านไกล ๆ — ไม่มีแปลงเขียวแบบทุ่งนา
+    if (denseM) return denseM;
+    const tex = canvasTex(512, 512, (g, w, h) => {
+      const r = rnd(91); g.fillStyle = "#807e78"; g.fillRect(0, 0, w, h);
+      const roofs = ["#8d6e62", "#7f6a62", "#a3a6a8", "#92969a", "#b2aea5", "#7c868c", "#99877a", "#85867f"];
+      for (let y = 4; y < h; y += 26) for (let x = 4; x < w;) {
+        const bw = 12 + r() * 22; g.fillStyle = roofs[Math.floor(r() * roofs.length)]; g.fillRect(x, y + r() * 3, Math.min(bw, w - x - 3), 17 + r() * 4); x += bw + 3;
+      }
+      g.fillStyle = "#55575a"; for (let i = 0; i < w; i += 128) { g.fillRect(i, 0, 5, h); g.fillRect(0, i + 51, w, 4); }
+    }, true);
+    tex.repeat.set(1.5, 1.5);
+    denseM = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 0.95 });
+    return denseM;
+  }
+  let xbPts = null;
+  function branchPoints() {   // แนวทางแยกที่ยมราช: ห้ามสร้างบ้านทับ
+    if (xbPts) return xbPts;
+    xbPts = [];
+    const X = api.xb; if (!X) return xbPts;
+    for (let i = 0; i + 1 < X.lat.length; i++) {
+      const a = toXY(X.lat[i], X.lon[i]), b = toXY(X.lat[i + 1], X.lon[i + 1]), n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10));
+      for (let k = 0; k <= n; k++) xbPts.push([X.lat[i] + (X.lat[i + 1] - X.lat[i]) * k / n, X.lon[i] + (X.lon[i + 1] - X.lon[i]) * k / n]);
+    }
+    return xbPts;
+  }
+  function addDense(g, s0, s1, cx, cy, r) {
+    const bk = { Wc: bucket(), Wg: bucket(), Rf: bucket() };
+    // ที่ที่ตึกจริงจากแผนที่ / ทางแยกใช้อยู่แล้ว (ตารางช่องละ 40 ม.)
+    const taken = new Map(), big = [];
+    const add = (x, y, rad) => { if (rad > 45) { big.push([x, y, rad]); return; } const k = Math.floor(x / 40) + "," + Math.floor(y / 40); if (!taken.has(k)) taken.set(k, []); taken.get(k).push([x, y, rad]); };
+    const hit = (x, y, rad) => ([px, py, pr]) => Math.hypot(px - x, py - y) < (pr + rad) * 0.8;
+    const clash = (x, y, rad) => {
+      if (big.some(hit(x, y, rad))) return true;
+      const i = Math.floor(x / 40), j = Math.floor(y / 40);
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const l = taken.get((i + a) + "," + (j + b)); if (l && l.some(hit(x, y, rad))) return true; }
+      return false;
+    };
+    if (B) for (let i = lowerB(B.s, s0 - 200), e = lowerB(B.s, s1 + 200); i < e; i++) {
+      const [wx, wy] = toXY(B.lat0 + B.y[i] / 110574, B.lon0 + B.x[i] / B.kx);
+      let mx = 0, my = 0, rad = 0; const n = B.o[i + 1] - B.o[i];
+      for (let j = B.o[i]; j < B.o[i + 1]; j++) { mx += B.p[j * 2] / 10 / n; my += B.p[j * 2 + 1] / 10 / n; }
+      for (let j = B.o[i]; j < B.o[i + 1]; j++) rad = Math.max(rad, Math.hypot(B.p[j * 2] / 10 - mx, B.p[j * 2 + 1] / 10 - my));
+      add(wx - cx + mx, wy - cy + my, rad * 0.9);
+    }
+    branchPoints().forEach(([la, lo]) => { const [wx, wy] = toXY(la, lo); if (Math.abs(wx - cx) < 1500 && Math.abs(wy - cy) < 1500) add(wx - cx, wy - cy, 14); });
+    const place = (s, side, o, w, d, H, house) => {
+      if (s < 0 || s > geo.total || inTermZone(s, o * side) || (DMK && DMK.inZone(s, o * side))) return;
+      const t = trackPoint(s), x = t.x - cx - Math.sin(t.th) * o * side, y = t.y - cy + Math.cos(t.th) * o * side, rad = Math.min(w, d) / 2 + 0.5;
+      if (clash(x, y, rad)) return;
+      const c = Math.cos(t.th), sn = Math.sin(t.th);
+      const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => [x + a * c - b * sn, y + a * sn + b * c]);
+      if (APH && Math.abs(s - APH.s) < 900 && aphBlocks(pts, cx, cy)) return;
+      if (o < 40 && onTrack(pts, cx, cy, s)) return;
+      emitBuilding(bk, pts, geo.ground(s) - 0.4, H, r(), house);
+    };
+    for (const side of [1, -1]) {
+      // ระยะประชิดราง: เว้นถนนใต้ทางยกระดับ ลานสถานี และถนนวิภาวดี
+      const nearAt = (s) => {
+        const via = (geo.flag(Math.max(0, Math.min(geo.total, s))) & 4) !== 0;
+        let n = side > 0 ? (via ? 11 : 7) : (via ? 15 : 11);
+        // ที่หยุดรถเล็กเว้นแค่ชานชาลา+อาคารเล็ก · สถานีใหญ่เว้นกว้างกว่า
+        for (const st of geo.stations) { const ds = Math.abs(st.s - s); if (ds < (st.m ? 180 : 75)) n = Math.max(n, side > 0 ? (st.m ? 62 : 27) : (st.m ? 28 : 15)); }
+        if (side < 0 && DMK && DMK.road(s)) n = 81;
+        return n;
+      };
+      for (let row = 0, off = 0; off < 112; row++) {   // แถวบ้าน/ตึกแถวใกล้ราง ซอยแคบคั่นเป็นระยะ
+        const d = 8 + r() * 3.5;
+        for (let s = s0 + r() * 5; s < s1;) {
+          const t = r(), house = t < 0.55, w = house ? 5.5 + r() * 5 : 4.2 * (2 + Math.floor(r() * 3));
+          const H = house ? 3.2 + r() * 3.4 : 3.3 * (2 + Math.floor(r() * 3));
+          place(s + w / 2, side, nearAt(s + w / 2) + off + d / 2, w, d, row === 0 ? Math.min(H, 7) : H, house || (row === 0 && t < 0.8));
+          s += w + 0.7 + (r() < 0.07 ? 5 : 0);
+        }
+        off += d + (row % 2 ? 4.5 : 1.2);
+      }
+      for (let off = 118; off < 440; off += 29) {   // ลึกเข้าไป: อาคารใหญ่ โกดัง คอนโด
+        for (let s = s0 + r() * 14; s < s1;) {
+          const t = r(), tall = t > 0.93, w = tall ? 18 + r() * 10 : 13 + r() * 20, d = 14 + r() * 10;
+          const H = tall ? 22 + r() * 38 : t < 0.35 ? 4 + r() * 3 : 7 + r() * 8;
+          place(s + w / 2, side, nearAt(s + w / 2) + off + r() * 4, w, d, H, t < 0.35);
+          s += w + 3 + r() * 6;
+        }
+      }
+    }
+    flushBuildings(g, bk);
+  }
   /* ---------------- ถนนจริงรอบทางแยกต่างระดับ (OSM) ----------------
      ถนนกาญจนาภิเษก (ทล.9) × มอเตอร์เวย์ 7: ทางยกระดับตามชั้น (layer) พร้อมพื้นสะพาน ราวกันตก ตอม่อ · ทางลาดลงพื้น */
   M.roadSide = mat(0xc9c5bc, { map: concreteTex, roughness: 0.85, side: THREE.DoubleSide });
@@ -1555,7 +1646,7 @@ export function createWorld(host, api) {
     }
     const off = (p, o, dz = 0) => [p.x - Math.sin(p.th) * o, p.y + Math.cos(p.th) * o, p.z + dz];
     const isB = (p) => p.f & 2, isT = (p) => p.f & 1, isV = (p) => p.f & 4;
-    const urban = !!(api.urban && api.urban(s0 - 200, s1 + 200));
+    const urban = s0 < DENSE || !!(api.urban && api.urban(s0 - 200, s1 + 200));
     const under = (p) => isT(p) && p.gz > p.z + 3;   // ใต้ดินกลางเมือง (ผิวดินเรียบ ไม่ใช่ภูเขา)
     // --- ภูมิประเทศ: แถบตั้งฉากกับราง (ละเอียดใกล้ราง หยาบเมื่อไกล)
     const OFFS = [0, 2.4, 3.6, 6, 10, 16, 26, 40, 60, 90, 130, 190, 270, 380, 520, 720, 1000];
@@ -1599,7 +1690,7 @@ export function createWorld(host, api) {
         col.set([c.r, c.g, c.b], i * 3);
       }
       geom.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      const m = new THREE.Mesh(geom, urban || (TOWNS && hill < 0.3 && mainNear((s0 + s1) / 2)) ? M.city : hill > 0.3 ? M.forest : M.rice); m.receiveShadow = true; m.userData.ground = true; g.add(m);
+      const m = new THREE.Mesh(geom, s0 < DENSE ? denseGround() : urban || (TOWNS && hill < 0.3 && mainNear((s0 + s1) / 2)) ? M.city : hill > 0.3 ? M.forest : M.rice); m.receiveShadow = true; m.userData.ground = true; g.add(m);
     };
     terrainSide(1); terrainSide(-1);
     // --- น้ำใต้สะพาน
@@ -1738,7 +1829,7 @@ export function createWorld(host, api) {
     }
     // --- ต้นไม้ / ต้นตาล / บ้านชนบท
     const townC = !urban && TOWNS && mainNear((s0 + s1) / 2);
-    const nTree = Math.round(urban ? 45 : townC ? 70 : hill > 0.3 ? 420 : 140), trees = [];
+    const nTree = Math.round(s0 < DENSE ? 22 : urban ? 45 : townC ? 70 : hill > 0.3 ? 420 : 140), trees = [];
     for (let i = 0; i < nTree; i++) {
       const p = P[Math.floor(r() * P.length)], side = r() < 0.5 ? -1 : 1, o = 14 + Math.pow(r(), 1.4) * (hill > 0.3 ? 500 : 380);
       if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side) || (DMK && DMK.inZone(p.s, o * side))) continue;
@@ -1815,7 +1906,8 @@ export function createWorld(host, api) {
     addJunction(g, ci, cx, cy);
     addBuildings(g, s0, s1, cx, cy);
     if (DMK) DMK.chunk(g, P, s0, s1, cx, cy);
-    if (urban) addFiller(g, s0, s1, cx, cy, P, r);
+    if (s0 < DENSE) addDense(g, s0, s1, cx, cy, r);
+    else if (urban) addFiller(g, s0, s1, cx, cy, P, r);
     addRoads(g, ci, cx, cy);
     g.traverse((o) => { if (o.isMesh && o.castShadow === undefined) o.castShadow = false; });
     return g;

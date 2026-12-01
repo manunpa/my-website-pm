@@ -9,7 +9,9 @@ export function createAirport(k) {
   const { THREE, scene, mat, ribbon, canvasTex, trackPoint, geo, geoBox, station } = k;
   const S = station.s, S0 = S - 1900, S1 = S + 2300;      // เขตสนามบินตามแนวราง
   const RW = [-500, -880], R0 = S - 1650, R1 = S + 2000;  // ศูนย์กลางรันเวย์ และปลายรันเวย์
-  const inZone = (s, o) => s > S0 && s < S1 && o < -14 && o > -1200;
+  const [TA, TB] = k.toll || [S0, S1];                     // ช่วงถนนวิภาวดี + โทลล์เวย์ยกระดับ
+  const road = (s) => s > TA && s < TB;
+  const inZone = (s, o) => (s > S0 && s < S1 && o < -14 && o > -1200) || (road(s) && o < -14 && o > -80);
 
   let MT = null;
   function mats() {
@@ -71,7 +73,33 @@ export function createAirport(k) {
   }
 
   /* ---------------- ฉากนิ่งของแต่ละชิ้น ---------------- */
+  function roads(g, P, s0, s1, cx, cy) {
+    if (s1 < TA || s0 > TB) return;
+    const M = mats(), TH = 10.2, rows = P.filter((p) => p.s >= TA && p.s <= TB);
+    const own = (s) => s >= s0 && s < s1 && road(s);
+    const tp = (s) => { const t = trackPoint(s); return { s, x: t.x - cx, y: t.y - cy, th: t.th, gz: geo.ground(s) }; };
+    const at = (p, o, h) => [p.x - Math.sin(p.th) * o, p.y + Math.cos(p.th) * o, p.gz + h];
+    const up = (s) => Math.max(0, Math.min(1, (s - TA) / 260, (TB - s) / 260));   // ทางลาดขึ้น/ลงที่ปลาย
+    const dk = (s) => 0.7 + (TH - 0.7) * up(s);
+    const mesh = (pts, m2) => { const me = new THREE.Mesh(ribbon(pts), m2); me.receiveShadow = true; g.add(me); };
+    const strip = (a, b, h, m2) => { if (rows.length > 1) mesh(rows.map((p) => [at(p, a, h), at(p, b, h)]), m2); };
+    const deck = (a, b, dz, m2) => { if (rows.length > 1) mesh(rows.map((p) => [at(p, a, dk(p.s) + dz), at(p, b, dk(p.s) + dz)]), m2); };
+    const put = (o3, p, o, h) => { const [x, y, z] = at(p, o, h); o3.position.set(x, z, -y); o3.rotation.y = p.th; g.add(o3); };
+    const box = (m2, sx, sy, sz) => { const b = new THREE.Mesh(geoBox, m2); b.scale.set(sx, sy, sz); b.castShadow = true; b.receiveShadow = true; return b; };
+    const every = (step, fn) => { for (let s = Math.ceil(s0 / step) * step; s < s1; s += step) if (own(s)) fn(s); };
+    // ---- ถนนวิภาวดีรังสิต (ขาออกชิดราง ขาเข้าอีกฝั่ง) + เกาะกลางใต้โทลล์เวย์
+    strip(-23, -40, 0.5, M.road); strip(-40, -52, 0.55, M.median); strip(-52, -69, 0.5, M.road); strip(-71, -78, 0.5, M.road);
+    [-23.4, -39.6, -52.4, -68.6].forEach((o) => strip(o + 0.15, o - 0.15, 0.62, M.white));
+    [-28.8, -34.4, -57.8, -63.4].forEach((o) => every(12, (s) => put(box(M.white, 4.5, 0.04, 0.18), tp(s), o, 0.6)));
+    // ---- โทลล์เวย์ยกระดับ: พื้น ราวกันตก เสาตอม่อ
+    deck(-37, -55, 0, M.asphalt); deck(-37, -55, -0.6, M.conc);
+    [-37, -55].forEach((o) => { if (rows.length > 1) mesh(rows.map((p) => [at(p, o, Math.max(0.5, dk(p.s) - 1.4)).concat([p.s / 8, 0]), at(p, o, dk(p.s) + 1.0).concat([p.s / 8, 1])]), M.conc); });
+    deck(-45.7, -46.3, 0.06, M.yellow);
+    [-41.5, -50.5].forEach((o) => every(12, (s) => put(box(M.white, 4.5, 0.04, 0.18), tp(s), o, dk(s) + 0.07)));
+    every(40, (s) => { const h = dk(s); if (h < 3.5) return; const p = tp(s); put(box(M.conc, 2.2, h - 1.4, 3.2), p, -46, (h - 1.4) / 2); put(box(M.conc, 2.4, 1.2, 15), p, -46, h - 2.0); });
+  }
   function chunk(g, P, s0, s1, cx, cy) {
+    roads(g, P, s0, s1, cx, cy);
     if (s1 < S0 || s0 > S1) return;
     const M = mats();
     const own = (s) => s >= s0 && s < s1 && s >= S0 && s <= S1;
@@ -90,18 +118,7 @@ export function createAirport(k) {
     const put = (o3, p, o, h, rotY = 0) => { const [x, y, z] = at(p, o, h); o3.position.set(x, z, -y); o3.rotation.y = p.th + rotY; g.add(o3); return o3; };
     const box = (m2, sx, sy, sz) => { const b = new THREE.Mesh(geoBox, m2); b.scale.set(sx, sy, sz); b.castShadow = true; b.receiveShadow = true; return b; };
     // ---- พื้นสนามบิน
-    strip(-14, -1200, 0.3, M.grass);
-    // ---- ถนนวิภาวดีรังสิต (ขาออกชิดราง ขาเข้าอีกฝั่ง) + เกาะกลางใต้โทลล์เวย์
-    strip(-23, -40, 0.5, M.road); strip(-40, -52, 0.55, M.median); strip(-52, -69, 0.5, M.road); strip(-71, -78, 0.5, M.road);
-    [-23.4, -39.6, -52.4, -68.6].forEach((o) => strip(o + 0.15, o - 0.15, 0.62, M.white));
-    [-28.8, -34.4, -57.8, -63.4].forEach((o) => { for (let s = Math.ceil(s0 / 12) * 12; s < s1; s += 12) if (own(s)) put(box(M.white, 4.5, 0.04, 0.18), tp(s), o, 0.6); });
-    // ---- โทลล์เวย์ยกระดับ: พื้น ราวกันตก เสาตอม่อ
-    const TH = 10.2;
-    strip(-37, -55, TH, M.asphalt); strip(-37, -55, TH - 1.4, M.conc);
-    [-37, -55].forEach((o) => wall(o, TH - 1.4, TH + 1.0, M.conc, S0, S1, 8));
-    strip(-45.7, -46.3, TH + 0.06, M.yellow);
-    [-41.5, -50.5].forEach((o) => { for (let s = Math.ceil(s0 / 12) * 12; s < s1; s += 12) if (own(s)) put(box(M.white, 4.5, 0.04, 0.18), tp(s), o, TH + 0.07); });
-    for (let s = Math.ceil(s0 / 40) * 40; s < s1; s += 40) if (own(s)) { const p = tp(s); put(box(M.conc, 2.2, TH - 1.4, 3.2), p, -46, (TH - 1.4) / 2); put(box(M.conc, 2.4, 1.2, 15), p, -46, TH - 2.0); }
+    strip(-80, -1200, 0.3, M.grass);
     // ---- รั้วสนามบิน
     wall(-84, 0.3, 2.4, M.hangar, S0, S1, 4);
     // ---- อาคารผู้โดยสาร 2 หลัง ยาวตามแนวถนน + หลังคา + ป้ายชื่อ
@@ -167,11 +184,11 @@ export function createAirport(k) {
       const body = plane(i + 1), pitch = new THREE.Group(), holder = new THREE.Group(); pitch.add(body); holder.add(pitch); root.add(holder);
       return { kind, phase, holder, pitch };
     });
-    const N = 90, car = new THREE.InstancedMesh(geoBox, mat(0xffffff, { roughness: 0.4, metalness: 0.4 }), N), top = new THREE.InstancedMesh(geoBox, mat(0x1c2630, { roughness: 0.2, metalness: 0.6 }), N);
+    const N = 150, car = new THREE.InstancedMesh(geoBox, mat(0xffffff, { roughness: 0.4, metalness: 0.4 }), N), top = new THREE.InstancedMesh(geoBox, mat(0x1c2630, { roughness: 0.2, metalness: 0.6 }), N);
     car.frustumCulled = top.frustumCulled = false; car.castShadow = true; root.add(car, top);
     const col = [0xe8e8e8, 0x2b2f35, 0xb3262e, 0x2d5ea8, 0xd9d9d9, 0xe8b21c, 0x3a8a55, 0x8a8f96], c = new THREE.Color();
     const lanes = [[-26, 1, 0.5], [-31.6, 1, 0.5], [-55, -1, 0.5], [-60.6, -1, 0.5], [-41.5, 1, 10.2], [-50.5, -1, 10.2]];
-    const cars = Array.from({ length: N }, (_, i) => { const [o, dir, h] = lanes[i % lanes.length]; car.setColorAt(i, c.setHex(col[(i * 5) % col.length])); return { o, dir, h, base: (i * 997) % (S1 - S0), v: h > 5 ? 26 : 14 + (i % lanes.length) * 1.6 }; });
+    const cars = Array.from({ length: N }, (_, i) => { const [o, dir, h] = lanes[i % lanes.length]; car.setColorAt(i, c.setHex(col[(i * 5) % col.length])); return { o, dir, h, base: (i * 997) % 3600, v: h > 5 ? 26 : 14 + (i % lanes.length) * 1.6 }; });
     return { root, flights, car, top, cars };
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
@@ -188,7 +205,7 @@ export function createAirport(k) {
     const u = (t - roll) / (1 - roll); return { s: R0 + 1820 + 2300 * u, h: 0.6 + 330 * u * (0.5 + 0.5 * u), pitch: 0.2 };
   }
   function tick(dt, sNow) {
-    const near = sNow > S0 - 5000 && sNow < S1 + 5000;
+    const near = sNow > Math.min(S0 - 5000, TA - 2500) && sNow < Math.max(S1 + 5000, TB + 2500);
     if (!near) { if (live) live.root.visible = false; return; }
     if (!live) live = makeLive();
     live.root.visible = true; clock += Math.min(dt, 0.1);
@@ -196,14 +213,16 @@ export function createAirport(k) {
       const t = (clock / 48 + f.phase) % 1, p = path(f.kind, t), s = Math.max(0, Math.min(geo.total, p.s)), tr = trackPoint(s), o = f.kind === "land" ? RW[0] : RW[1];
       f.holder.position.set(tr.x - Math.sin(tr.th) * o, geo.ground(s) + p.h, -(tr.y + Math.cos(tr.th) * o)); f.holder.rotation.y = tr.th; f.pitch.rotation.z = p.pitch;
     });
-    const len = S1 - S0;
+    const len = 3600, from = sNow - 1800;
     live.cars.forEach((cc, i) => {
-      const s = S0 + (((cc.base + cc.dir * cc.v * clock) % len) + len) % len, tr = trackPoint(s), x = tr.x - Math.sin(tr.th) * cc.o, y = geo.ground(s) + cc.h, z = -(tr.y + Math.cos(tr.th) * cc.o);
+      const s = from + (((cc.base + cc.dir * cc.v * clock - from) % len) + len) % len, show = road(s) && s > 0 && s < geo.total;
+      const tr = trackPoint(Math.max(0, Math.min(geo.total, s))), h = cc.h > 5 ? 0.7 + 9.5 * Math.max(0, Math.min(1, (s - TA) / 260, (TB - s) / 260)) : cc.h;
+      const x = tr.x - Math.sin(tr.th) * cc.o, y = show ? geo.ground(s) + h : -500, z = -(tr.y + Math.cos(tr.th) * cc.o);
       eu.set(0, tr.th, 0); q.setFromEuler(eu);
       m4.compose(v.set(x, y + 0.75, z), q, sc.set(4.4, 0.8, 1.8)); live.car.setMatrixAt(i, m4);
       m4.compose(v.set(x, y + 1.4, z), q, sc.set(2.3, 0.6, 1.65)); live.top.setMatrixAt(i, m4);
     });
     live.car.instanceMatrix.needsUpdate = live.top.instanceMatrix.needsUpdate = true;
   }
-  return { inZone, chunk, tick, s: S, flights: () => (live ? live.flights.map((f) => f.holder.position.toArray()) : []) };
+  return { inZone, road, chunk, tick, s: S, flights: () => (live ? live.flights.map((f) => f.holder.position.toArray()) : []) };
 }
