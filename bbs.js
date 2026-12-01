@@ -1085,7 +1085,10 @@ function vehiclePage(v) {
 // ฟอร์ม RSC ก่อนอัปแผนแสดงทุกคันในฟอร์ม พอมีแผนแล้วเหลือเฉพาะคันที่มีงาน
 const unplanned = () => !!template?.rsc && !report.vehicles.some((x) => x.trips.length);
 const hasShifts = () => report.vehicles.some((v) => v.planShift);
-const hasWork = (v) => !v.hidden && (unplanned() || v.trips.length > 0 || !!v.pinned || v.rounds.some((r) => !r.quiet));
+// มีชื่อคนขับและมีชื่องาน (เที่ยวจากแผน หรือรูธงานในฟอร์ม) = มีงานเสมอ ยกเว้นกดซ่อนเอง
+const named = (v) => !!(v.driver || v.driver2) &&
+    (v.trips.some((t) => t.cust || t.ship) || !!(v.route || v.route2));
+const hasWork = (v) => !v.hidden && (named(v) || unplanned() || v.trips.length > 0 || !!v.pinned || v.rounds.some((r) => !r.quiet));
 
 function render() {
     $('checker').value = report.checker || '';
