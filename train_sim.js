@@ -195,7 +195,7 @@ const S = {
   type: LINES[LINE_ID].train, tr: null, s: 0, v: 0, a: 0, lever: 0, emer: false, trac: 0, brk: 0, fT: 0, fB: 0, fR: 0, fG: 0, fC: 0,
   slip: 0, slide: 0, sand: false, sandT: 0, slipT: 0, au: 0, auT: 0, derailed: null, t: 0, energy: 0, regenE: 0, fuel: 0,
   from: 0, to: 0, stops: [], stopIdx: 0, dwell: 0, atStation: null, results: [], warp: 1, ato: false, done: false,
-  plat: 0, stopMode: "type", wx: "clear", tod: "day", sound: true, maxV: 0, clock0: 0,
+  plat: 0, stopMode: "type", wx: "clear", tod: "day", todAuto: false, sound: true, maxV: 0, clock0: 0,
   dir: 1   // ทิศที่วิ่ง: +1 = ออกจากกรุงเทพ (กม. เพิ่ม) · −1 = ขากลับเข้ากรุงเทพ (กม. ลด) — ตัดสินจากต้นทาง/ปลายทางที่เลือก
 };
 // S.s = ตำแหน่งหัวขบวนบนแนวทาง (กม. จริง) · ขากลับรถวิ่งไปทาง s น้อย ตัวรถอยู่ฝั่ง s มาก
@@ -211,6 +211,9 @@ let clockSet = "now", aiNow = [];
 const nowSec = () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); };
 const clockNow = () => S.clock0 + S.t;
 const fmtClock = (c) => { c = ((Math.floor(c) % 86400) + 86400) % 86400; return String(Math.floor(c / 3600)).padStart(2, "0") + ":" + String(Math.floor(c / 60) % 60).padStart(2, "0") + ":" + String(c % 60).padStart(2, "0"); };
+// โหมดแสงตามเวลาจริง: เลือกช่วงแสงจากนาฬิกาเครื่อง (เวลาพระอาทิตย์ขึ้น–ตกโดยประมาณของไทย)
+const todAt = (sec) => { const h = sec / 3600; return h >= 5.75 && h < 7.5 ? "dawn" : h >= 7.5 && h < 17 ? "day" : h >= 17 && h < 18.75 ? "dusk" : "night"; };
+function syncTod() { if (!S.todAuto) return; const t = todAt(nowSec()); if (t === S.tod) return; S.tod = t; world && world.setEnv({ tod: t }); }
 function setClockStart() { S.clock0 = clockSet === "now" ? nowSec() : (() => { const [h, m] = clockSet.split(":").map(Number); return h * 3600 + m * 60; })(); }
 const trainKey = () => S.type + TRAINS[S.type].n + (TRAINS[S.type].electric ? "e" : "") + (S.type === "hsr" ? hsrStyle : S.type === "loco" ? locoStyle + coachStyle : "");
 
@@ -755,7 +758,7 @@ function buildPanel() {
   $("clockSel").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; clockSet = b.dataset.c; $("clockCustom").value = ""; S.clock0 = (clockSet === "now" ? nowSec() : (+clockSet.slice(0, 2)) * 3600 + (+clockSet.slice(3)) * 60) - S.t; updClockUI(); });
   $("clockCustom").addEventListener("change", () => { const v = $("clockCustom").value; if (!/^\d\d:\d\d/.test(v)) return; clockSet = v.slice(0, 5); S.clock0 = (+v.slice(0, 2)) * 3600 + (+v.slice(3, 5)) * 60 - S.t; updClockUI(); });
   updClockUI();
-  $("tod").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.tod = b.dataset.t; pressed("tod", "t", S.tod); world && world.setEnv({ tod: S.tod }); });
+  $("tod").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; const t = b.dataset.t; S.todAuto = t === "auto"; pressed("tod", "t", t); if (S.todAuto) { syncTod(); const n = { dawn: "เช้า", day: "กลางวัน", dusk: "เย็น", night: "กลางคืน" }[S.tod]; flash(`แสงตามเวลาจริง ${fmtClock(nowSec()).slice(0, 5)} น. — ${n}`, "info", 3000); } else { S.tod = t; world && world.setEnv({ tod: t }); } });
   $("wx").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.wx = b.dataset.x; pressed("wx", "x", S.wx); world && world.setEnv({ wx: S.wx }); if (S.wx === "rain") flash("ฝนตก: รางเปียก แรงยึดเกาะลดลง ~40% — ระวังล้อฟรีตอนออกตัวและล้อไถลตอนเบรก", "info", 5000); });
   $("btnSound").addEventListener("click", () => { S.sound = !S.sound; sfx.init(); $("btnSound").setAttribute("aria-pressed", String(S.sound)); $("btnSound").textContent = "เสียง " + (S.sound ? "เปิด" : "ปิด"); });
   $("mapBtn").addEventListener("click", toggleMap);
@@ -913,7 +916,7 @@ function frame(now) {
   drawSpeedo();
   hudT -= dtR; slowT -= dtR;
   if (hudT <= 0) { hudT = 0.12; drawReadouts(); drawNext(); }
-  if (slowT <= 0) { slowT = 0.5; drawPhys(); drawAhead(); updMap(); drawProfile(); }
+  if (slowT <= 0) { slowT = 0.5; syncTod(); drawPhys(); drawAhead(); updMap(); drawProfile(); }
 }
 // ตึกจริงตามแนวทาง (OpenStreetMap) — เรียงตามระยะทาง s เพื่อดึงเฉพาะช่วงที่กำลังสร้างฉาก
 async function loadBuildings() {
