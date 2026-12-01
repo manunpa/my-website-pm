@@ -1,6 +1,6 @@
 /* =====================================================================
    ขบวนรถอื่นบนรางที่ 2 (ทางคู่ ขาสวน) ตามตารางเดินรถ
-   - สายเหนือ: ขบวนขาล่อง (เชียงใหม่/ต้นทางอื่น → กรุงเทพ) ทุกขบวนตามตารางเดินรถทางการของการรถไฟฯ (train_tt_north.js)
+   - สายเหนือ: ขาล่องและขาขึ้นตามตารางเดินรถทางการของการรถไฟฯ (train_tt_north.js) รวมรถสายอีสานช่วงทางร่วมถึงบ้านภาชี (เฉพาะขาขึ้น)
    - สายสนามบิน: รถไฟฟ้าแอร์พอร์ตเรล ลิงก์ สุวรรณภูมิ → พญาไท ทุก 10 นาทีช่วงเร่งด่วน / 13 นาทีช่วงปกติ (05:30–24:00)
    - ไม่มีรถบนรางที่เราวิ่ง → ไม่มีทางชนกัน (เราวิ่งขากลับ: ขบวนสวนเป็นขาขึ้น วิ่งรางที่ 1 แทน)
    - ตำแหน่งคำนวณจากเวลา: ออกตามเวลา เร่ง–วิ่งคงที่–เบรก ให้ถึงสถานีถัดไปตรงเวลาพอดี จอดเปิดประตูรับส่งผู้โดยสาร
@@ -85,13 +85,27 @@ function stateAt(P, c) {
   return null;
 }
 
-// ขบวนขาขึ้นสายเหนือ: ในเกมยังไม่มีตารางขาขึ้นจริง → สร้างจากขบวนขาล่องแต่ละขบวน
+// สำรองเมื่อไม่มีตารางขาขึ้น (TT.north): สร้างจากขบวนขาล่องแต่ละขบวน
 // วิ่งเส้นทางเดิมย้อนกลับ ใช้เวลาแต่ละช่วงเท่าเดิม ออกจากต้นทางเวลาเดียวกับที่ขาล่องออก · เลขขบวน = เลขคี่คู่กัน (ขาล่องเลขคู่) + "*"
 function mirrorTrip(t) {
   const st = t.stops, n = st.length, out = [[st[n - 1][0], st[0][1]]];
   for (let k = 1; k < n; k++) out.push([st[n - 1 - k][0], out[k - 1][1] + (st[n - k][1] - st[n - 1 - k][1])]);
   const no = /^\d+$/.test(t.no) ? String(+t.no % 2 === 0 ? +t.no - 1 : +t.no + 1) : t.no;
   return { no: no + "*", name: t.name, type: t.type, dest: t.dest, stops: out };
+}
+
+// ขาขึ้นจากตารางจริง: เวลาที่สถานีหลักตามตาราง · ป้ายย่อยของรถช้ายืมจากขบวนขาล่องคู่กัน แบ่งเวลาตามระยะทาง (ประมาณ)
+function realStops(t, south, st) {
+  const pair = /^(suburban|ordinary|local)$/.test(t.type) && south.find((x) => x.no === t.pair);
+  if (!pair) return t.stops;
+  const out = [t.stops[0]];
+  for (let k = 1; k < t.stops.length; k++) {
+    const [a, ta] = t.stops[k - 1], [b, tb] = t.stops[k];
+    pair.stops.map((x) => x[0]).filter((i) => i > a && i < b).sort((x, y) => x - y)
+      .forEach((i) => out.push([i, Math.round(ta + (tb - ta) * (st[i].s - st[a].s) / (st[b].s - st[a].s))]));
+    out.push(t.stops[k]);
+  }
+  return out;
 }
 
 // dir = ทิศของขบวนสวน: −1 วิ่งเข้ากรุงเทพ (ใช้เมื่อเราวิ่งขาออก) · +1 วิ่งออกจากกรุงเทพ (ใช้เมื่อเราวิ่งขากลับ)
@@ -117,7 +131,8 @@ export function makeTraffic(lineId, geo, TT, dir = -1) {
     }
   } else if (TT) {
     const kindOf = (t) => (t.type === "special" && /ดีเซลราง/.test(t.name) ? "drc" : t.type === "feeder_dm" || /^90/.test(t.no) ? "feeder" : KIND[t.type] ? t.type : "ordinary");
-    (dir < 0 ? TT.south : TT.south.map(mirrorTrip)).forEach((t) => { trains.push(plan({ no: t.no, name: t.name, kind: kindOf(t), dest: t.dest, stops: t.stops }, geo, dir)); });
+    const north = TT.north ? TT.north.map((t) => Object.assign({}, t, { stops: realStops(t, TT.south, geo.stations) })) : TT.south.map(mirrorTrip);
+    (dir < 0 ? TT.south : north).forEach((t) => { trains.push(plan({ no: t.no, name: t.name, kind: kindOf(t), dest: t.dest, stops: t.stops }, geo, dir)); });
   }
   return {
     trains,

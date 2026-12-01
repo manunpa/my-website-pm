@@ -15,8 +15,8 @@ const LINES = {
   north: { name: "สายเหนือ กรุงเทพ–เชียงใหม่", data: "./train_line_north.js?v=20261130-6", bld: "./bkk_bld_north.js?v=20261127-1", train: "loco" },
   arl: { name: "สายสนามบิน กรุงเทพ–อุรุพงษ์–สุวรรณภูมิ", data: "./train_line_arl.js?v=20261130-2", bld: "./bkk_bld_arl.js?v=20261127-1", train: "emu" }
 };
-const { makeTraffic } = await import("./train_traffic.js?v=20261129-3");
-const TTN = LINE_ID === "north" ? (await import("./train_tt_north.js?v=20261129-2")).TT : null;
+const { makeTraffic } = await import("./train_traffic.js?v=20261201-1");
+const TTN = LINE_ID === "north" ? (await import("./train_tt_north.js?v=20261201-1")).TT : null;
 const { LINE } = await import(LINES[LINE_ID].data);
 
 const $ = (id) => document.getElementById(id);
