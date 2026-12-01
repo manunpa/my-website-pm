@@ -1980,7 +1980,7 @@ export function createWorld(host, api) {
   function lamp(gp, m, x, y, z, r = 0.14) { const l = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), m); l.scale.set(0.5, 1, 1); l.position.set(x, y, z); gp.add(l); return l; }
   const wheelG = new THREE.CylinderGeometry(0.43, 0.43, 0.12, 22), hubG = new THREE.CylinderGeometry(0.2, 0.2, 0.16, 12);
   function bogie(gp, x, skirt) {
-    const b = new THREE.Group(); b.position.set(x, 0, 0); gp.add(b);
+    const b = new THREE.Group(); b.position.set(x, 0, 0); b.userData.axle = 1.05; gp.add(b);
     [-0.78, 0.78].forEach((z) => {
       box(b, frameM, 2.7, 0.32, 0.14, 0, 0.62, z);                       // โครงข้าง
       box(b, frameM, 0.5, 0.5, 0.16, 0, 0.75, z);                        // แป้นรับสปริง
@@ -2417,6 +2417,37 @@ export function createWorld(host, api) {
   }
   // หัวรถจักรตามรุ่นจริง (ตัวเลือกเพิ่ม) — สร้างครั้งแรกเมื่อถูกเลือก
   const srtLoco = api.loco ? api.loco({ THREE, mat, box, rod, lamp, lampW, lampR, trainMats, litMats, bogie, frameM, wheelM, geoBox, envMap: () => envTex }) : null;
+  // กล่องทราย + ท่อโรยทรายหน้าล้อคู่หน้าของทุกโบกี้หัวรถจักร และเม็ดทรายที่โรยลงราง
+  const sandBoxM = mat(0xd2a02c, { roughness: 0.6 }), sandPipeM = mat(0x15171a, { roughness: 0.7 });
+  const sandM = new THREE.PointsMaterial({ color: 0xf2cd7e, size: 0.15 });
+  function sandRig(gp) {
+    const outlets = [], V = (x, y, z) => new THREE.Vector3(x, y, z);
+    gp.children.filter((b) => b.userData.axle).forEach((b) => {
+      const x = b.position.x + b.userData.axle;
+      [1, -1].forEach((sz) => {
+        box(gp, sandBoxM, 0.55, 0.48, 0.34, x + 0.8, 0.98, sz * 1.3);
+        box(gp, sandPipeM, 0.22, 0.07, 0.24, x + 0.8, 1.25, sz * 1.3);          // ฝาเติมทราย
+        rod(gp, sandPipeM, V(x + 0.8, 0.76, sz * 1.25), V(x + 0.55, 0.36, sz * 0.54), 0.035);
+        outlets.push([x + 0.55, sz * 0.52]);
+      });
+    });
+    const PER = 130, n = outlets.length * PER, pos = new Float32Array(n * 3);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const pts = new THREE.Points(g, sandM); pts.frustumCulled = false; pts.visible = false; gp.add(pts);
+    let t = 0;
+    return (dt, on, v) => {
+      pts.visible = !!on; if (!on) return;
+      t += dt;
+      const back = Math.min(Math.abs(v), 9);
+      for (let i = 0; i < n; i++) {
+        const [x, z] = outlets[Math.floor(i / PER)], age = (t * 1.3 + (i % PER) / PER) % 1 * 0.75, r = Math.sin(i * 12.9898) * 43758.5453, j = r - Math.floor(r) - 0.5;
+        pos[i * 3] = x - back * Math.max(0, age - 0.2) + j * (0.08 + age * 0.35);
+        pos[i * 3 + 1] = Math.max(0.03, 0.36 - age * 1.1);
+        pos[i * 3 + 2] = z + j * Math.min(0.22, 0.04 + age * 0.4) * (i % 2 ? 1 : -1);
+      }
+      g.attributes.position.needsUpdate = true;
+    };
+  }
   const headSpot = new THREE.SpotLight(0xfff3d6, 0, 400, 0.22, 0.4, 1.2);
   // สร้างตัวรถทั้งขบวนลงใน parent → [{ g, len, off, doors, doorX }] (doorX = กึ่งกลางประตูตามแนวรถ วัดไปทางหน้าขบวน)
   function buildCars(list, parent) {
@@ -2437,9 +2468,10 @@ export function createWorld(host, api) {
       const doors = addDoors(gp, c.type, len, flip ? 1 : -1, dsty);
       const sp = doorSpec(c.type, len, dsty), doorX = sp ? sp.list.map(([x0, dw]) => (x0 + dw / 2) * (flip ? -1 : 1)) : [];
       const doorsR = addDoors(gp, c.type, len, flip ? -1 : 1, dsty);
+      const sand = c.type === "loco" || c.type === "locoLux" ? sandRig(gp) : null;
       let outer = gp;
       if (flip) { outer = new THREE.Group(); gp.rotation.y = Math.PI; outer.add(gp); }
-      parent.add(outer); out.push({ g: outer, len: c.len, off: c.off, doors, doorsR, doorX });
+      parent.add(outer); out.push({ g: outer, len: c.len, off: c.off, doors, doorsR, doorX, sand });
     });
     return out;
   }
@@ -2718,6 +2750,7 @@ export function createWorld(host, api) {
       c.doorsR.forEach((d) => { d.g.position.x = d.x0 + (right ? d.dx * de : 0); });
       if (st.derailed) { c.g.rotation.x += st.derailed.side * Math.min(1.35, st.derailed.t * 0.9) * (c === cars[0] ? 1 : 0.6); c.g.position.y -= Math.min(1.2, st.derailed.t); }
     });
+    if (cars[0].sand) cars[0].sand(Math.min(dt, 0.1), st.sand && !st.derailed, st.v);
     placeAI(st.ai, st.s);
     if (DMK) DMK.tick(dt, st.s);
     people(Math.min(dt, 0.25) * (st.warp || 1), st);

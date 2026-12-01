@@ -127,7 +127,7 @@ let hsrStyle = "classic";
 let locoStyle = "std";   // หัวรถจักรของขบวนรถจักร ("std" = แบบเดิม)
 const { createAirport } = await import("./train_airport.js?v=20261201-1");
 let coachStyle = "std";   // ตู้โดยสารที่หัวรถจักรลาก
-const { LOCO_MODELS, COACH_MODELS, createLocoBuilder } = await import("./train_loco.js?v=20261201-2");
+const { LOCO_MODELS, COACH_MODELS, createLocoBuilder } = await import("./train_loco.js?v=20261201-3");
 const CAR_RANGE = { loco: [1, 20, "ตู้โดยสาร"], lux: [2, 14, "ตู้"], dmu: [2, 6, "คัน"], emu: [3, 16, "คัน"], emuModern: [3, 16, "คัน"], hsr: [4, 16, "คัน"], hsr350: [4, 16, "คัน"] };
 const fmtN = (x) => Math.round(x).toLocaleString("en-US");
 function makeTrain(k, n) {
@@ -193,7 +193,7 @@ Object.keys(CARS).forEach((k) => { TRAINS[k] = makeTrain(k, CARS[k]); });
 /* ---------------- สถานะ ---------------- */
 const S = {
   type: LINES[LINE_ID].train, tr: null, s: 0, v: 0, a: 0, lever: 0, emer: false, trac: 0, brk: 0, fT: 0, fB: 0, fR: 0, fG: 0, fC: 0,
-  slip: 0, slide: 0, au: 0, auT: 0, derailed: null, t: 0, energy: 0, regenE: 0, fuel: 0,
+  slip: 0, slide: 0, sand: false, sandT: 0, slipT: 0, au: 0, auT: 0, derailed: null, t: 0, energy: 0, regenE: 0, fuel: 0,
   from: 0, to: 0, stops: [], stopIdx: 0, dwell: 0, atStation: null, results: [], warp: 1, ato: false, done: false,
   plat: 0, stopMode: "type", wx: "clear", tod: "day", sound: true, maxV: 0, clock0: 0,
   dir: 1   // ทิศที่วิ่ง: +1 = ออกจากกรุงเทพ (กม. เพิ่ม) · −1 = ขากลับเข้ากรุงเทพ (กม. ลด) — ตัดสินจากต้นทาง/ปลายทางที่เลือก
@@ -245,11 +245,17 @@ function stepPhysics(dt) {
   // แรงยึดเกาะ
   const grade = gradeAvg(S.s, tr.length);
   const cosg = 1 / Math.sqrt(1 + grade * grade), muv = mu(v);
-  const adhT = muv * tr.adhMass * G * cosg, adhB = muv * m * G * cosg;
+  const adh0 = muv * tr.adhMass * G * cosg, adhB = muv * m * G * cosg;
   // แรงฉุด
   let FT = tractionAvail(v, tr, S.trac);
+  // โรยทรายอัตโนมัติ (รถจักรลากตู้): ล้อฟรีค้าง 0.6 วิ → ทิ้งทรายลงรางหน้าล้อ และโรยต่ออีก 3 วิ หลังไม่เสี่ยงลื่นแล้ว
+  const needSand = tr.kind === "diesel" && S.trac > 0 && FT > adh0;
+  S.slipT = needSand ? S.slipT + dt : 0;
+  if (needSand && (S.slipT >= 0.6 || S.sandT > 0)) S.sandT = 3; else S.sandT = Math.max(0, S.sandT - dt);
+  S.sand = S.sandT > 0;
+  const adhT = adh0 * (S.sand ? (S.wx === "rain" ? 1.5 : 1.35) : 1);   // ทรายช่วยมากเป็นพิเศษตอนรางเปียก
   S.slip = 0;
-  if (FT > adhT) { S.slip = FT / adhT; FT = adhT * 0.78; }   // ล้อฟรี: แรงตกลงเป็นแรงเสียดทานไถล
+  if (FT > adhT) { S.slip = FT / adhT; FT = adhT * (S.sand ? 0.92 : 0.78); }   // ล้อฟรี: แรงตกลงเป็นแรงเสียดทานไถล
   // แรงเบรก: เบรกไฟฟ้า (คืนพลังงาน) ก่อน ที่เหลือเป็นเบรกลม
   let FB = S.brk * tr.bServ * m;
   let Fdyn = 0;
@@ -527,6 +533,7 @@ function drawReadouts() {
     ["แรงเหวี่ยงเหลือ", R ? S.au.toFixed(2) + " ม./วิ²" : "–", 1],
     ["ความเร่ง", (S.a || 0).toFixed(2) + " ม./วิ²", 1],
     ["แรงฉุด", kN(S.fT || 0) + (S.slip ? " ⚠ล้อฟรี" : "")],
+    ...(tr.kind === "diesel" ? [["โรยทราย", S.sand ? `<span style="color:var(--warn)">● กำลังโรย</span>` : "○ พร้อม (อัตโนมัติ)"]] : []),
     ["แรงเบรก", kN(S.fB || 0) + (S.slide ? " ⚠ล้อไถล" : "") + (S.fDyn ? ` (ไฟฟ้า ${kN(S.fDyn)})` : "")],
     ["กำลังที่ล้อ", ((S.fT || 0) * Math.abs(S.v) / 1000).toFixed(0) + " kW", 1],
     ["ประตู", S.doorT === 0 ? "ปิดสนิท" : S.doorT === 1 ? "เปิด" : S.doorOpen ? "กำลังเปิด…" : "กำลังปิด…"],
@@ -804,7 +811,7 @@ const CAMS = ["cab", "chase", "side", "drone", "track"];
 const CAM_NAME = { cab: "ห้องคนขับ", chase: "ไล่หลัง", side: "ข้างขบวน", drone: "โดรน", track: "ข้างราง" };
 function setCam(c) { pressed("cams", "c", c); world && world.setCam(c); $("camBtn").querySelector(".lbl").textContent = CAM_NAME[c]; }
 function resetRun(sStart) {
-  Object.assign(S, { v: 0, a: 0, lever: -8, emer: false, trac: 0, brk: 1, slip: 0, slide: 0, au: 0, auT: 0, derailed: null, t: 0, energy: 0, regenE: 0, fuel: 0, dwell: 0, atStation: null, results: [], done: false, maxV: 0, doorOpen: false, doorT: 0, doorUsed: false, dwellDone: false, autoT: 0 });
+  Object.assign(S, { v: 0, a: 0, lever: -8, emer: false, trac: 0, brk: 1, slip: 0, slide: 0, sand: false, sandT: 0, slipT: 0, au: 0, auT: 0, derailed: null, t: 0, energy: 0, regenE: 0, fuel: 0, dwell: 0, atStation: null, results: [], done: false, maxV: 0, doorOpen: false, doorT: 0, doorUsed: false, dwellDone: false, autoT: 0 });
   updDoorBtn();
   S.s = clamp(sStart, ...sBounds());
 }
@@ -895,13 +902,14 @@ function frame(now) {
   if (warnT <= 0 && !S.derailed) {
     if (S.au > S.auLim * 0.8) { flash(`อันตราย! แรงเหวี่ยง ${S.au.toFixed(2)} ม./วิ² ใกล้ขีดพลิกคว่ำ ${S.auLim.toFixed(2)} — ลดความเร็วด่วน`, "", 1200); sfx.beep(); warnT = 0.6; }
     else if (S.au > COMFORT) { flash(`แรงเหวี่ยงเกินระดับสบาย (${S.au.toFixed(2)} > ${COMFORT}) — ผู้โดยสารเซ`, "info", 1200); warnT = 1.5; }
-    else if (S.slip) { flash("ล้อฟรี! ลดกำลังลง (แรงฉุดเกินแรงยึดเกาะ)", "info", 1200); warnT = 1.5; }
+    else if (S.sand) { flash(S.slip ? "ล้อฟรี – กำลังโรยทราย (ยังลื่นอยู่ ลดคันเร่ง)" : "ล้อฟรี – กำลังโรยทราย ล้อจับรางแล้ว", "info", 1200); warnT = 0.4; }
+    else if (S.slip) { flash("ล้อฟรี! ลดกำลังลง (แรงฉุดเกินแรงยึดเกาะ)", "info", 1200); warnT = TRAINS[S.type].kind === "diesel" ? 0.4 : 1.5; }
     else if (S.lever > 0 && (S.doorOpen || S.doorT > 0)) { flash("ประตูยังไม่ปิด — ระบบตัดกำลังขับเคลื่อน", "", 1200); warnT = 1.5; }
     else if (S.slide) { flash("ล้อไถล! เบรกแรงเกินแรงยึดเกาะ ระยะเบรกจะยาวขึ้น", "info", 1200); warnT = 1.5; }
   }
   sfx.update(dtR);
   aiNow = traffic.at(clockNow());
-  if (world) world.update(dtR, { s: S.s, dir: S.dir, v: S.v, trainKey: trainKey(), train: TRAINS[S.type], rollFor, derailed: S.derailed, door: S.doorT, ai: aiNow, warp: S.warp, term: S.atStation === geo.stations[S.to] });
+  if (world) world.update(dtR, { s: S.s, dir: S.dir, v: S.v, trainKey: trainKey(), train: TRAINS[S.type], rollFor, derailed: S.derailed, door: S.doorT, sand: S.sand, ai: aiNow, warp: S.warp, term: S.atStation === geo.stations[S.to] });
   drawSpeedo();
   hudT -= dtR; slowT -= dtR;
   if (hudT <= 0) { hudT = 0.12; drawReadouts(); drawNext(); }
@@ -944,7 +952,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261201-10");
+    const mod = await import("./train_sim_3d.js?v=20261201-11");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก

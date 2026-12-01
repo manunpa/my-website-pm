@@ -111,7 +111,7 @@ export function createLocoBuilder(k) {
   /* ---- ช่วงล่าง: โบกี้ 3 เพลา ถังน้ำมัน/แบตเตอรี่ ---- */
   const wheelG = new THREE.CylinderGeometry(0.46, 0.46, 0.12, 24), hubG = new THREE.CylinderGeometry(0.18, 0.18, 0.18, 12);
   function bogie3(gp, x) {
-    const b = new THREE.Group(); b.position.set(x, 0, 0); gp.add(b);
+    const b = new THREE.Group(); b.position.set(x, 0, 0); b.userData.axle = 1.45; gp.add(b);
     const spring = solid(0x3b3e43), axle = solid(0x55585d, { metalness: 0.7 });
     [-0.8, 0.8].forEach((z) => {
       box(b, frameM, 4.1, 0.3, 0.14, 0, 0.66, z);
