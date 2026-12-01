@@ -189,6 +189,7 @@
   <h1><span class="t">จำลองขับรถไฟสายเหนือ กรุงเทพ–เชียงใหม่</span><span class="beta">กำลังพัฒนา</span></h1>
   <button class="pill" id="camBtn" title="สลับมุมกล้อง (C)">🎥 <span class="lbl">ห้องคนขับ</span></button>
   <button class="pill" id="doorTop" aria-pressed="false" title="เปิด/ปิดประตู (D)">🚪 <span class="lbl">เปิดประตู</span></button>
+  <button class="pill" id="lightTop" aria-pressed="false" title="เปิด/ปิดไฟในตัวรถ (L)">💡 <span class="lbl">ไฟในรถ</span></button>
   <button class="pill" id="atoTop" aria-pressed="false" title="ขับอัตโนมัติ (A)">🤖 <span class="lbl">ATO</span></button>
   <button class="pill" id="mapTop" aria-pressed="true" title="แผนที่ (M)">🗺 <span class="lbl">แผนที่</span></button>
   <button class="pill" id="panelTop" aria-pressed="true" title="ตั้งค่า / เลือกรถ (Tab)">⚙ <span class="lbl">ตั้งค่า</span></button>
@@ -254,6 +255,11 @@
       <h2>เส้นทางช่วงลพบุรี (J)</h2>
       <div class="seg" id="lopSel"><button data-r="0" aria-pressed="true">เข้าตัวเมือง</button><button data-r="1" aria-pressed="false">ยกระดับเลี่ยงเมือง</button></div>
       <p class="note" style="margin-top:4px">เปลี่ยนได้จนกว่าขบวนจะถึงจุดแยก (หลังชุมทางบ้านกลับ / ขากลับ: หลังชุมทางโคกกะเทียม)</p>
+    </div>
+    <div id="klSec">
+      <div style="height:8px"></div>
+      <h2>ชานชาลาต้นทางที่กรุงเทพ (หัวลำโพง)</h2>
+      <select id="klPlat" aria-label="เลือกชานชาลาต้นทางที่หัวลำโพง"></select>
     </div>
     <div id="aphSec">
       <div style="height:8px"></div>
@@ -321,6 +327,6 @@
 <div id="big"><div id="bigText"></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="./train_sim.js?v=20261202-3"></script>
+<script type="module" src="./train_sim.js?v=20261202-7"></script>
 </body>
 </html>

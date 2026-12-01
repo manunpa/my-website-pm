@@ -231,7 +231,7 @@ export function createWorld(host, api) {
       if (TERM && B.s[i] < 660) { const t = tpe(B.s[i]), dx = wx - t.x, dy = wy - t.y; if (inTermZone(B.s[i] + dx * Math.cos(t.th) + dy * Math.sin(t.th), -dx * Math.sin(t.th) + dy * Math.cos(t.th))) continue; }   // พื้นที่สถานีหัวลำโพง
       let pts = []; for (let j = B.o[i]; j < B.o[i + 1]; j++) pts.push([bx + B.p[j * 2] / 10, by + B.p[j * 2 + 1] / 10]);
       if (APH && Math.abs(B.s[i] - APH.s) < 900 && aphBlocks(pts, cx, cy)) continue;   // พื้นที่สถานีกรุงเทพอภิวัฒน์
-      if (onTrack(pts, cx, cy, B.s[i]) || inAirport(pts, cx, cy, B.s[i])) continue;   // ไม่ให้ขบวนรถวิ่งทะลุตึก
+      if (onTrack(pts, cx, cy, B.s[i]) || inAirport(pts, cx, cy, B.s[i]) || onWye(pts, cx, cy, B.s[i]) || onGround(pts, cx, cy, B.s[i])) continue;   // ไม่ให้ขบวนรถวิ่งทะลุตึก
       emitBuilding(bk, pts, geo.ground(B.s[i]) - 0.4, B.h[i], ((i * 2654435761) >>> 0) / 4294967296, B.k[i] === 1);
     }
     flushBuildings(g, bk);
@@ -292,6 +292,16 @@ export function createWorld(host, api) {
   const TH = { s0: -34, s1: 110, oL: 20, oR: -38, eh: 9, cr: 26, fb: -44 };           // โถงใหญ่
   TH.c = (TH.oL + TH.oR) / 2; TH.hw = (TH.oL - TH.oR) / 2;
   const WG = [{ oA: 20, oB: 34, eh: 8, cr: 14 }, { oA: -38, oB: -52, eh: 8, cr: 14 }];  // ปีกโถงเตี้ย
+  // ชานชาลาต้นทางที่ผู้เล่นเลือก (1–10 · 0 = ชานชาลา 7 ตามเดิม): ออกตรงตามรางในลาน → รวบเข้าทางหลักช่วง 330–560 ม.
+  // รางฝั่งชานชาลา 1–6 รวบเข้ารางที่ 2 ก่อน แล้วสับข้ามเข้ารางขาขึ้นช่วง 560–660 ม.
+  let klN = 0;
+  const klTrack = (n) => +Object.keys(T_NO).find((o) => T_NO[o] === n);
+  const klPs = (n) => { const o = klTrack(n); return T_PL.some(([a]) => Math.abs(a - o) < 2.4) ? 1 : -1; };   // ชานชาลาอยู่ด้าน o มาก (+1) หรือน้อย (−1)
+  const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  function klO(s) {
+    const o0 = klTrack(klN), tgt = o0 >= 0 ? 0 : -4.2, o = o0 + (tgt - o0) * smooth((s - 330) / 230);
+    return tgt === 0 ? o : o + 4.2 * smooth((s - 560) / 100);
+  }
   const inTermZone = (s, o) => !!(TERM && s > -330 && s < 640 && o > -78 && o < 102);
   // จุดบนราง (s ติดลบ = ยื่นต่อจากปลายรางไปทางหน้าสถานี)
   function tpe(s) {
@@ -444,6 +454,10 @@ export function createWorld(host, api) {
       const bm = new THREE.Mesh(bal, M.ballast); g.add(bm);
       trackAt(g, pts, 0, (p) => p.z, cx, cy);
     });
+    if (klN && klTrack(klN) < 0) {
+      const X = []; for (let s = 560; s <= 660; s += 5) { const p = tp(s), [x, y] = off(p, klO(s)), t = (s - 560) / 100; X.push({ s, x, y, z: p.z, th: p.th + Math.atan(6 * 4.2 * t * (1 - t) / 100) }); }
+      trackAt(g, X, 0, (p) => p.z + 0.01, cx, cy);
+    }
     // กันชนปลายรางทุกราง
     T_TR.forEach((o) => { const b2 = new THREE.Group(); const fr = box(TM.buffer, 0.6, 1.0, 2.2); fr.position.y = 0.75; b2.add(fr); [-0.7, 0.7].forEach((z) => { const pd = box(TM.metal, 0.5, 0.35, 0.35); pd.position.set(0.5, 0.75, z); b2.add(pd); }); put(b2, tp(0.6), o, 0); });
     // ---- โถงใหญ่: หลังคาโค้งด้านใน (ช่องแสงกลาง) + ด้านนอกสีเงิน
@@ -561,6 +575,7 @@ export function createWorld(host, api) {
     // ---- ขบวนรถจอดค้างในลานราง
     [[10.2, 196, [{ type: "loco", len: 20 }].concat(Array(7).fill({ type: "coach", len: 20.5 }))], [-14.4, 82, [{ type: "dmu", len: 20.5, cab: 1 }, { type: "dmu", len: 20.5 }, { type: "dmu", len: 20.5, cabRear: 1 }]],
       [-28.8, 150, Array(5).fill({ type: "coach", len: 20.5 })], [24.8, 236, [{ type: "loco", len: 20 }].concat(Array(4).fill({ type: "coach", len: 20.5 }))]].forEach(([o, sF, list]) => {
+      if (klN && Math.abs(klTrack(klN) - o) < 1) return;
       let acc = 0; const cl = list.map((c) => { const o2 = Object.assign({}, c, { off: acc + c.len / 2 }); acc += c.len + 0.8; return o2; });
       const grp = new THREE.Group(); g.add(grp); const cs = buildCars(cl, grp);
       cs.forEach((c) => { const sc = sF - c.off, A = tp(sc + c.len / 2 - 3.2), B = tp(sc - c.len / 2 + 3.2), [ax, ay] = off(A, o), [bx, by] = off(B, o);
@@ -601,7 +616,7 @@ export function createWorld(host, api) {
   const liftOf = (s) => (geo.lift ? geo.lift(s) : 0);   // ระดับเพิ่มของขบวนเรา (รถความเร็วสูงวิ่งชั้น 3)
   const platO = (s, lane) => (APH && aphN ? lane + (aphTrack(aphN) - lane) * aphBlend(s) : lane);
   // สะพานแยกของรถความเร็วสูง: ราง 1 เบี่ยงซ้าย รางที่ 2 เบี่ยงขวา (ไม่ตัดกัน)
-  const myO = (s, lane) => platO(s, lane) + (geo.hsrUp ? flyOf(s).w * (lane === 0 ? 1 : -1) : 0);
+  const myO = (s, lane) => (klN && DIR > 0 && s < 660 ? klO(Math.max(0, s)) : platO(s, lane)) + (geo.hsrUp ? flyOf(s).w * (lane === 0 ? 1 : -1) : 0);
   // ขบวนสวน: ถ้าเราเลือกรางที่เขาใช้อยู่ ให้เขาสลับไปรางเดิมของเรา จะได้ไม่ซ้อนกัน
   const aiO = (s, lane) => (APH && aphN && !geo.hsrUp && Math.abs(aphTrack(aphN) - lane) < 0.1 ? lane + (laneOf(DIR) - lane) * aphBlend(s) : lane);
   const aphRoof = (u, ds) => 29 + 11 * Math.max(0, 1 - (u / 84) * (u / 84)) + 2.5 * Math.sin(ds / (AHL * 2) * Math.PI * 3);
@@ -876,6 +891,107 @@ export function createWorld(host, api) {
     const gm = new THREE.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false }); gm.translate(0, 0, -L / 2); gm.rotateY(Math.PI / 2);
     const uv = gm.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 4, uv.getY(i) / 4);
     return new THREE.Mesh(gm, m2);
+  }
+  /* ---------------- ทางรถไฟระดับดิน สามเสน → ชุมทางบางซื่อ → รังสิต (สายเหนือ) ----------------
+     แยกออกก่อนทางหลักไต่ขึ้นยกระดับ วิ่งราบคู่ไปกับทางยกระดับทางฝั่งตะวันตก บานออกผ่านสถานีชุมทางบางซื่อเดิม
+     (ข้างสถานีกลางกรุงเทพอภิวัฒน์ ห่างราว 190 ม. ตามแผนที่) แล้วกลับเข้าแนว รวมกับทางหลักก่อนถึงรังสิต · เป็นฉาก รถผู้เล่นไม่ได้วิ่งทางนี้ */
+  const GL = APH && api.via ? { s0: api.via.up0 + 10, s1: api.via.dn1 + 100, o: 36, bs: 185 } : null;
+  const bsSt = GL ? geo.stations.find((st) => st.n === "ชุมทางบางซื่อ") : null;
+  function glO(s) {
+    if (!GL || s <= GL.s0 || s >= GL.s1) return 0;
+    const sm = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
+    return GL.o * sm((s - GL.s0) / 440) * (1 - sm((s - (GL.s1 - 550)) / 550)) + (GL.bs - GL.o) * sm((s - 6200) / 1050) * (1 - sm((s - 8100) / 1050));
+  }
+  const BSH = 130;   // ครึ่งความยาวชานชาลาสถานีบางซื่อ
+  // สิ่งปลูกสร้างทับแนวทางราบ/สถานีไหม
+  function onGround(pts, cx, cy, sMid) {
+    if (!GL || sMid < GL.s0 - 80 || sMid > GL.s1 + 80) return false;
+    for (let s = sMid - 90; s <= sMid + 90; s += 6) {
+      const w = glO(s); if (w < 6) continue;
+      const t = trackPoint(Math.max(0, Math.min(geo.total, s))), sn = Math.sin(t.th), cs = Math.cos(t.th), x = t.x - cx, y = t.y - cy;
+      const st = bsSt && Math.abs(s - bsSt.s) < BSH + 60, list = st ? [w + 32, w + 24, w + 16, w + 8, w, w - 8, w - 16, w - 24] : [w + 4, w, w - 4.2, w - 8];
+      if (list.some((o) => insidePoly(pts, x - sn * o, y + cs * o))) return true;
+      if (pts.some(([px, py]) => Math.hypot(px - (x - sn * (w - 2)), py - (y + cs * (w - 2))) < (st ? 20 : 6))) return true;
+    }
+    return false;
+  }
+  function addGround(g, P, s0, s1, cx, cy) {
+    if (!GL || s1 < GL.s0 || s0 > GL.s1) return;
+    const off = (p, o, dz = 0) => [p.x - Math.sin(p.th) * o, p.y + Math.cos(p.th) * o, p.z + dz];
+    const mesh = (geom, m2) => { const me = new THREE.Mesh(geom, m2); me.receiveShadow = true; g.add(me); return me; };
+    // รางที่เบี่ยง (o ห่างจากทางหลัก) บนระดับดิน
+    const line = (list, oAt) => {
+      if (list.length < 2) return;
+      const Q = list.map((p) => {
+        const o = oAt(p.s), [x, y] = off(p, o), dw = (oAt(p.s + 4) - oAt(p.s - 4)) / 8;
+        return Object.assign({}, p, { x, y, z: p.gz, th: p.th + Math.atan(dw), b: 0 });
+      });
+      mesh(ribbon(Q.map((p) => [off(p, -2.0, -0.45), off(p, -1.35, 0.02), off(p, 1.35, 0.02), off(p, 2.0, -0.45)].map((q, j) => q.concat([j * 0.5, p.s / 2])))), M.ballast);
+      trackAt(g, Q, 0, (p) => p.z + 0.005, cx, cy);
+    };
+    const run = P.filter((p) => p.s >= GL.s0 && p.s <= GL.s1 && glO(p.s) > 0.4);
+    line(run, glO); line(run, (s) => glO(s) - DT);
+    if (!bsSt) return;
+    // ---- สถานีชุมทางบางซื่อ: ชานชาลา 2 ฝั่ง รางหลีก อาคารไม้เก่า ป้าย หอถังน้ำ ขบวนรถจอด
+    const S = bsSt.s, NM = northMats(), own = (s) => s >= s0 && s < s1;
+    const tp = (s) => { const t = trackPoint(s); return { s, x: t.x - cx, y: t.y - cy, z: geo.ground(s), th: t.th, gz: geo.ground(s) }; };
+    const put = (o3, p, o, h, rotY = 0) => { const [x, y, z] = off(p, o, h); o3.position.set(x, z, -y); o3.rotation.y = p.th + rotY; o3.traverse((q) => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; } }); g.add(o3); return o3; };
+    const box = (m2, sx, sy, sz) => { const b = new THREE.Mesh(geoBox, m2); b.scale.set(sx, sy, sz); return b; };
+    const flat = P.map((p) => Object.assign({}, p, { z: p.gz }));
+    const strip = (pts, cols, m2, uv) => { if (pts.length > 1) mesh(ribbon(pts.map((p) => cols.map(([o, h], k) => off(p, glO(p.s) + o, h).concat(uv ? uv(p, k) : [o / 3, p.s / 3])))), m2); };
+    // ลานย่านสถานี + ถนนเลียบด้านตะวันตก
+    const yard = flat.filter((p) => Math.abs(p.s - S) <= BSH + 150);
+    strip(yard, [[-27, -0.2], [26, -0.2]], NM.paving, (p, k) => [k * 8, p.s / 8]);
+    strip(yard, [[28, -0.12], [38, -0.12]], M.road, (p, k) => [k, p.s / 16]);
+    // รางหลีก 2 ราง ด้านตะวันออก (แยกจากรางที่ 2 แล้วกลับเข้าทาง)
+    [-14, -19.2].forEach((so) => {
+      const sm = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
+      const oAt = (s) => glO(s) - DT + (so + DT) * sm((BSH + 190 - Math.abs(s - S)) / 90);
+      line(P.filter((p) => Math.abs(p.s - S) <= BSH + 190), oAt);
+    });
+    const SP = flat.filter((p) => Math.abs(p.s - S) <= BSH);
+    [[2.0, 7.5], [-6.2, -11.0]].forEach(([a, b]) => {
+      const lo = Math.min(a, b), hi = Math.max(a, b), sg = Math.sign(b - a);
+      strip(SP, [[lo, 0.95], [hi, 0.95]], NM.plat); strip(SP, [[a, -0.4], [a, 0.95]], NM.plat); strip(SP, [[b, -0.4], [b, 0.95]], NM.plat);
+      strip(SP, [[a + sg * 0.05, 0.96], [a + sg * 0.35, 0.96]], M.yellow);
+    });
+    const CP = flat.filter((p) => Math.abs(p.s - S) <= 75);
+    strip(CP, [[2.4, 4.1], [8.6, 4.7]], NM.canopy, (p, k) => [k * 2, p.s / 4]);
+    strip(CP, [[-11.6, 4.4], [-8.6, 3.9], [-5.6, 4.4]], NM.canopy, (p, k) => [k, p.s / 4]);
+    const sm = new THREE.MeshStandardMaterial({ map: signTexture("ชุมทางบางซื่อ", "Bang Sue Junction"), roughness: 0.6, side: THREE.DoubleSide });
+    for (let s = S - 72; s <= S + 72; s += 8) {
+      if (!own(s)) continue; const p = tp(s), w = glO(s);
+      [3.2, -8.6].forEach((o) => put(box(NM.post, 0.18, 3.2, 0.18), p, w + o, 2.55));
+    }
+    [-BSH + 10, -40, 40, BSH - 10].forEach((ds) => {
+      const s = S + ds; if (!own(s)) return; const p = tp(s), w = glO(s);
+      [5.4, -9.0].forEach((o) => { const sg = new THREE.Group(); const bd = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.25), sm); sg.add(bd); [-1.8, 1.8].forEach((x) => { const leg = box(M.pole, 0.1, 1.9, 0.1); leg.position.set(x, -1.2, 0); sg.add(leg); }); put(sg, p, w + o, 3.1); });
+    });
+    if (own(S)) {
+      const p = tp(S), w = glO(S), b = new THREE.Group(), Lb = 64, D = 11, H = 4.8;
+      const body = new THREE.Mesh(geoBox, [NM.trimW, NM.trimW, NM.trimW, NM.trimW, NM.wall.colonial, NM.wall.colonial]); body.scale.set(Lb, H, D); body.position.y = H / 2; b.add(body);
+      const pl = box(NM.red, Lb + 0.4, 0.5, D + 0.4); pl.position.y = 0.25; b.add(pl);
+      const r1 = gableRoof(D + 3, 3.6, Lb + 2, NM.roof.colonial); r1.position.y = H; b.add(r1);
+      const porch = gableRoof(9, 3.4, D + 5, NM.roof.colonial); porch.rotation.y = Math.PI / 2; porch.position.set(0, H, 1.0); b.add(porch);
+      [1, -1].forEach((d) => { const nm = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 2.4), sm); nm.position.set(0, H - 0.9, d * (D / 2 + 0.12)); if (d < 0) nm.rotation.y = Math.PI; b.add(nm); });
+      put(b, p, w + 15, 0.3);
+    }
+    if (own(S + 104)) {
+      const p = tp(S + 104), wt = new THREE.Group();
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b2]) => { const leg = box(NM.steel, 0.2, 9, 0.2); leg.position.set(a * 1.6, 4.5, b2 * 1.6); wt.add(leg); });
+      const tk = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 3.2, 20), NM.tank); tk.position.y = 10.6; wt.add(tk);
+      put(wt, p, glO(S + 104) + 17, 0);
+    }
+    // ขบวนรถจอดค้างบนรางหลีก
+    [[-14, 70, [{ type: "loco", len: 20 }].concat(Array(5).fill({ type: "coach", len: 20.5 }))], [-19.2, -10, [{ type: "dmu", len: 20.5, cab: 1 }, { type: "dmu", len: 20.5 }, { type: "dmu", len: 20.5, cabRear: 1 }]]].forEach(([so, ds, list]) => {
+      const sF = S + ds; if (!own(sF)) return;
+      let acc = 0; const cl = list.map((c) => { const o2 = Object.assign({}, c, { off: acc + c.len / 2 }); acc += c.len + 0.8; return o2; });
+      const grp = new THREE.Group(); g.add(grp);
+      buildCars(cl, grp).forEach((c) => {
+        const sc = sF - c.off, A = tp(sc + c.len / 2 - 3.2), B = tp(sc - c.len / 2 + 3.2), [ax, ay] = off(A, glO(A.s) + so), [bx, by] = off(B, glO(B.s) + so);
+        c.g.position.set((ax + bx) / 2, (A.z + B.z) / 2 + 0.18, -(ay + by) / 2); c.g.rotation.order = "YZX"; c.g.rotation.set(0, Math.atan2(ay - by, ax - bx), 0);
+      });
+    });
   }
   function mainStation(g, st, P, cs0, cs1, cx, cy) {
     const NM = northMats(), S = st.s, style = STYLE[st.n] || "thai", prov = st.m === 2, half = style === "modern" ? 200 : prov ? 150 : 110;
@@ -1371,6 +1487,36 @@ export function createWorld(host, api) {
      เริ่มจากประแจบนรางเรา ค่อย ๆ เบี่ยงออก แล้วเป็นทางคู่เมื่อห่างพอ + ป้ายบอกทางที่ปากทางแยก */
   const XB = api.xb || null;
   if (XB) { XB.acc = [0]; const k = Math.cos(13.75 * Math.PI / 180) * 111320; for (let i = 1; i < XB.lat.length; i++) XB.acc.push(XB.acc[i - 1] + Math.hypot((XB.lon[i] - XB.lon[i - 1]) * k, (XB.lat[i] - XB.lat[i - 1]) * 110574)); }
+  /* ทางเชื่อมขาที่สามของชุมทางยมราช (สายเหนือ): รถจากสุวรรณภูมิ (ฝั่งตะวันออก) เลี้ยวเข้าทางหลักมุ่งไปกรุงเทพอภิวัฒน์
+     เป็นเบซิเยร์ในพิกัดราง (s ตามทางหลัก, o ห่างราง): เริ่มสัมผัสกับทางแยกเดิมที่ห่าง ~300 ม. จบสัมผัสรางขาขึ้นที่ กม. 2.72 */
+  const WYE = XB && XB.side < 0 && api.towns ? Array.from({ length: 101 }, (_, i) => {
+    const t = i / 100, u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+    const P4 = [[2372, -297], [2321, -135], [2480, 0], [2720, 0]];
+    return [P4.reduce((a, p, j) => a + p[0] * k[j], 0), P4.reduce((a, p, j) => a + p[1] * k[j], 0)];
+  }) : null;
+  const wyeXY = (cx, cy) => WYE.map(([s, o]) => { const t = trackPoint(s); return [t.x - cx - Math.sin(t.th) * o, t.y - cy + Math.cos(t.th) * o, geo.ground(s), s]; });
+  // ตึกทับทางเชื่อมไหม (มีจุดทางอยู่ในผังตึก หรือมุมตึกใกล้ทางเกินไป)
+  function onWye(pts, cx, cy, sMid) {
+    if (!WYE || sMid < 1950 || sMid > 3000) return false;
+    return wyeXY(cx, cy).some(([x, y]) => insidePoly(pts, x, y) || pts.some(([px, py]) => Math.hypot(px - x, py - y) < 5));
+  }
+  function addWye(g, ci, cx, cy) {
+    if (!WYE) return;
+    let a = -1, b = -1;
+    WYE.forEach(([s], i) => { if (Math.floor(s / CHUNK) === ci) { if (a < 0) a = i; b = i; } });
+    if (a < 0) return;
+    let len = 0;
+    const all = wyeXY(cx, cy), pts = all.map(([x, y, z], i) => {
+      if (i) len += Math.hypot(x - all[i - 1][0], y - all[i - 1][1]);
+      const q0 = all[Math.max(0, i - 1)], q1 = all[Math.min(all.length - 1, i + 1)];
+      return { x, y, z, s: len, th: Math.atan2(q1[1] - q0[1], q1[0] - q0[0]) };
+    }).slice(Math.max(0, a - 1), b + 2);
+    if (pts.length < 2) return;
+    const off = (p, o, dz) => [p.x - Math.sin(p.th) * o, p.y + Math.cos(p.th) * o, p.z + dz];
+    const bm = new THREE.Mesh(ribbon(pts.map((p) => [off(p, -2.0, -0.45), off(p, -1.35, 0.015), off(p, 1.35, 0.015), off(p, 2.0, -0.45)].map((q, j) => q.concat([j * 0.5, p.s / 2])))), M.ballast);
+    bm.receiveShadow = true; g.add(bm);
+    trackAt(g, pts, 0, (p) => p.z + 0.005, cx, cy);
+  }
   function addJunction(g, ci, cx, cy) {
     if (!XB) return;
     let a = -1, b = -1;
@@ -1418,7 +1564,7 @@ export function createWorld(host, api) {
       const th = p.th + (r() < 0.8 ? 0 : (r() - 0.5) * 0.7), c = Math.cos(th), s = Math.sin(th);
       const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => [x + a * c - b * s, y + a * s + b * c]);
       if (APH && Math.abs(p.s - APH.s) < 900 && aphBlocks(pts, cx, cy)) continue;
-      if (onTrack(pts, cx, cy, p.s) || inAirport(pts, cx, cy, p.s)) continue;
+      if (onTrack(pts, cx, cy, p.s) || inAirport(pts, cx, cy, p.s) || onWye(pts, cx, cy, p.s) || onGround(pts, cx, cy, p.s)) continue;
       emitBuilding(bk, pts, p.gz - 0.4, H, r(), house);
     }
     flushBuildings(g, bk);
@@ -1472,6 +1618,12 @@ export function createWorld(host, api) {
       add(wx - cx + mx, wy - cy + my, rad * 0.9);
     }
     branchPoints().forEach(([la, lo]) => { const [wx, wy] = toXY(la, lo); if (Math.abs(wx - cx) < 1500 && Math.abs(wy - cy) < 1500) add(wx - cx, wy - cy, 14); });
+    if (WYE && s0 > 1500 && s0 < 3200) wyeXY(cx, cy).forEach(([x, y]) => add(x, y, 12));
+    if (GL) for (let s = Math.max(GL.s0, s0 - 120); s <= Math.min(GL.s1, s0 + CHUNK + 120); s += 8) {
+      const w = glO(s); if (w < 6) continue;
+      const t = trackPoint(s), st = bsSt && Math.abs(s - bsSt.s) < BSH + 60;
+      (st ? [w + 30, w + 15, w, w - 15] : [w + 1, w - DT - 1]).forEach((o) => add(t.x - cx - Math.sin(t.th) * o, t.y - cy + Math.cos(t.th) * o, st ? 11 : 6));
+    }
     const place = (s, side, o, w, d, H, house) => {
       if (s < 0 || s > geo.total || inTermZone(s, o * side) || (DMK && DMK.inZone(s, o * side))) return;
       const t = trackPoint(s), x = t.x - cx - Math.sin(t.th) * o * side, y = t.y - cy + Math.cos(t.th) * o * side, rad = Math.min(w, d) / 2 + 0.5;
@@ -1895,6 +2047,7 @@ export function createWorld(host, api) {
       if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side) || (DMK && DMK.inZone(p.s, o * side)) || (heritage(p.s) && heritage(p.s).inZone(p.s, o * side))) continue;
       const [x, y] = off(p, o * side);
       if (o < 28 && flyOf(p.s).w > 3) continue;   // ใต้สะพานแยกของรถความเร็วสูง
+      if (GL && side > 0 && glO(p.s) > 6 && Math.abs(o - glO(p.s)) < (bsSt && Math.abs(p.s - bsSt.s) < BSH + 150 ? 40 : 9)) continue;
       if (geo.stations.some((st) => Math.abs(st.s - p.s) < 130) && o < 30) continue;
       const far = Math.min(1, Math.max(0, (o - 5) / 70)), wx = x + cx, wy = y + cy;
       const h = (urban || Math.abs(p.z - p.gz) > 0.8 || under(p)) ? p.gz - 0.3 : p.z - 1.2 + far * (hill * (55 * Math.max(0, noise2(wx, wy) + 0.25) + o * 0.08 * (side > 0 ? 1 : 0.4)) + (1 - hill) * 0.6 * noise2(wx * 3, wy * 3));
@@ -1965,6 +2118,8 @@ export function createWorld(host, api) {
     if (G && s1 >= G.s0 - 5 && s0 <= G.s1 + 10) grandHall(g, P, s0, s1, cx, cy);
     if (TERM && ci === 0) terminal(g, cx, cy);
     addJunction(g, ci, cx, cy);
+    addWye(g, ci, cx, cy);
+    addGround(g, P, s0, s1, cx, cy);
     const hzone = heritage((s0 + s1) / 2), oldTown = !!hzone;
     if (oldTown) hzone.chunk(g, s0, s1, cx, cy);
     else addBuildings(g, s0, s1, cx, cy);
@@ -2633,6 +2788,7 @@ export function createWorld(host, api) {
   }
   function buildTrain(tr) {
     trainRoot.clear(); cars = buildCars(tr.cars, trainRoot);
+    ownLights();
     // ไฟหน้าส่องทาง (กลางคืน)
     headSpot.target.position.set(60, 0, 0); cars[0].g.add(headSpot, headSpot.target); headSpot.position.set(cars[0].len / 2 + 0.5, 2.0, 0);
     // ห้องคนขับ: คอนโซล (เห็นเฉพาะมุมห้องคนขับ)
@@ -2642,11 +2798,34 @@ export function createWorld(host, api) {
     const sill = new THREE.Mesh(geoBox, M.dark); sill.scale.set(0.2, 0.25, 2.6); sill.position.set(0.55, -0.62, 0); cab.add(sill);
     setLights();
   }
+  /* ไฟส่องสว่างในรถของขบวนเรา: เปิด/ปิดเองได้ทุกเวลา (null = ตามเวลาของวัน) · ขบวนอื่นยังตามเวลาตามเดิม
+     จึงต้องแยกวัสดุหน้าต่างของขบวนเราออกจากวัสดุที่ใช้ร่วมกัน */
+  let cabinOn = null;
+  const ownMats = new Map(), doorGlass = glassM.clone();
+  doorGlass.emissive = new THREE.Color(0xffd99a); trainMats.push(doorGlass);
+  function ownLights() {
+    const own = (m) => {
+      if (!litMats.includes(m)) return m;
+      if (!ownMats.has(m)) { const c = m.clone(); ownMats.set(m, c); trainMats.push(c); }
+      return ownMats.get(m);
+    };
+    cars.forEach((c) => {
+      c.g.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material); });
+      c.doors.concat(c.doorsR).forEach((d) => d.g.traverse((o) => { if (o.isMesh && o.material === glassM) o.material = doorGlass; }));
+    });
+  }
+  const cabinLit = () => (cabinOn === null ? env.tod === "night" || env.tod === "dusk" : cabinOn);
+  function setCabin() {
+    const on = cabinLit(), dim = env.tod === "night" || env.tod === "dusk", k = on ? (dim ? 1.1 : 1.6) : 0;   // กลางวันเร่งให้เห็นสู้แดด
+    ownMats.forEach((m) => { m.emissiveIntensity = k; });
+    doorGlass.emissiveIntensity = on ? k * 0.7 : 0;
+  }
   function setLights() {
     const night = env.tod === "night", dim = night || env.tod === "dusk";
     litMats.forEach((m) => { m.emissiveIntensity = dim ? 1.1 : 0; });
     cityLit.forEach((m) => { m.emissiveIntensity = night ? 1.5 : env.tod === "dusk" ? 0.7 : 0; });
     lampW.color.setHex(night || env.wx !== "clear" ? 0xffffff : 0xe8e4d6);
+    setCabin();
   }
   const cab = new THREE.Group(); scene.add(cab);
 
@@ -2710,6 +2889,7 @@ export function createWorld(host, api) {
     const base = isGrand(st) ? 60 : isTerm(st) ? 34 : st.m === 2 ? 26 : st.m ? 16 : st.h ? 5 : 9;
     const cw = { st, i, side, r, base, people: [], serve: null, spawnT: 0 };
     if (APH && aphN && st === APH && (side > 0) === (DIR > 0)) { cw.o0 = aphTrack(aphN); cw.ps = aphPs(aphN); }
+    if (klN && DIR > 0 && side > 0 && isTerm(st)) { cw.o0 = klTrack(klN); cw.ps = klPs(klN); }
     cw.up = !!APH && st === APH && (side > 0) === (DIR > 0) && liftOf(APH.s) > 0;
     for (let k = 0; k < base; k++) { const [s, o] = waitSpot(cw, r); cw.people.push(newPerson(cw, r, "wait", s, o)); }
     return cw;
@@ -2903,7 +3083,7 @@ export function createWorld(host, api) {
       }
       c.g.rotation.order = "YZX"; c.g.rotation.set(c.roll, th, pitch);
       const da = st.door || 0, de = da * da * (3 - 2 * da);
-      const right = !!(APH && aphN && Math.abs(st.s - APH.s) < AHL + 40 && aphPs(aphN) !== DIR);   // ชานชาลาอยู่ขวามือ → เปิดประตูขวา
+      const right = !!(APH && aphN && Math.abs(st.s - APH.s) < AHL + 40 && aphPs(aphN) !== DIR) || !!(klN && DIR > 0 && st.s < 340 && klPs(klN) < 0);   // ชานชาลาอยู่ขวามือ → เปิดประตูขวา
       c.doors.forEach((d) => { d.g.position.x = d.x0 + (right ? 0 : d.dx * de); });
       c.doorsR.forEach((d) => { d.g.position.x = d.x0 + (right ? d.dx * de : 0); });
       if (st.derailed) { c.g.rotation.x += st.derailed.side * Math.min(1.35, st.derailed.t * 0.9) * (c === cars[0] ? 1 : 0.6); c.g.position.y -= Math.min(1.2, st.derailed.t); }
@@ -2927,7 +3107,7 @@ export function createWorld(host, api) {
       const ex = hsr ? view.nose.x : lead.len / 2 + 0.05, ey = hsr ? view.nose.y : st.train.eye;
       const v = new THREE.Vector3(ex, ey, hsr ? 0 : -0.45).applyEuler(lead.g.rotation).add(lead.g.position);
       cam.position.copy(v);
-      const sw = APH && (aphN || geo.hsrUp) ? Math.atan2(Math.sin(lead.g.rotation.y - hd), Math.cos(lead.g.rotation.y - hd)) : 0;
+      const sw = (APH && (aphN || geo.hsrUp)) || (klN && st.s < 700) ? Math.atan2(Math.sin(lead.g.rotation.y - hd), Math.cos(lead.g.rotation.y - hd)) : 0;
       const yaw = hd + sw + view.yaw, pitch = view.pitch - (hsr ? 0.17 : 0.04) + hp;
       cam.up.set(0, 1, 0);
       cam.lookAt(v.x + Math.cos(yaw) * Math.cos(pitch), v.y + Math.sin(pitch), v.z - Math.sin(yaw) * Math.cos(pitch));
@@ -3021,5 +3201,5 @@ export function createWorld(host, api) {
     const hit = rcG.intersectObjects(list, false)[0]; return hit ? hit.point.y : null;
   }
   function warm(s) { let n = 0; while (refreshChunks(s) > 0 && n < 40) n++; }
-  return { reroute: () => { bridgeRuns = null; crowds.clear(); }, dbg: { cars: () => cars.map((c) => [c.g.position.x, c.g.position.y, c.g.position.z]), groundAt, hit: (x, z) => { const list = []; const ids = []; chunks.forEach((c, i) => c.children.forEach((m) => { if (m.userData.ground) { list.push(m); ids.push(i); } })); root.updateMatrixWorld(); rcG.set(new THREE.Vector3(x, 6000, z), rcD); return rcG.intersectObjects(list, false).slice(0, 3).map((h) => ({ y: h.point.y, chunk: ids[list.indexOf(h.object)], face: h.faceIndex, n: h.object.geometry.attributes.position.count })); } }, peek: (k) => { view.peek = k || null; }, pax: () => paxRun, aiCount: () => aiLive.size, crowdCount: () => { let n = 0; crowds.forEach((c) => { n += c.people.length; }); return n; }, camDist: () => (view.pos && cars[0] ? view.pos.distanceTo(cars[0].g.position) : -1), update, resize, setCam, setEnv, warm, setDir: (d) => { DIR = d > 0 ? 1 : -1; crowds.clear(); }, setPlatform: (n) => { aphN = APH ? n : 0; crowds.clear(); chunks.forEach((g) => { root.remove(g); g.traverse((o) => { if (o.geometry && o.geometry !== geoBox && !Object.values(treeGeo).includes(o.geometry)) o.geometry.dispose(); }); }); chunks.clear(); }, get mode() { return view.mode; }, recenterAt: (s) => { const p = geo.at(s); recenter(p.lat, p.lon); view.pos = null; view.th = undefined; view.trackSpot = null; chunks.forEach((g) => { root.remove(g); g.traverse((o) => { if (o.geometry && o.geometry !== geoBox && !Object.values(treeGeo).includes(o.geometry)) o.geometry.dispose(); }); }); chunks.clear(); } };
+  return { reroute: () => { bridgeRuns = null; crowds.clear(); }, dbg: { cars: () => cars.map((c) => [c.g.position.x, c.g.position.y, c.g.position.z]), groundAt, hit: (x, z) => { const list = []; const ids = []; chunks.forEach((c, i) => c.children.forEach((m) => { if (m.userData.ground) { list.push(m); ids.push(i); } })); root.updateMatrixWorld(); rcG.set(new THREE.Vector3(x, 6000, z), rcD); return rcG.intersectObjects(list, false).slice(0, 3).map((h) => ({ y: h.point.y, chunk: ids[list.indexOf(h.object)], face: h.faceIndex, n: h.object.geometry.attributes.position.count })); } }, peek: (k) => { view.peek = k || null; }, setCabinLight: (v) => { cabinOn = !!v; setCabin(); }, cabinLit, setStartPlatform: (n) => { klN = TERM ? n : 0; crowds.clear(); }, pax: () => paxRun, aiCount: () => aiLive.size, crowdCount: () => { let n = 0; crowds.forEach((c) => { n += c.people.length; }); return n; }, camDist: () => (view.pos && cars[0] ? view.pos.distanceTo(cars[0].g.position) : -1), update, resize, setCam, setEnv, warm, setDir: (d) => { DIR = d > 0 ? 1 : -1; crowds.clear(); }, setPlatform: (n) => { aphN = APH ? n : 0; crowds.clear(); chunks.forEach((g) => { root.remove(g); g.traverse((o) => { if (o.geometry && o.geometry !== geoBox && !Object.values(treeGeo).includes(o.geometry)) o.geometry.dispose(); }); }); chunks.clear(); }, get mode() { return view.mode; }, recenterAt: (s) => { const p = geo.at(s); recenter(p.lat, p.lon); view.pos = null; view.th = undefined; view.trackSpot = null; chunks.forEach((g) => { root.remove(g); g.traverse((o) => { if (o.geometry && o.geometry !== geoBox && !Object.values(treeGeo).includes(o.geometry)) o.geometry.dispose(); }); }); chunks.clear(); } };
 }
