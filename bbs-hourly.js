@@ -467,7 +467,44 @@ function painter(book, doc, styles) {
     };
 }
 
-function fill(book, doc, layout, blocks, report, paint, driverCol) {
+// ตัวอักษรสีดำ + ขึ้นบรรทัดใหม่ในช่อง (สไตล์อื่นของช่องคงเดิม)
+function plainer(styles) {
+    const cellXfs = els(styles, 'cellXfs')[0];
+    const fonts = els(styles, 'fonts')[0];
+    const made = new Map();
+    return (cell) => {
+        const base = Number(cell.getAttribute('s') || 0);
+        if (!made.has(base)) {
+            const xf = els(cellXfs, 'xf')[base].cloneNode(true);
+            const font = els(fonts, 'font')[Number(xf.getAttribute('fontId') || 0)].cloneNode(true);
+            for (const c of els(font, 'color')) font.removeChild(c);
+            const color = styles.createElementNS(NS, 'color');
+            color.setAttribute('rgb', 'FF000000');
+            const after = els(font, 'name')[0] || null;
+            font.insertBefore(color, after);
+            fonts.appendChild(font);
+            const fontCount = els(fonts, 'font').length;
+            fonts.setAttribute('count', String(fontCount));
+            xf.setAttribute('fontId', String(fontCount - 1));
+            xf.setAttribute('applyFont', '1');
+            let align = els(xf, 'alignment')[0];
+            if (!align) {
+                align = styles.createElementNS(NS, 'alignment');
+                xf.insertBefore(align, xf.firstChild);
+            }
+            align.setAttribute('wrapText', '1');
+            align.setAttribute('vertical', 'center');
+            xf.setAttribute('applyAlignment', '1');
+            cellXfs.appendChild(xf);
+            const count = els(cellXfs, 'xf').length;
+            cellXfs.setAttribute('count', String(count));
+            made.set(base, count - 1);
+        }
+        cell.setAttribute('s', String(made.get(base)));
+    };
+}
+
+function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
     const rsc = !!blocks[0].head;
     const comments = []; // สถานที่ของแต่ละช่อง (ฟอร์ม RSC ใส่เป็นคอมเมนต์)
     const data = new Map(report.vehicles.map((v) => [v.scc, v]));
@@ -541,7 +578,17 @@ function fill(book, doc, layout, blocks, report, paint, driverCol) {
             });
             // ชื่อลูกค้าลงช่องรูธงานบรรทัดที่สอง (ใต้รูธของ พขร.1)
             const customers = [...new Set(v.trips.map((t) => t.cust || t.ship).filter(Boolean))];
-            if (layout.route && customers.length) setCell(doc, rows[1], layout.route, customers.join(' / '));
+            if (layout.route && customers.length && rows[1]) {
+                setCell(doc, rows[1], layout.route, customers.join('\n'));
+                const cell = cellAt(rows[1], layout.route);
+                if (cell) plain(cell);
+                // แถวสูงพอให้เห็นครบทุกบรรทัด
+                const need = 16 * customers.length + 4;
+                if (customers.length > 1 && Number(rows[1].getAttribute('ht') || 0) < need) {
+                    rows[1].setAttribute('ht', String(need));
+                    rows[1].setAttribute('customHeight', '1');
+                }
+            }
         }
         [['status', 'rest'], ['status2', 'rest2'], ['status3', 'rest3']].forEach(([status, rest], i) => {
             if (layout.status) setCell(doc, rows[i * 2], layout.status, v[status] || '');
@@ -695,7 +742,7 @@ export async function buildHourly(buffer, report, { prior } = {}) {
     if (!sheet) throw new Error('ไม่พบตารางรายชั่วโมงในฟอร์ม');
     const styles = await book.read('xl/styles.xml');
     const rsc = !!sheet.blocks[0].head;
-    const comments = fill(book, sheet.doc, sheet.layout, sheet.blocks, report, painter(book, sheet.doc, styles), nameColumn(sheet));
+    const comments = fill(book, sheet.doc, sheet.layout, sheet.blocks, report, painter(book, sheet.doc, styles), nameColumn(sheet), plainer(styles));
     if (rsc) await writeComments(book, sheet.path, sheet.doc, comments);
     book.zip.file('xl/styles.xml', new XMLSerializer().serializeToString(styles));
     // ฟอร์มที่แยกมาจากไฟล์อื่นมีรายการเลือกที่ลิงก์เสีย (#REF!) ติดมา ทำให้ Excel เปิดไฟล์ไม่ได้
