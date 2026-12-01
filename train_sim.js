@@ -15,20 +15,22 @@ const LINES = {
   north: { name: "สายเหนือ กรุงเทพ–เชียงใหม่", data: "./train_line_north.js?v=20261130-6", bld: "./bkk_bld_north.js?v=20261127-1", train: "loco" },
   arl: { name: "สายสนามบิน กรุงเทพ–อุรุพงษ์–สุวรรณภูมิ", data: "./train_line_arl.js?v=20261130-2", bld: "./bkk_bld_arl.js?v=20261127-1", train: "emu" }
 };
-const { makeTraffic } = await import("./train_traffic.js?v=20261201-1");
+const { makeTraffic } = await import("./train_traffic.js?v=20261201-2");
 const TTN = LINE_ID === "north" ? (await import("./train_tt_north.js?v=20261201-1")).TT : null;
 const { LINE } = await import(LINES[LINE_ID].data);
+const LOP = LINE_ID === "north" ? (await import("./train_lop.js?v=20261201-1")).LOP : null;   // ทางคู่ยกระดับเลี่ยงเมืองลพบุรี (เลือกได้)
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const G = 9.81, KMH = 3.6;
 
 /* ---------------- ถอดข้อมูลเส้นทาง ---------------- */
-const N = LINE.n, STEP = LINE.step;
-const LAT = new Float64Array(N), LON = new Float64Array(N), Z = new Float32Array(N), GZ = new Float32Array(N);
+const STEP = LINE.step;
+let N = LINE.n;   // N / TOTAL / อาร์เรย์แนวทาง เปลี่ยนได้เมื่อสลับเส้นทางลพบุรี
+let LAT = new Float64Array(N), LON = new Float64Array(N), Z = new Float32Array(N), GZ = new Float32Array(N);
 { let a = 0, b = 0, c = 0; for (let i = 0; i < N; i++) { a += LINE.lat[i]; b += LINE.lon[i]; c += LINE.z[i]; LAT[i] = a / (LINE.q || 1e5); LON[i] = b / (LINE.q || 1e5); Z[i] = c / 10; } }
 { let g = 0; for (let i = 0; i < N; i++) { if (LINE.g) { g += LINE.g[i]; GZ[i] = g / 10; } else GZ[i] = Z[i]; } }   // ระดับพื้นดิน (ต่างจากราง = ทางยกระดับ/ใต้ดิน)
-const TOTAL = (N - 1) * STEP;
+let TOTAL = (N - 1) * STEP;
 /* ---------------- ทางยกระดับสายเหนือ: สามเสน → กรุงเทพอภิวัฒน์ (ชั้น 2) → ก่อนรังสิต ----------------
    เริ่มไต่ขึ้นหลังพ้นชานชาลาสามเสน สูง 12 ม. จากพื้น (ชันสุด ~0.9%) และลงถึงพื้นก่อนชานชาลารังสิต
    Z = ระดับราง (บวกความสูง) · GZ = พื้นดินเดิม · ธง 4 = ทางยกระดับ (ล้างธงสะพาน/อุโมงค์เดิมในช่วงนี้) */
@@ -64,7 +66,7 @@ function easeJog(sA, sB) {
   }
   for (let i = ia - 1; i <= ib + 1; i++) LINE.r[i] = 0;   // ช่วงนี้กลายเป็นเกือบตรง (R > 4 กม.) → ฟิสิกส์คิดเป็นทางตรง
 }
-const K = new Float32Array(N); for (let i = 0; i < N; i++) { const r = LINE.r[i]; K[i] = r ? Math.sign(r) / Math.max(150, Math.abs(r)) : 0; }
+let K, CA;   // ความโค้ง + ยกโค้ง (คำนวณใน buildCurves)
 const cr = (a, b, c, d, t) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3); };
 const geo = {
   total: TOTAL,
@@ -95,8 +97,9 @@ const COMFORT = 0.65;  // ม./วินาที² แรงเหวี่ย�
 const V_LINE = (LINE.id === "arl" ? 160 : 120) / KMH;
 const CANT_MAX = LINE.id === "arl" ? G * 0.15 / 1.5 : G * 0.10 / 1.067;   // ม./วินาที² ≈ g × ยกราง / ระยะห่างราง
 const CANT_RAMP = 60;   // ม. ครึ่งความยาวช่วงเปลี่ยน
-const CA = new Float32Array(N);
-{
+function buildCurves() {
+  K = new Float32Array(N); for (let i = 0; i < N; i++) { const r = LINE.r[i]; K[i] = r ? Math.sign(r) / Math.max(150, Math.abs(r)) : 0; }
+  CA = new Float32Array(N);
   const raw = new Float64Array(N);
   for (let i = 0; i < N; i++) {
     const k = Math.abs(K[i]); if (!k) continue;
@@ -107,8 +110,43 @@ const CA = new Float32Array(N);
   for (let i = 0; i < N; i++) pre[i + 1] = pre[i] + raw[i];
   for (let i = 0; i < N; i++) { const a = Math.max(0, i - w), b = Math.min(N - 1, i + w); CA[i] = (pre[b + 1] - pre[a]) / (b - a + 1); }
 }
+buildCurves();
 // ยกโค้งที่ช่วยรถในโค้งรัศมี R ณ จุด s (ไม่ติดลบ: ช่วงต่อโค้งกลับทิศไม่นับเป็นตัวช่วย)
 const cantFor = (R, s) => (R ? Math.max(0, geo.cant(s) * Math.sign(R)) : 0);
+
+/* ---------------- ลพบุรี: เส้นเดิมเข้าตัวเมือง ↔ ทางคู่ยกระดับเลี่ยงเมือง ----------------
+   สองเส้นแยกกันหลังชุมทางบ้านกลับ และบรรจบกันหลังชุมทางโคกกะเทียม · เส้นเลี่ยงเมืองยาวกว่า → กม. หลังจุดบรรจบเลื่อนไป
+   เส้นเลี่ยงเมือง: ไม่ผ่านบ้านป่าหวาย/ท่าแค และใช้สถานีลพบุรี 2 แทนสถานีลพบุรีเดิม (ลำดับสถานีคงเดิม ตารางเดินรถจึงใช้ต่อได้)
+   ระดับรางช่วงยกระดับเป็นค่าประมาณ (สูง 12 ม. จากพื้น) */
+const BASE = { LAT, LON, Z, GZ, f: Uint8Array.from(LINE.f), r: Int32Array.from(LINE.r), st: geo.stations.map((st) => ({ s: st.s, n: st.n, e: st.e, gone: st.gone })) };
+let lopOn = false;
+const lopEnd = (on) => (LOP.iA + (on ? LOP.lat.length - 1 : LOP.iB - LOP.iA)) * STEP;   // จุดบรรจบปลายด้านเหนือของเส้นที่เลือก
+function setLopData(on) {
+  const m = LOP.lat.length, { iA, iB } = LOP;
+  const splice = (base, mid) => { if (!on) return base; const out = new base.constructor(iA + m + (base.length - 1 - iB)); out.set(base.subarray(0, iA)); out.set(mid, iA); out.set(base.subarray(iB + 1), iA + m); return out; };
+  const sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  const h = Array.from({ length: m }, (_, k) => 12 * sm((k - LOP.b0 + 30) / 30) * (1 - sm((k - LOP.b1) / 30)));
+  const gnd = h.map((_, k) => BASE.GZ[iA] + (BASE.GZ[iB] - BASE.GZ[iA]) * k / (m - 1));
+  LAT = splice(BASE.LAT, LOP.lat.map((v) => v / 1e6)); LON = splice(BASE.LON, LOP.lon.map((v) => v / 1e6));
+  GZ = splice(BASE.GZ, gnd); Z = splice(BASE.Z, gnd.map((g, k) => g + h[k]));
+  LINE.f = splice(BASE.f, h.map((v) => (v >= 4.5 ? 4 : 0))); LINE.r = splice(BASE.r, LOP.r);
+  N = LAT.length; TOTAL = (N - 1) * STEP; geo.total = TOTAL; geo.shift = on ? lopEnd(true) - lopEnd(false) : 0;
+  buildCurves();
+  const lop = BASE.st.findIndex((st) => st.n === "ลพบุรี"), sLop = (iA + LOP.lop) * STEP, sKK = (iA + LOP.kk) * STEP;
+  geo.stations.forEach((st, i) => {
+    const b = BASE.st[i];
+    Object.assign(st, { s: b.s, n: b.n, e: b.e, gone: b.gone, skip: false, rural: false });
+    if (!on || b.s <= iA * STEP) return;
+    if (b.s >= iB * STEP) { st.s = b.s + geo.shift; return; }
+    if (i === lop) Object.assign(st, { s: sLop, n: "ลพบุรี 2", e: "Lop Buri 2", rural: true });
+    else if (b.n === "ชุมทางโคกกะเทียม") st.s = sKK;
+    else {   // สถานีที่เส้นเลี่ยงเมืองไม่ผ่าน: เก็บไว้ในรายการ (เรียงตามระยะ) แต่ไม่แสดง ไม่จอด
+      const sL = BASE.st[lop].s, [a0, a1, c0, c1] = b.s < sL ? [iA * STEP, sL, iA * STEP, sLop] : [sL, iB * STEP, sLop, sKK];
+      Object.assign(st, { s: c0 + (c1 - c0) * (b.s - a0) / (a1 - a0), gone: true, skip: true });
+    }
+  });
+  lopOn = on;
+}
 
 /* ---------------- ชนิดรถไฟ (ค่าประมาณตามประเภท) ---------------- */
 function consist(list) { let acc = 0; return list.map((c) => { const o = Object.assign({}, c, { off: acc + c.len / 2 }); acc += c.len + 0.8; return o; }); }
@@ -334,8 +372,8 @@ const stopMark = (st) => {
   return S.dir > 0 ? Math.min(TOTAL - 30, st.s + k) : Math.max(30, st.s - k);
 };
 function nextStation() {
-  if (S.dir > 0) return geo.stations.find((st) => st.s > S.s + 5);
-  for (let i = geo.stations.length - 1; i >= 0; i--) if (geo.stations[i].s < S.s - 5) return geo.stations[i];
+  if (S.dir > 0) return geo.stations.find((st) => !st.skip && st.s > S.s + 5);
+  for (let i = geo.stations.length - 1; i >= 0; i--) if (!geo.stations[i].skip && geo.stations[i].s < S.s - 5) return geo.stations[i];
   return undefined;
 }
 /* ---------------- ประตู ----------------
@@ -613,7 +651,7 @@ function drawAhead() {
   g.beginPath(); zs.forEach((z, i) => { const x = i / 120 * W; i ? g.lineTo(x, y(z)) : g.moveTo(x, y(z)); }); g.strokeStyle = "#fff"; g.lineWidth = 3; g.stroke();
   // สถานี
   geo.stations.forEach((st) => {
-    const d = ahead(st.s); if (d < 0 || d > L) return;
+    const d = ahead(st.s); if (st.skip || d < 0 || d > L) return;
     const x = d / L * W, isStop = S.stops.slice(S.stopIdx).includes(st);
     g.strokeStyle = isStop ? "#30d158" : "rgba(255,255,255,.4)"; g.lineWidth = isStop ? 3 : 1.5; g.beginPath(); g.moveTo(x, 44); g.lineTo(x, H - 30); g.stroke();
     g.fillStyle = isStop ? "#30d158" : "#9aa6b8"; g.font = "600 20px 'IBM Plex Sans Thai', system-ui"; g.textAlign = "center"; g.fillText(st.n, clamp(x, 50, W - 50), 62);
@@ -626,19 +664,30 @@ function drawAhead() {
 }
 
 /* ---------------- แผนที่ + โปรไฟล์ทั้งสาย ---------------- */
-let map = null, trainMk = null;
+let map = null, trainMk = null, routeLayer = null;
+// เส้นทาง + จุดสถานี (วาดใหม่เมื่อสลับเส้นลพบุรี) · เส้นลพบุรีที่ไม่ได้เลือกแสดงเป็นเส้นประ
+function drawRoute() {
+  if (!routeLayer) return;
+  routeLayer.clearLayers();
+  const pts = []; for (let i = 0; i < N; i += 6) pts.push([LAT[i], LON[i]]); pts.push([LAT[N - 1], LON[N - 1]]);
+  L.polyline(pts, { color: "#f5b301", weight: 3, opacity: 0.9 }).addTo(routeLayer);
+  if (LOP) {
+    const alt = lopOn ? Array.from(BASE.LAT.subarray(LOP.iA, LOP.iB + 1), (v, k) => [v, BASE.LON[LOP.iA + k]]) : LOP.lat.map((v, i) => [v / 1e6, LOP.lon[i] / 1e6]);
+    L.polyline(alt, { color: "#9aa6b8", weight: 3, opacity: 0.85, dashArray: "6 5" }).bindTooltip(lopOn ? "เส้นเดิมเข้าเมืองลพบุรี" : "ทางยกระดับเลี่ยงเมืองลพบุรี").addTo(routeLayer);
+  }
+  geo.stations.forEach((st) => {
+    if (st.skip) return;
+    const p = geo.at(st.s);
+    L.circleMarker([p.lat, p.lon], { radius: st.m === 2 ? 5 : st.m ? 4 : 2.5, color: "#fff", weight: 1, fillColor: st.m === 2 ? "#30d158" : st.m ? "#f5b301" : "#9aa6b8", fillOpacity: 1 })
+      .bindTooltip(`${st.n} · กม. ${(st.s / 1000).toFixed(1)}`).addTo(routeLayer);
+  });
+}
 function initMap() {
   if (!window.L) return;
   map = L.map("map", { zoomControl: false, attributionControl: true }).setView([LAT[0], LON[0]], 9);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, className: "darktiles", attribution: "© OpenStreetMap" }).addTo(map);
-  const pts = []; for (let i = 0; i < N; i += 6) pts.push([LAT[i], LON[i]]); pts.push([LAT[N - 1], LON[N - 1]]);
-  L.polyline(pts, { color: "#f5b301", weight: 3, opacity: 0.9 }).addTo(map);
+  routeLayer = L.layerGroup().addTo(map); drawRoute();
   if (LINE.xb) L.polyline(LINE.xb.lat.map((v, i) => [v / 1e6, LINE.xb.lon[i] / 1e6]), { color: "#9aa6b8", weight: 3, opacity: 0.85, dashArray: "6 5" }).bindTooltip("ทางแยก: " + LINE.xb.n).addTo(map);
-  geo.stations.forEach((st) => {
-    const p = geo.at(st.s);
-    L.circleMarker([p.lat, p.lon], { radius: st.m === 2 ? 5 : st.m ? 4 : 2.5, color: "#fff", weight: 1, fillColor: st.m === 2 ? "#30d158" : st.m ? "#f5b301" : "#9aa6b8", fillOpacity: 1 })
-      .bindTooltip(`${st.n} · กม. ${(st.s / 1000).toFixed(1)}`).addTo(map);
-  });
   trainMk = L.circleMarker([LAT[0], LON[0]], { radius: 7, color: "#fff", weight: 2, fillColor: "#ff4d4f", fillOpacity: 1 }).addTo(map);
 }
 const aiMk = new Map();
@@ -724,6 +773,8 @@ function buildPanel() {
   $("to").addEventListener("change", () => { S.to = +$("to").value; if (S.to === S.from) { S.from = S.to === 0 ? lastI : 0; $("from").value = S.from; } restart(); });
   $("stopMode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.stopMode = b.dataset.m; pressed("stopMode", "m", S.stopMode); S.stops = stopsFor().filter((st) => ahead(stopMark(st)) > -25); S.stopIdx = 0; flash("ปรับรูปแบบการจอดแล้ว", "info"); });
   $("aphSec").hidden = LINE_ID !== "north";
+  $("lopSec").hidden = !LOP;
+  $("lopSel").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { setLop(b.dataset.r === "1"); b.blur(); } });
   $("aphPlat").innerHTML = `<option value="0">ตามทางหลัก (ขาออก 8 · ขาเข้า 7)</option>` + Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">ชานชาลา ${i + 1}</option>`).join("");
   $("aphPlat").addEventListener("change", () => {
     const a = geo.stations.find((st) => st.n === "กรุงเทพอภิวัฒน์");
@@ -798,9 +849,9 @@ function updCarUI(preview) {
 }
 function fillRoute() {
   const tr = TRAINS[S.type];
-  const opt = geo.stations.map((st, i) => (st.h && tr.stopMin > 0 ? "" : `<option value="${i}">${st.n} · กม. ${(st.s / 1000).toFixed(1)}${st.m === 2 ? " ★" : ""}</option>`)).join("");
+  const opt = geo.stations.map((st, i) => (st.skip || (st.h && tr.stopMin > 0) ? "" : `<option value="${i}">${st.n} · กม. ${(st.s / 1000).toFixed(1)}${st.m === 2 ? " ★" : ""}</option>`)).join("");
   $("from").innerHTML = opt; $("to").innerHTML = opt;
-  const ok = (i) => !(geo.stations[i].h && tr.stopMin > 0);
+  const ok = (i) => !geo.stations[i].skip && !(geo.stations[i].h && tr.stopMin > 0);
   if (!ok(S.from)) S.from = 0;
   if (!ok(S.to) || S.to === S.from) S.to = S.from === geo.stations.length - 1 ? 0 : geo.stations.length - 1;   // ปลายทาง 0 (กรุงเทพ) ใช้ได้ = ขากลับ
   $("from").value = S.from; $("to").value = S.to;
@@ -838,6 +889,39 @@ function jumpTo(s) {
   world && world.recenterAt(S.s); world && world.warm(S.s);
 }
 
+/* ---------------- สลับเส้นทางลพบุรีระหว่างเล่น ----------------
+   เปลี่ยนได้เมื่อทั้งขบวนยังอยู่นอกช่วงที่สองเส้นต่างกัน (ก่อนถึงจุดแยก) */
+function lopSpan() {
+  const len = TRAINS[S.type].length, lo = S.dir > 0 ? S.s - len : S.s;
+  return { lo, hi: lo + len, sA: LOP.iA * STEP, sB: lopEnd(lopOn) };
+}
+function setLop(on) {
+  if (!LOP || on === lopOn) return;
+  const { lo, hi, sA, sB } = lopSpan();
+  if (!(hi < sA - 100 || lo > sB + 100)) { flash("เปลี่ยนเส้นทางไม่ได้ — ขบวนผ่านจุดแยกลพบุรีเข้ามาแล้ว", "", 2800); return; }
+  if (on && [S.from, S.to].some((i) => ["บ้านป่าหวาย", "ท่าแค"].includes(geo.stations[i].n))) { flash("ต้นทาง/ปลายทางอยู่บนเส้นเดิม — เปลี่ยนสถานีก่อน", "", 2800); return; }
+  const done = new Set(S.stops.slice(0, S.stopIdx)), beyond = lo > sB;
+  setLopData(on);
+  if (beyond) S.s += lopEnd(on) - sB;
+  S.stops = stopsFor().filter((st) => !done.has(st) && ahead(stopMark(st)) > -25); S.stopIdx = 0;
+  Object.assign(TRAFFIC, { [-1]: makeTraffic(LINE_ID, geo, TTN, -1), [1]: makeTraffic(LINE_ID, geo, TTN, 1) });
+  traffic = TRAFFIC[-S.dir]; aiNow = traffic.at(clockNow());
+  fillRoute(); drawRoute(); profBase = null; updLopUI();
+  if (world) { world.reroute(); world.recenterAt(S.s); world.warm(S.s); }
+  flash(on ? "เลือกทางยกระดับเลี่ยงเมืองลพบุรี (จอดลพบุรี 2)" : "เลือกเส้นเดิมเข้าตัวเมืองลพบุรี", "ok", 3000);
+}
+function updLopUI() { pressed("lopSel", "r", lopOn ? 1 : 0); }
+// เตือนก่อนถึงจุดแยก 3 กม. ให้เลือกเส้นทาง
+let lopWarned = false;
+function lopHint() {
+  if (!LOP) return;
+  const { lo, hi, sA, sB } = lopSpan(), d = S.dir > 0 ? sA - hi : lo - sB;
+  if (d > 3000 || d < 100) { lopWarned = false; return; }
+  if (lopWarned) return;
+  lopWarned = true;
+  flash(`อีก ${(d / 1000).toFixed(1)} กม. ถึงแยกลพบุรี — ตอนนี้ไป${lopOn ? "ทางยกระดับเลี่ยงเมือง" : "เส้นเดิมเข้าเมือง"} (กด J เพื่อเปลี่ยน)`, "info", 6000);
+}
+
 /* ---------------- คีย์บอร์ด + จอยเกม ---------------- */
 let held = { up: 0, dn: 0 }, repeatT = 0;
 // ใช้ตำแหน่งปุ่มจริง (e.code) — คีย์บอร์ดภาษาไทยกด C ได้ "แ" ปุ่มลัดจะไม่ทำงานถ้าใช้ e.key
@@ -860,6 +944,7 @@ window.addEventListener("keydown", (e) => {
   else if (k === "c") { const i = CAMS.indexOf(world ? world.mode : "cab"); setCam(CAMS[(i + 1) % CAMS.length]); }
   else if (k === "a") toggleAto();
   else if (k === "d") setDoors(!S.doorOpen);
+  else if (k === "j") setLop(!lopOn);
   else if (k === "m") showMap($("mapWrap").hidden);
   else if (k === "tab") { showPanel($("panel").classList.contains("closed")); e.preventDefault(); }
 });
@@ -916,7 +1001,7 @@ function frame(now) {
   drawSpeedo();
   hudT -= dtR; slowT -= dtR;
   if (hudT <= 0) { hudT = 0.12; drawReadouts(); drawNext(); }
-  if (slowT <= 0) { slowT = 0.5; syncTod(); drawPhys(); drawAhead(); updMap(); drawProfile(); }
+  if (slowT <= 0) { slowT = 0.5; syncTod(); drawPhys(); drawAhead(); updMap(); drawProfile(); lopHint(); }
 }
 // ตึกจริงตามแนวทาง (OpenStreetMap) — เรียงตามระยะทาง s เพื่อดึงเฉพาะช่วงที่กำลังสร้างฉาก
 async function loadBuildings() {
@@ -955,7 +1040,7 @@ async function start() {
   pressed("trains", "k", S.type);
   buildPanel(); initMap(); updAtoBtn();
   try {
-    const mod = await import("./train_sim_3d.js?v=20261201-13");
+    const mod = await import("./train_sim_3d.js?v=20261201-14");
     const bld = await loadBuildings();
     const branch = branchFor();
     // สายสนามบินอยู่ในเขตกรุงเทพฯ ทั้งสาย → ฉากเมืองตลอด (ช่วงที่ OSM มีตึกน้อยจะเติมตึกให้) · สายเหนือตัดสินจากจำนวนตึก

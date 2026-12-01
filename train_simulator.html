@@ -249,6 +249,12 @@
     <select id="to"></select>
     <div style="height:6px"></div>
     <div class="seg" id="stopMode"><button data-m="type" aria-pressed="true">จอดตามชนิดรถ</button><button data-m="all">จอดทุกสถานี</button><button data-m="none">ไม่จอดเลย</button></div>
+    <div id="lopSec" hidden>
+      <div style="height:8px"></div>
+      <h2>เส้นทางช่วงลพบุรี (J)</h2>
+      <div class="seg" id="lopSel"><button data-r="0" aria-pressed="true">เข้าตัวเมือง</button><button data-r="1" aria-pressed="false">ยกระดับเลี่ยงเมือง</button></div>
+      <p class="note" style="margin-top:4px">เปลี่ยนได้จนกว่าขบวนจะถึงจุดแยก (หลังชุมทางบ้านกลับ / ขากลับ: หลังชุมทางโคกกะเทียม)</p>
+    </div>
     <div id="aphSec">
       <div style="height:8px"></div>
       <h2>ชานชาลาที่กรุงเทพอภิวัฒน์</h2>
@@ -315,6 +321,6 @@
 <div id="big"><div id="bigText"></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="./train_sim.js?v=20261201-17"></script>
+<script type="module" src="./train_sim.js?v=20261201-18"></script>
 </body>
 </html>

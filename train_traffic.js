@@ -48,6 +48,8 @@ function plan(tr, geo, dir) {
   const dwellAt = (i, last) => (last ? 0 : tr.kind === "arl" ? (st[i].n === "มักกะสัน" ? 60 : 40) : K.dmu ? 45 : st[i].m ? 90 : 60);
   // ตำแหน่งหัวขบวน (ขาล่องวิ่งไปทาง s น้อย): หยุดให้ตัวรถอยู่กลางชานชาลา
   const stopS = (i) => Math.max(5, Math.min(geo.total - spec.length - 5, st[i].s + dir * Math.min(spec.length / 2, 105)));
+  // เส้นเลี่ยงเมืองลพบุรี: ข้ามสถานีที่ไม่ผ่าน
+  tr = Object.assign({}, tr, { stops: tr.stops.filter(([i], k) => k === 0 || k === tr.stops.length - 1 || !st[i].skip) });
   const segs = [];
   const S0 = tr.stops[0], SN = tr.stops[tr.stops.length - 1];
   segs.push({ k: "dwell", t0: S0[1] - (tr.kind === "arl" ? 240 : 600), t1: S0[1], s: stopS(S0[0]), st: S0[0], first: true });

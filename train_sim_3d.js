@@ -912,7 +912,7 @@ export function createWorld(host, api) {
     }
   }
   // ---- ตัวเมืองรอบสถานีหลัก (ช่วงที่ไม่มีข้อมูลตึก OSM)
-  function mainNear(s) { let best = null; geo.stations.forEach((st) => { if (!isMain(st) || st.h) return; const R = st.m === 2 ? 950 : 600; if (Math.abs(st.s - s) < R && (!best || Math.abs(st.s - s) < Math.abs(best.s - s))) best = st; }); return best; }
+  function mainNear(s) { let best = null; geo.stations.forEach((st) => { if (!isMain(st) || st.h || st.rural) return; const R = st.m === 2 ? 950 : 600; if (Math.abs(st.s - s) < R && (!best || Math.abs(st.s - s) < Math.abs(best.s - s))) best = st; }); return best; }
   function addTown(g, s0, s1, cx, cy, P, r) {
     const st = mainNear((s0 + s1) / 2); if (!st) return;
     const NM = northMats(), prov = st.m === 2, R = prov ? 950 : 600, latMax = prov ? 430 : 280, S = st.s, style = STYLE[st.n] || "thai";
@@ -1022,7 +1022,7 @@ export function createWorld(host, api) {
     const put = (o3, p, o, h, rotY = 0) => { const [x, y, z] = off(p, o, h); o3.position.set(x, z, -y); o3.rotation.y = p.th + rotY; g.add(nos(o3)); return o3; };
     const box = (m2, sx, sy, sz) => { const b = new THREE.Mesh(geoBox, m2); b.scale.set(sx, sy, sz); return b; };
     const SP = P.filter((p) => Math.abs(p.s - S) <= half), RP = P.filter((p) => Math.abs(p.s - S) <= half + 8);
-    const PLT = [{ a: 2.0, b: 7.4, w: [3.6, 5.8], no: 1, to: api.via ? "→ รังสิต" : "→ สุวรรณภูมิ" }, { a: -6.2, b: -11.6, w: [-10.0, -7.8], no: 2, to: api.via ? "→ กรุงเทพอภิวัฒน์" : "→ พญาไท" }];
+    const PLT = [{ a: 2.0, b: 7.4, w: [3.6, 5.8], no: 1, to: st.rural ? "→ เชียงใหม่" : api.via ? "→ รังสิต" : "→ สุวรรณภูมิ" }, { a: -6.2, b: -11.6, w: [-10.0, -7.8], no: 2, to: st.rural ? "→ กรุงเทพ" : api.via ? "→ กรุงเทพอภิวัฒน์" : "→ พญาไท" }];
     const wells = [[S - 40, S - 26], [S + 26, S + 40]], inWell = (s) => wells.some(([a, b]) => s > a - 2.5 && s < b + 2.5);
     // ---- ชานชาลา
     PLT.forEach((pl) => {
@@ -1085,7 +1085,7 @@ export function createWorld(host, api) {
       const cb = new THREE.Mesh(geoBox, mats); cb.scale.set(cL, hC, wC); put(cb, p, oc, (top + bot) / 2);
       if (big) { const band = box(EM.clad, cL + 0.4, 0.8, wC + 0.4); put(band, p, oc, (top + bot) / 2); }
       const roofBand = box(EM.clad, cL + 0.6, 1.2, wC + 0.6); put(roofBand, p, oc, top - 0.3);
-      [[oA + 0.32, Math.PI], [oB - 0.32, 0]].forEach(([o, r]) => { const sgn = new THREE.Mesh(new THREE.PlaneGeometry(26, 2.6), arlSign(st, api.via ? "สายสีแดง" : "AIRPORT RAIL LINK")); put(sgn, p, o, top - 1.0, r); });
+      [[oA + 0.32, Math.PI], [oB - 0.32, 0]].forEach(([o, r]) => { const sgn = new THREE.Mesh(new THREE.PlaneGeometry(26, 2.6), arlSign(st, st.rural ? "สายเหนือ" : api.via ? "สายสีแดง" : "AIRPORT RAIL LINK")); put(sgn, p, o, top - 1.0, r); });
       for (let s = S - cL / 2 + 6; s <= S + cL / 2 - 6; s += 18) [oA - 3, oB + 3].forEach((o) => { const q = tp(s), h = bot - gzr; const c = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, h, 16), EM.conc); put(c, q, o, gzr + h / 2); });
       // บันไดขึ้นลงจากถนน (มีหลังคา) 2 ฝั่ง
       [[S - cL / 2 - 13, oA - 4, 1], [S + cL / 2 + 13, oB + 4, -1]].forEach(([s, o, d]) => {
@@ -1742,13 +1742,13 @@ export function createWorld(host, api) {
         if (!prev || isT(prev)) return;
         const face = new THREE.Group(); face.position.set(p.x, p.z, -p.y); face.rotation.y = p.th;
         [[DT / 2, 6.6, 0, 13.4, 1.6, 2], [-4.1, 2.6, 0, 1.6, 6.6, 2], [DT + 4.1, 2.6, 0, 1.6, 6.6, 2]].forEach(([a, b, c, w, h, d]) => { const bx = new THREE.Mesh(geoBox, M.concrete); bx.scale.set(d, h, w); bx.position.set(c, b, a); face.add(bx); });
-        if (p.s > 682000 && p.s < 688000) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.1), new THREE.MeshBasicMaterial({ map: signTexture("อุโมงค์ขุนตาน", "Khun Tan Tunnel"), side: THREE.DoubleSide })); sg.position.set(e ? 1.05 : -1.05, 6.6, 0); sg.rotation.y = e ? Math.PI / 2 : -Math.PI / 2; face.add(sg); }
+        if (p.s - (geo.shift || 0) > 682000 && p.s - (geo.shift || 0) < 688000) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.1), new THREE.MeshBasicMaterial({ map: signTexture("อุโมงค์ขุนตาน", "Khun Tan Tunnel"), side: THREE.DoubleSide })); sg.position.set(e ? 1.05 : -1.05, 6.6, 0); sg.rotation.y = e ? Math.PI / 2 : -Math.PI / 2; face.add(sg); }
         g.add(face);
       });
     }
     // --- สถานี
     geo.stations.forEach((st) => {
-      if (st.s < s0 - 120 || st.s > s1 + 120 || isGrand(st) || isTerm(st)) return;
+      if (st.skip || st.s < s0 - 120 || st.s > s1 + 120 || isGrand(st) || isTerm(st)) return;
       if (APH && (st === APH || st.gone)) return;   // อภิวัฒน์สร้างแยก · ชุมทางบางซื่อเดิมอยู่ใต้อาคาร
       const plat = P.filter((p) => Math.abs(p.s - st.s) <= (st.h ? 45 : 110));
       if (plat.length < 2) return;
@@ -2704,7 +2704,7 @@ export function createWorld(host, api) {
     // สร้าง/ลบกลุ่มคนตามสถานีที่อยู่ใกล้
     const near = new Set();
     geo.stations.forEach((s0, i) => {
-      const ah = DIR * (s0.s - st.s); if (ah < -700 || ah > 1200) return;
+      const ah = DIR * (s0.s - st.s); if (s0.skip || ah < -700 || ah > 1200) return;
       [1, -1].forEach((side) => { const k = i * 2 + (side > 0 ? 0 : 1); near.add(k); if (!crowds.has(k)) crowds.set(k, makeCrowd(i, side)); });
     });
     // หัวลำโพง: ผู้คนเดินเล่น/นั่งรอในโถงและชานชาลาอื่น (ไม่ผูกกับขบวน)
@@ -2956,5 +2956,5 @@ export function createWorld(host, api) {
     const hit = rcG.intersectObjects(list, false)[0]; return hit ? hit.point.y : null;
   }
   function warm(s) { let n = 0; while (refreshChunks(s) > 0 && n < 40) n++; }
-  return { dbg: { cars: () => cars.map((c) => [c.g.position.x, c.g.position.y, c.g.position.z]), groundAt, hit: (x, z) => { const list = []; const ids = []; chunks.forEach((c, i) => c.children.forEach((m) => { if (m.userData.ground) { list.push(m); ids.push(i); } })); root.updateMatrixWorld(); rcG.set(new THREE.Vector3(x, 6000, z), rcD); return rcG.intersectObjects(list, false).slice(0, 3).map((h) => ({ y: h.point.y, chunk: ids[list.indexOf(h.object)], face: h.faceIndex, n: h.object.geometry.attributes.position.count })); } }, peek: (k) => { view.peek = k || null; }, pax: () => paxRun, aiCount: () => aiLive.size, crowdCount: () => { let n = 0; crowds.forEach((c) => { n += c.people.length; }); return n; }, camDist: () => (view.pos && cars[0] ? view.pos.distanceTo(cars[0].g.position) : -1), update, resize, setCam, setEnv, warm, setDir: (d) => { DIR = d > 0 ? 1 : -1; crowds.clear(); }, setPlatform: (n) => { aphN = APH ? n : 0; crowds.clear(); chunks.forEach((g) => { root.remove(g); g.traverse((o) => { if (o.geometry && o.geometry !== geoBox && !Object.values(treeGeo).includes(o.geometry)) o.geometry.dispose(); }); }); chunks.clear(); }, get mode() { return view.mode; }, recenterAt: (s) => { const p = geo.at(s); recenter(p.lat, p.lon); view.pos = null; view.th = undefined; view.trackSpot = null; chunks.forEach((g) => { root.remove(g); g.traverse((o) => { if (o.geometry && o.geometry !== geoBox && !Object.values(treeGeo).includes(o.geometry)) o.geometry.dispose(); }); }); chunks.clear(); } };
+  return { reroute: () => { bridgeRuns = null; crowds.clear(); }, dbg: { cars: () => cars.map((c) => [c.g.position.x, c.g.position.y, c.g.position.z]), groundAt, hit: (x, z) => { const list = []; const ids = []; chunks.forEach((c, i) => c.children.forEach((m) => { if (m.userData.ground) { list.push(m); ids.push(i); } })); root.updateMatrixWorld(); rcG.set(new THREE.Vector3(x, 6000, z), rcD); return rcG.intersectObjects(list, false).slice(0, 3).map((h) => ({ y: h.point.y, chunk: ids[list.indexOf(h.object)], face: h.faceIndex, n: h.object.geometry.attributes.position.count })); } }, peek: (k) => { view.peek = k || null; }, pax: () => paxRun, aiCount: () => aiLive.size, crowdCount: () => { let n = 0; crowds.forEach((c) => { n += c.people.length; }); return n; }, camDist: () => (view.pos && cars[0] ? view.pos.distanceTo(cars[0].g.position) : -1), update, resize, setCam, setEnv, warm, setDir: (d) => { DIR = d > 0 ? 1 : -1; crowds.clear(); }, setPlatform: (n) => { aphN = APH ? n : 0; crowds.clear(); chunks.forEach((g) => { root.remove(g); g.traverse((o) => { if (o.geometry && o.geometry !== geoBox && !Object.values(treeGeo).includes(o.geometry)) o.geometry.dispose(); }); }); chunks.clear(); }, get mode() { return view.mode; }, recenterAt: (s) => { const p = geo.at(s); recenter(p.lat, p.lon); view.pos = null; view.th = undefined; view.trackSpot = null; chunks.forEach((g) => { root.remove(g); g.traverse((o) => { if (o.geometry && o.geometry !== geoBox && !Object.values(treeGeo).includes(o.geometry)) o.geometry.dispose(); }); }); chunks.clear(); } };
 }
