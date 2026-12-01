@@ -4,13 +4,13 @@
    - ทดลองดูนอกช่วงวันได้ด้วยการเติม ?festival=bts ท้าย URL
    - เลิกใช้: ลบบรรทัด <script src="./festival-bts.js"> ใน Access-Hub.html และ index.html
    - ไม่บังเมาส์/คลิกของหน้าเดิม และเคารพการตั้งค่า "ลดการเคลื่อนไหว" ของเครื่อง
-   - ภาพทั้งหมดวาดเองแบบทั่วไป (ไฟเวที แท่งไฟ หัวใจสีม่วง) ไม่ใช้โลโก้หรือภาพทางการของศิลปิน
+   - ภาพทั้งหมดวาดเองแบบทั่วไป (ไฟเวที แท่งไฟ หัวใจ โทนแดง-ดำ-ขาว) ไม่ใช้โลโก้หรือภาพทางการของศิลปิน
    ===================================================================== */
 (function () {
   var FESTIVAL = {
     start: "2026-12-03T00:00:00+07:00",
     end:   "2026-12-04T00:00:00+07:00",   // หมดเขตอัตโนมัติ (ขึ้นแค่วันที่ 3 ธ.ค.)
-    title: "💜 BTS WORLD TOUR 'ARIRANG' IN BANGKOK",
+    title: "BTS WORLD TOUR 'ARIRANG' IN BANGKOK",
     sub:   "คืนนี้ พฤหัสที่ 3 ธันวาคม 2569 · ราชมังคลากีฬาสถาน"
   };
 
@@ -25,41 +25,42 @@
 
   /* ---------------- CSS ---------------- */
   var css = [
-    ":root{--bts-p1:#7b3fe4;--bts-p2:#b07cff;--bts-glow:rgba(160,100,255,.55);--bts-sky:rgba(123,63,228,.16)}",
-    ":root[data-theme='dark']{--bts-sky:rgba(123,63,228,.26);--bts-glow:rgba(170,120,255,.45)}",
+    ":root{--bts-p1:#d3141f;--bts-p2:#ff4a52;--bts-ink:#111;--bts-glow:rgba(230,30,45,.55);--bts-sky:rgba(20,20,20,.14)}",
+    ":root[data-theme='dark']{--bts-sky:rgba(211,20,31,.20);--bts-glow:rgba(255,60,70,.45)}",
     "body.bts-on{padding-bottom:104px}",
     ".bts-layer{position:fixed;inset:0;pointer-events:none;z-index:-1;overflow:hidden}",
     ".bts-sky{position:absolute;inset:0;background:radial-gradient(1100px 600px at 50% 115%,var(--bts-sky),transparent 70%),radial-gradient(700px 380px at 85% -10%,var(--bts-sky),transparent 70%)}",
     /* ไฟเวที: ลำแสงส่ายจากด้านล่าง */
     ".bts-beam{position:absolute;bottom:-10vh;width:16vw;min-width:120px;height:120vh;transform-origin:50% 100%;",
-    "background:linear-gradient(to top,rgba(176,124,255,.30),rgba(176,124,255,.06) 60%,transparent);",
+    "background:linear-gradient(to top,rgba(211,20,31,.24),rgba(211,20,31,.05) 60%,transparent);",
     "clip-path:polygon(42% 100%,58% 100%,100% 0,0 0);filter:blur(2px);animation:bts-sweep ease-in-out infinite alternate}",
+    ".bts-beam:nth-of-type(odd){background:linear-gradient(to top,rgba(90,90,90,.26),rgba(90,90,90,.05) 60%,transparent)}",
     "@keyframes bts-sweep{from{transform:rotate(var(--a1))}to{transform:rotate(var(--a2))}}",
-    /* หัวใจสีม่วงลอยขึ้น */
+    /* หัวใจแดง/ขาวลอยขึ้น */
     ".bts-heart{position:absolute;bottom:-40px;font-size:20px;opacity:0;animation:bts-rise linear infinite;filter:drop-shadow(0 0 8px var(--bts-glow))}",
     "@keyframes bts-rise{0%{transform:translate(0,0) scale(.8);opacity:0}10%{opacity:.85}50%{transform:translate(var(--sway),-50vh) scale(1)}",
     "90%{opacity:.4}100%{transform:translate(0,-105vh) scale(.7);opacity:0}}",
     /* แถวผู้ชม + แท่งไฟด้านล่างจอ */
     ".bts-crowd{position:fixed;left:0;right:0;bottom:0;height:96px;pointer-events:none;z-index:3;overflow:hidden}",
     ".bts-crowd svg.heads{position:absolute;left:0;bottom:0;width:100%;height:58px}",
-    ".bts-stick{position:absolute;bottom:34px;width:4px;height:30px;margin-left:-2px;border-radius:2px;background:#3a3550;transform-origin:50% 100%;",
+    ".bts-stick{position:absolute;bottom:34px;width:4px;height:30px;margin-left:-2px;border-radius:2px;background:#333;transform-origin:50% 100%;",
     "animation:bts-wave 1.6s ease-in-out infinite alternate}",
     ".bts-stick::before{content:'';position:absolute;left:50%;top:-14px;width:16px;height:16px;margin-left:-8px;border-radius:50%;",
     "background:radial-gradient(circle at 40% 35%,#fff 0 18%,var(--bts-p2) 45%,var(--bts-p1) 100%);box-shadow:0 0 12px 4px var(--bts-glow)}",
     "@keyframes bts-wave{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}",
     "body.bts-cheer .bts-stick{animation-duration:.45s}",
-    "body.bts-cheer .bts-stick::before{box-shadow:0 0 20px 8px var(--bts-glow);background:radial-gradient(circle at 40% 35%,#fff 0 28%,#d9bfff 50%,var(--bts-p1) 100%)}",
+    "body.bts-cheer .bts-stick::before{box-shadow:0 0 20px 8px var(--bts-glow);background:radial-gradient(circle at 40% 35%,#fff 0 28%,#ffc2c5 50%,var(--bts-p1) 100%)}",
     /* แบนเนอร์ */
     ".bts-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:-28px 0 34px;padding:12px 14px 12px 16px;",
     "border:1px solid var(--line,#e2e2de);border-radius:14px;background:var(--surface,#fff);box-shadow:var(--shadow,0 8px 24px -10px rgba(0,0,0,.18));position:relative;z-index:1;",
-    "background-image:linear-gradient(90deg,rgba(123,63,228,.10),transparent 60%)}",
+    "background-image:linear-gradient(90deg,rgba(0,0,0,.09),transparent 60%)}",
     ".bts-banner .bts-ico{font-size:1.6rem;line-height:1}",
     ".bts-banner .bts-txt{flex:1;min-width:180px}.bts-banner.bts-compact{margin:16px 24px 0;box-shadow:none}.bts-banner.bts-compact .bts-txt{min-width:140px}",
-    ".bts-banner b{display:block;font-weight:600;font-size:1rem;color:var(--bts-p1)}",
-    ":root[data-theme='dark'] .bts-banner b{color:var(--bts-p2)}",
+    ".bts-banner b{display:inline-block;font-weight:800;font-size:1rem;line-height:1.5;color:#fff;background:var(--bts-p1);padding:1px 9px;margin-bottom:5px;transform:rotate(-1.5deg)}",
     ".bts-banner small{display:block;color:var(--muted,#7a7a75);font-weight:300;font-size:.82rem}",
     ".bts-btn{font:inherit;font-size:.85rem;font-weight:500;height:36px;padding:0 14px;border-radius:999px;cursor:pointer;",
-    "border:1px solid var(--bts-p1);background:var(--bts-p1);color:#fff;transition:transform .2s}",
+    "border:1px solid var(--bts-ink);background:var(--bts-ink);color:#fff;transition:transform .2s}",
+    ":root[data-theme='dark'] .bts-btn{background:var(--bts-p1);border-color:var(--bts-p1)}",
     ".bts-btn:hover{transform:translateY(-1px)}.bts-btn:active{transform:scale(.97)}",
     ".bts-x{font:inherit;width:32px;height:32px;border-radius:50%;border:1px solid var(--line,#e2e2de);background:transparent;color:var(--muted,#7a7a75);cursor:pointer}",
     ".bts-x:hover{color:var(--text,#1a1a1a);border-color:var(--muted,#7a7a75)}",
@@ -84,7 +85,7 @@
       x += w;
     }
     d += " V58 Z";
-    return '<svg class="heads" viewBox="0 0 1440 58" preserveAspectRatio="none" aria-hidden="true"><path d="' + d + '" fill="#1e1a2e" opacity=".88"/></svg>';
+    return '<svg class="heads" viewBox="0 0 1440 58" preserveAspectRatio="none" aria-hidden="true"><path d="' + d + '" fill="#0d0d0d" opacity=".88"/></svg>';
   }
 
   /* ---------------- สร้างฉาก ---------------- */
@@ -113,7 +114,7 @@
       for (var i = 0; i < 9; i++) {
         var h = document.createElement("span");
         h.className = "bts-heart";
-        h.textContent = "💜";
+        h.textContent = i % 3 ? "❤️" : "🤍";
         h.style.left = (6 + Math.random() * 88) + "vw";
         h.style.fontSize = (14 + Math.random() * 14) + "px";
         h.style.setProperty("--sway", (Math.random() * 60 - 30) + "px");
@@ -145,13 +146,13 @@
     banner.innerHTML =
       '<span class="bts-ico" aria-hidden="true">🎤</span>' +
       '<div class="bts-txt"><b>' + FESTIVAL.title + '</b><small>' + FESTIVAL.sub + '</small></div>' +
-      (still ? "" : '<button type="button" class="bts-btn">โบกแท่งไฟ 💜</button>') +
+      (still ? "" : '<button type="button" class="bts-btn">โบกแท่งไฟ ❤️</button>') +
       '<button type="button" class="bts-x" aria-label="ซ่อนลูกเล่นวันนี้" title="ซ่อนลูกเล่นวันนี้">✕</button>';
     if (slot) slot.appendChild(banner);
     else if (header && header.parentNode) header.parentNode.insertBefore(banner, header.nextSibling);
 
-    var cheers = ["บัตรไม่ได้ก็ไม่เป็นไร ส่งใจไปราชมังฯ 💜", "ขอให้งานวันนี้จบไวทันไปคอนเสิร์ต", "ขอให้รถทุกคันถึงปลายทางเหมือนแฟน ๆ ถึงราชมังฯ",
-                  "ขอให้วันนี้ไม่มีเคสค้าง", "Borahae 💜", "ขอให้ระบบเสถียรตลอดคืนนี้"];
+    var cheers = ["บัตรไม่ได้ก็ไม่เป็นไร ส่งใจไปราชมังฯ ❤️", "ขอให้งานวันนี้จบไวทันไปคอนเสิร์ต", "ขอให้รถทุกคันถึงปลายทางเหมือนแฟน ๆ ถึงราชมังฯ",
+                  "ขอให้วันนี้ไม่มีเคสค้าง", "Borahae ❤️", "ขอให้ระบบเสถียรตลอดคืนนี้"];
     var msg = document.createElement("div");
     msg.className = "bts-msg";
     document.body.appendChild(msg);
