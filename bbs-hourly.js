@@ -467,7 +467,7 @@ function painter(book, doc, styles) {
     };
 }
 
-// ตัวอักษรสีดำ + ขึ้นบรรทัดใหม่ในช่อง (สไตล์อื่นของช่องคงเดิม)
+// ตัวอักษรสีดำ (สไตล์อื่นของช่องคงเดิม ไม่ตัดบรรทัด)
 function plainer(styles) {
     const cellXfs = els(styles, 'cellXfs')[0];
     const fonts = els(styles, 'fonts')[0];
@@ -487,14 +487,6 @@ function plainer(styles) {
             fonts.setAttribute('count', String(fontCount));
             xf.setAttribute('fontId', String(fontCount - 1));
             xf.setAttribute('applyFont', '1');
-            let align = els(xf, 'alignment')[0];
-            if (!align) {
-                align = styles.createElementNS(NS, 'alignment');
-                xf.insertBefore(align, xf.firstChild);
-            }
-            align.setAttribute('wrapText', '1');
-            align.setAttribute('vertical', 'center');
-            xf.setAttribute('applyAlignment', '1');
             cellXfs.appendChild(xf);
             const count = els(cellXfs, 'xf').length;
             cellXfs.setAttribute('count', String(count));
@@ -576,12 +568,17 @@ function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
                 if (layout.route) setCell(doc, rows[at], layout.route, v[route] || '');
                 if (layout.jobTime) setCell(doc, rows[at], layout.jobTime, v[time] || '');
             });
-            // ชื่อลูกค้าลงช่องรูธงานบรรทัดที่สอง (ใต้รูธของ พขร.1)
+            // ชื่อลูกค้าลงช่องรูธงานบรรทัดที่สองของแต่ละคู่แถว ลูกค้า 1 ราย = 1 ช่อง (แถว 2, 4, 6 ของคัน)
+            // เกิน 3 รายรวมที่ช่องสุดท้าย
             const customers = [...new Set(v.trips.map((t) => t.cust || t.ship).filter(Boolean))];
-            if (layout.route && customers.length && rows[1]) {
-                setCell(doc, rows[1], layout.route, customers.join('\n'));
-                const cell = cellAt(rows[1], layout.route);
-                if (cell) plain(cell);
+            const slots = [rows[1], rows[3], rows[5]].filter(Boolean);
+            if (customers.length > slots.length) customers.splice(slots.length - 1, customers.length, customers.slice(slots.length - 1).join(' / '));
+            if (layout.route) {
+                customers.forEach((name, i) => {
+                    setCell(doc, slots[i], layout.route, name);
+                    const cell = cellAt(slots[i], layout.route);
+                    if (cell) plain(cell);
+                });
             }
         }
         [['status', 'rest'], ['status2', 'rest2'], ['status3', 'rest3']].forEach(([status, rest], i) => {
