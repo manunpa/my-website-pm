@@ -180,6 +180,7 @@ export function createWorld(host, api) {
   const B = api.bld || null;
   function lowerB(arr, v) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; } return lo; }
   // สนามบินดอนเมือง + ถนนวิภาวดี/โทลล์เวย์ ข้างสถานีดอนเมือง (สายเหนือ)
+  const SUV = api.suvarnabhumi ? api.suvarnabhumi({ THREE, scene, mat, canvasTex, trackPoint, geo, rnd, cityLit }) : null;   // อาคารผู้โดยสารสุวรรณภูมิ (สายสนามบิน)
   const dmkSt = api.airport ? geo.stations.find((st) => st.n === "ดอนเมือง") : null;
   const tollA = geo.stations.find((st) => st.n === "จตุจักร"), tollB = geo.stations.find((st) => st.n === "รังสิต");   // โทลล์เวย์ดอนเมือง + ถนนวิภาวดี
   const DMK = dmkSt ? api.airport({ THREE, scene, mat, ribbon, canvasTex, trackPoint, geo, geoBox: new THREE.BoxGeometry(1, 1, 1), station: dmkSt, toll: tollA && tollB ? [tollA.s - 600, tollB.s - 150] : null }) : null;
@@ -240,7 +241,7 @@ export function createWorld(host, api) {
       if (TERM && B.s[i] < 660) { const t = tpe(B.s[i]), dx = wx - t.x, dy = wy - t.y; if (inTermZone(B.s[i] + dx * Math.cos(t.th) + dy * Math.sin(t.th), -dx * Math.sin(t.th) + dy * Math.cos(t.th))) continue; }   // พื้นที่สถานีหัวลำโพง
       let pts = []; for (let j = B.o[i]; j < B.o[i + 1]; j++) pts.push([bx + B.p[j * 2] / 10, by + B.p[j * 2 + 1] / 10]);
       if (APH && Math.abs(B.s[i] - APH.s) < 900 && aphBlocks(pts, cx, cy)) continue;   // พื้นที่สถานีกรุงเทพอภิวัฒน์
-      if (onTrack(pts, cx, cy, B.s[i]) || inAirport(pts, cx, cy, B.s[i]) || onWye(pts, cx, cy, B.s[i]) || onGround(pts, cx, cy, B.s[i])) continue;   // ไม่ให้ขบวนรถวิ่งทะลุตึก
+      if ((SUV && SUV.blocks(pts, cx, cy)) || onTrack(pts, cx, cy, B.s[i]) || inAirport(pts, cx, cy, B.s[i]) || onWye(pts, cx, cy, B.s[i]) || onGround(pts, cx, cy, B.s[i])) continue;   // ไม่ให้ขบวนรถวิ่งทะลุตึก
       emitBuilding(bk, pts, geo.ground(B.s[i]) - 0.4, B.h[i], ((i * 2654435761) >>> 0) / 4294967296, B.k[i] === 1);
     }
     flushBuildings(g, bk);
@@ -1629,7 +1630,7 @@ export function createWorld(host, api) {
       const th = p.th + (r() < 0.8 ? 0 : (r() - 0.5) * 0.7), c = Math.cos(th), s = Math.sin(th);
       const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => [x + a * c - b * s, y + a * s + b * c]);
       if (APH && Math.abs(p.s - APH.s) < 900 && aphBlocks(pts, cx, cy)) continue;
-      if (onTrack(pts, cx, cy, p.s) || inAirport(pts, cx, cy, p.s) || onWye(pts, cx, cy, p.s) || onGround(pts, cx, cy, p.s)) continue;
+      if ((SUV && SUV.blocks(pts, cx, cy)) || onTrack(pts, cx, cy, p.s) || inAirport(pts, cx, cy, p.s) || onWye(pts, cx, cy, p.s) || onGround(pts, cx, cy, p.s)) continue;
       emitBuilding(bk, pts, p.gz - 0.4, H, r(), house);
     }
     flushBuildings(g, bk);
@@ -2118,7 +2119,7 @@ export function createWorld(host, api) {
     const nTree = Math.round(s0 < DENSE ? 22 : urban ? 45 : townC ? 70 : hill > 0.3 ? 420 : 140), trees = [];
     for (let i = 0; i < nTree; i++) {
       const p = P[Math.floor(r() * P.length)], side = r() < 0.5 ? -1 : 1, o = 14 + Math.pow(r(), 1.4) * (hill > 0.3 ? 500 : 380);
-      if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side) || (DMK && DMK.inZone(p.s, o * side)) || (heritage(p.s) && heritage(p.s).inZone(p.s, o * side))) continue;
+      if ((isT(p) && !under(p)) || isB(p) || inTermZone(p.s, o * side) || inAphZone(p.s, o * side) || (DMK && DMK.inZone(p.s, o * side)) || (SUV && SUV.inZone(p.s, o * side)) || (heritage(p.s) && heritage(p.s).inZone(p.s, o * side))) continue;
       const [x, y] = off(p, o * side);
       if (o < 28 && flyOf(p.s).w > 3) continue;   // ใต้สะพานแยกของรถความเร็วสูง
       if (hsrPts && hsrPts.some(([hx, hy]) => Math.abs(hx - x) < 9 && Math.abs(hy - y) < 9)) continue;   // บนแนวทางความเร็วสูงแยก
@@ -2200,6 +2201,7 @@ export function createWorld(host, api) {
     if (oldTown) hzone.chunk(g, s0, s1, cx, cy);
     else addBuildings(g, s0, s1, cx, cy);
     if (DMK) DMK.chunk(g, P, s0, s1, cx, cy);
+    if (SUV) SUV.chunk(g, s0, s1, cx, cy);
     if (s0 < DENSE) addDense(g, s0, s1, cx, cy, r);
     else if (urban && !oldTown) addFiller(g, s0, s1, cx, cy, P, r);
     addRoads(g, ci, cx, cy);
@@ -3169,6 +3171,7 @@ export function createWorld(host, api) {
     if (cars[0].sand) cars[0].sand(Math.min(dt, 0.1), st.sand && !st.derailed, st.v);
     placeAI(st.ai, st.s);
     if (DMK) DMK.tick(dt, st.s);
+    if (SUV) SUV.tick(dt, st.s);
     people(Math.min(dt, 0.25) * (st.warp || 1), st);
     // ท้องฟ้า/ดวงอาทิตย์ตามกล้อง
     const k = ENV[env.tod]; const sd = new THREE.Vector3(k.sun[0], k.sun[1], k.sun[2]).normalize();
