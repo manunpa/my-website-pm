@@ -1086,8 +1086,7 @@ function vehiclePage(v) {
 const unplanned = () => !!template?.rsc && !report.vehicles.some((x) => x.trips.length);
 const hasShifts = () => report.vehicles.some((v) => v.planShift);
 // มีชื่อคนขับและมีชื่องาน (เที่ยวจากแผน หรือรูธงานในฟอร์ม) = มีงานเสมอ ยกเว้นกดซ่อนเอง
-const named = (v) => !!(v.driver || v.driver2) &&
-    (v.trips.some((t) => t.cust || t.ship) || !!(v.route || v.route2));
+const named = (v) => v.trips.some((t) => t.cust || t.ship) || !!(v.route || v.route2 || v.jobTime);
 // นับเป็นซ่อนเฉพาะที่กดซ่อนเอง (ธงเก่า true ที่ค้างจากเวอร์ชันก่อน/เครื่องอื่นไม่นับ)
 const handHidden = (v) => v.hidden === 'hand';
 const hasWork = (v) => !handHidden(v) && (named(v) || unplanned() || v.trips.length > 0 || !!v.pinned || v.rounds.some((r) => !r.quiet));
@@ -1127,6 +1126,10 @@ function render() {
     $('count').textContent = template
         ? 'ยังไม่ตรวจ ' + working.filter((v) => !v.rounds.length).length + ' จาก ' + working.length + ' คัน' : '';
     $('hidden-count').textContent = String(report.vehicles.length - working.length);
+    // รถที่มีงานคีย์ไว้แล้วแต่ถูกกดซ่อน: เตือนสีแดงไม่ให้หลุดการติดตาม
+    const lost = report.vehicles.filter((v) => handHidden(v) && (named(v) || v.rounds.length)).length;
+    $('hidden-count').style.cssText = lost ? 'color:#c0392b;font-weight:700' : '';
+    if (lost) $('hidden-count').textContent += ' · มีงานแต่ถูกซ่อน ' + lost + ' คัน';
     $('rsc-filters').hidden = !template?.rsc;
     $('shift-filter').hidden = !hasShifts();
     $('prior-button').hidden = !template?.rsc;
