@@ -701,13 +701,13 @@ function titleOf(v, withPlate) {
 const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>';
 
 function hideToggle(v) {
-    const label = (v.hidden ? 'เอารถกลับ ' : 'ซ่อนรถ ') + v.scc;
+    const label = (handHidden(v) ? 'เอารถกลับ ' : 'ซ่อนรถ ') + v.scc;
     const toggle = (e) => {
         // ไอคอนอยู่ในปุ่มของรถ ไม่ให้เปิดหน้ารถตามไปด้วย
         e.preventDefault();
         e.stopPropagation();
-        note('แก้ไข', v.hidden ? 'เอารถกลับ' : 'ซ่อนรถ', { scc: v.scc });
-        if (v.hidden) { delete v.hidden; v.pinned = true; } else v.hidden = true;
+        note('แก้ไข', handHidden(v) ? 'เอารถกลับ' : 'ซ่อนรถ', { scc: v.scc });
+        if (handHidden(v)) { delete v.hidden; v.pinned = true; } else v.hidden = 'hand';
         save();
         render();
     };
@@ -716,7 +716,7 @@ function hideToggle(v) {
         onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') toggle(e); }
     });
     // ตาขีดฆ่า = กดเพื่อซ่อน, ตาเปิด = กดเพื่อเอากลับ
-    node.innerHTML = EYE + (v.hidden ? '' : '<path d="M4 4l16 16"/>') + '</svg>';
+    node.innerHTML = EYE + (handHidden(v) ? '' : '<path d="M4 4l16 16"/>') + '</svg>';
     node.setAttribute('role', 'button');
     node.setAttribute('aria-label', label);
     return node;
@@ -1088,7 +1088,9 @@ const hasShifts = () => report.vehicles.some((v) => v.planShift);
 // มีชื่อคนขับและมีชื่องาน (เที่ยวจากแผน หรือรูธงานในฟอร์ม) = มีงานเสมอ ยกเว้นกดซ่อนเอง
 const named = (v) => !!(v.driver || v.driver2) &&
     (v.trips.some((t) => t.cust || t.ship) || !!(v.route || v.route2));
-const hasWork = (v) => !v.hidden && (named(v) || unplanned() || v.trips.length > 0 || !!v.pinned || v.rounds.some((r) => !r.quiet));
+// นับเป็นซ่อนเฉพาะที่กดซ่อนเอง (ธงเก่า true ที่ค้างจากเวอร์ชันก่อน/เครื่องอื่นไม่นับ)
+const handHidden = (v) => v.hidden === 'hand';
+const hasWork = (v) => !handHidden(v) && (named(v) || unplanned() || v.trips.length > 0 || !!v.pinned || v.rounds.some((r) => !r.quiet));
 
 function render() {
     $('checker').value = report.checker || '';
@@ -2097,7 +2099,7 @@ function bind() {
                 ...report,
                 vehicles: report.vehicles.map((v) => ({
                     ...v,
-                    idle: planned && !hasWork(v) && !(v.hidden && v.rounds.length),
+                    idle: planned && !hasWork(v) && !(handHidden(v) && v.rounds.length),
                     extra: [
                         ...(v.changes || []).map((c) => describe(c) + ' (อัปเดต ' + c.at + ' น.)'),
                         ...destNames(v).filter((name) => v.dest?.[name] === 'cancel').map((name) => 'ยกเลิกงาน ' + name)
