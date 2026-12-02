@@ -1,4 +1,4 @@
-import { requireLogin, fetchProtectedText, PRESENCE_URL, auth } from './firebase-guard.js?v=20261122-cut';
+import { requireLogin, fetchProtectedText, PRESENCE_URL, auth } from './firebase-guard.js?v=20261202-signal';
 import { readTemplate, buildReport, colName } from './bbs-xlsx.js?v=11';
 import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=24';
 import { readHourly, buildHourly, baseCar, plainName } from './bbs-hourly.js?v=22';
@@ -11,6 +11,7 @@ import { normalize, snapshot, stamp as markEdits, merge, sameReport } from './bb
 import { destList, diffPlan, mergeChanges, describe, roundsChanged } from './bbs-diff.js?v=2';
 import { HISTORY_URL, nameKey, indexHistory, thaiDate } from './bbs-history.js?v=1';
 import { createLog } from './bbs-log.js?v=1';
+import { hedge } from './bbs-call.js?v=1';
 
 // URL /exec ของ Apps Script (apps-script/bbs.gs) — ว่างไว้ = เก็บในเครื่องนี้อย่างเดียว
 const API_URL = 'https://script.google.com/macros/s/AKfycbxGlbuYTL5_K8DZ7EIPT9P0NO5gef1od1f4WXzRvBPLbCvAPwST87Tl3hqtjMljY3Yx8w/exec';
@@ -78,7 +79,9 @@ function fail(text) {
 let forms = []; // [{ id, name, updated }]
 
 const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
-const call = async (body) => JSON.parse(await fetchProtectedText(API_URL, body));
+// Apps Script บางคำขอค้างไม่ตอบเลย: การอ่านยิงซ้ำคู่ขนานได้ ส่วนการบันทึกยิงครั้งเดียว ค้างแล้วให้ flush รวมข้อมูลและส่งใหม่
+const call = async (body, options) => JSON.parse(await hedge((signal) => fetchProtectedText(API_URL, body, { signal }),
+    body.action === 'save' ? { starts: [0], limit: 45000 } : options));
 
 // ===== ประวัติการใช้งาน (bbs-log.js) =====
 const activity = createLog({
@@ -109,9 +112,14 @@ async function openForm(id) {
     let saved = await idb('readonly', (s) => s.get('form:' + id)).catch(() => null);
     if (!saved || (info && info.updated > saved.updated)) {
         busy('กำลัง Pull ฟอร์มจาก Server');
-        const res = await call({ action: 'form', id });
-        saved = { buffer: fromBase64(res.data), name: res.name, updated: res.updated };
-        await idb('readwrite', (s) => s.put(saved, 'form:' + id)).catch(() => {});
+        try {
+            const res = await call({ action: 'form', id });
+            saved = { buffer: fromBase64(res.data), name: res.name, updated: res.updated };
+            await idb('readwrite', (s) => s.put(saved, 'form:' + id)).catch(() => {});
+        } catch (err) {
+            if (!saved) throw err;
+            console.warn('ใช้ฟอร์มที่เก็บไว้ในเครื่อง', err);
+        }
     }
     busy('กำลังอ่านรายชื่อรถจากฟอร์ม');
     await useTemplate(saved.buffer, saved.name);
@@ -206,8 +214,8 @@ let maxTimer = null;
 // ===== หลายเครื่องกรอกรายงานเดียวกัน: อ่านของบนชีตมารวมก่อนเสมอ (bbs-merge.js) ไม่เขียนทับ =====
 let seen = null; // ภาพจำของ report ใช้ดูว่าเครื่องนี้แก้อะไรไป
 
-async function fetchRemote(key) {
-    const res = await call({ action: 'load', key });
+async function fetchRemote(key, options) {
+    const res = await call({ action: 'load', key }, options);
     return res.doc ? JSON.parse(res.doc) : null;
 }
 
@@ -246,24 +254,28 @@ async function flush() {
         } catch (err) {
             if (!pending.has(key)) pending.set(key, doc);
             status('ข้อมูลยังอยู่ในเครื่อง จะ Push ใหม่อัตโนมัติ: ' + err.message, true, 'Push failed');
-            maxTimer ||= setTimeout(flush, MAX_WAIT_MS);
+            maxTimer ||= setTimeout(flush, err.timeout ? IDLE_MS : MAX_WAIT_MS);
         }
     }
 }
 
 // ดึงของที่คนอื่นกรอกเป็นระยะ และส่งกลับถ้าของเรามีอะไรที่บนชีตหายไป
 const PULL_MS = 30000;
+let pulling = false; // รอบก่อนยังไม่ตอบ ไม่ดึงซ้อน
 async function pull() {
-    if (!API_URL || !template || !report || document.visibilityState !== 'visible' || pending.size) return;
+    if (pulling || !API_URL || !template || !report || document.visibilityState !== 'visible' || pending.size) return;
     const { key } = report;
+    pulling = true;
     try {
-        const remote = await fetchRemote(key);
+        const remote = await fetchRemote(key, { starts: [0], limit: 25000 }); // ดึงเบื้องหลัง รอรอบหน้าได้ ไม่ยิงซ้ำ
         if (!remote || key !== report.key || pending.size) return;
         const merged = merge(report, remote);
         adopt(merged);
         if (!sameReport(merged, remote)) queue(key, JSON.stringify(merged));
     } catch (err) {
         console.warn('pull', err);
+    } finally {
+        pulling = false;
     }
 }
 setInterval(pull, PULL_MS);

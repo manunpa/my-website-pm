@@ -116,9 +116,10 @@ export async function doLogout() {
  * - Apps Script ตอบ {status:"error", error:"unauthorized"} ถ้า token ใช้ไม่ได้ → ขอ token ใหม่แล้วลองอีกครั้งเดียว
  * @param {string} url  URL /exec ของ Apps Script
  * @param {object} [extra]  ค่าอื่นที่ส่งไปพร้อม token (เช่น {kind:'map'} ของตัวนับโควตา Google Maps)
+ * @param {{ signal?: AbortSignal }} [options]  ใช้ยกเลิกคำขอที่ค้าง
  * @returns {Promise<string>} ข้อความ JSON ที่ได้
  */
-export async function fetchProtectedText(url, extra = {}) {
+export async function fetchProtectedText(url, extra = {}, { signal } = {}) {
   const user = auth.currentUser;
   if (!user) throw new Error("ยังไม่ได้เข้าสู่ระบบ");
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -128,7 +129,8 @@ export async function fetchProtectedText(url, extra = {}) {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ ...extra, idToken }),
       redirect: "follow",
-      cache: "no-store"
+      cache: "no-store",
+      signal
     });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const text = await res.text();

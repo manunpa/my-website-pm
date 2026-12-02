@@ -52,7 +52,22 @@ function doGet() {
 }
 
 // ===== ฟอร์มต้นแบบใน Drive =====
+// จำรหัสโฟลเดอร์ไว้ 6 ชั่วโมง ไม่ต้องไล่หาทุกครั้ง
 function folder_() {
+  const cache = CacheService.getScriptCache();
+  const id = cache.get('bbs_folder');
+  if (id) {
+    try {
+      const known = DriveApp.getFolderById(id);
+      if (!known.isTrashed()) return known;
+    } catch (err) {}
+  }
+  const found = findFolder_();
+  cache.put('bbs_folder', found.getId(), 21600);
+  return found;
+}
+
+function findFolder_() {
   // เทียบเฉพาะตัวอักษรอังกฤษ/ตัวเลข: อักขระแฝงที่มองไม่เห็น ช่องว่าง และตัวพิมพ์เล็กใหญ่ไม่มีผล
   // ชื่อโฟลเดอร์ใน Drive ซ้ำกันได้ จึงเก็บทุกอันที่ตรง
   const plain = function (text) { return String(text).replace(/[^A-Za-z0-9]/g, '').toLowerCase(); };
@@ -91,16 +106,23 @@ function formFiles_() {
   return list;
 }
 
-function listForms_() {
-  return formFiles_()
+// จำรายชื่อฟอร์มไว้ 1 นาที (แก้ไฟล์ใน Drive แล้วเว็บเห็นช้าสุด 1 นาที)
+function listForms_(fresh) {
+  const cache = CacheService.getScriptCache();
+  const hit = !fresh && cache.get('bbs_forms');
+  if (hit) return JSON.parse(hit);
+  const list = formFiles_()
     .map(function (f) { return { id: f.getId(), name: f.getName(), updated: f.getLastUpdated().getTime() }; })
     .sort(function (a, b) { return a.name.localeCompare(b.name); });
+  try { cache.put('bbs_forms', JSON.stringify(list), 60); } catch (err) {}
+  return list;
 }
 
 // ส่งเฉพาะไฟล์ที่อยู่ในโฟลเดอร์ฟอร์ม (กันการขอไฟล์อื่นใน Drive ด้วยรหัสไฟล์)
 function getForm_(id) {
-  const file = formFiles_().filter(function (f) { return f.getId() === id; })[0];
-  if (!file) throw new Error('ไม่พบฟอร์มนี้ในโฟลเดอร์');
+  const has = function (list) { return list.some(function (f) { return f.id === id; }); };
+  if (!has(listForms_()) && !has(listForms_(true))) throw new Error('ไม่พบฟอร์มนี้ในโฟลเดอร์');
+  const file = DriveApp.getFileById(id);
   return { status: 'success', name: file.getName(), updated: file.getLastUpdated().getTime(),
     data: Utilities.base64Encode(file.getBlob().getBytes()) };
 }
@@ -179,8 +201,21 @@ function writeRounds_(key, report) {
         r.note || ''].map(safe_));
     });
   });
-  // ลบจากล่างขึ้นบน ทีละช่วงที่ติดกัน
   const old = rowsOf_(sheet, key);
+  // แถวเดิมอยู่ติดกัน (ปกติเป็นแบบนี้): เหมือนเดิมไม่ต้องเขียน ต่างกันเขียนทับที่เดิม ไม่ลบแล้วสร้างใหม่ทั้งชุด
+  if (rows.length && old.length && old[old.length - 1] - old[0] === old.length - 1) {
+    const top = old[0];
+    const more = rows.length - old.length;
+    if (!more) {
+      const now = sheet.getRange(top, 1, rows.length, headers.length).getDisplayValues();
+      if (JSON.stringify(now) === JSON.stringify(rows)) return;
+    }
+    if (more > 0) sheet.insertRowsAfter(top + old.length - 1, more);
+    if (more < 0) sheet.deleteRows(top + rows.length, -more);
+    sheet.getRange(top, 1, rows.length, headers.length).setNumberFormat('@').setValues(rows);
+    return;
+  }
+  // ลบจากล่างขึ้นบน ทีละช่วงที่ติดกัน
   while (old.length) {
     let start = old.pop();
     let count = 1;
