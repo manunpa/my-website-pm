@@ -1243,6 +1243,15 @@ async function importPlans(files, ready) {
     note('นำเข้า', 'เปิดไฟล์แผนงาน', { detail: [...files].map((f) => f.name).join(', ') });
     const mine = new Map(report.vehicles.map((v) => [keyOfCar(v.scc), v]));
     if (template.rsc) matchCrews(vehicles, mine);
+    else {
+        // เบอร์รถในแผนไม่ตรงกับฟอร์ม (พิมพ์ผิด/เปลี่ยนรูปแบบ) แต่ทะเบียนตรง = คันเดียวกัน
+        const plateKey = (p) => String(p || '').split('/')[0].replace(/\D/g, '');
+        const byPlate = new Map(report.vehicles.filter((v) => plateKey(v.plate).length >= 6).map((v) => [plateKey(v.plate), v]));
+        for (const [no, item] of vehicles) {
+            const same = !mine.has(no) && byPlate.get(plateKey(item.plate));
+            if (same && ![...mine.values()].some((v) => v === same && vehicles.has(keyOfCar(v.scc)))) mine.set(no, same);
+        }
+    }
     // รถในแผนที่ยังไม่มีในรายงาน (รถย้ายเข้าใหม่ หรือฟอร์มกลาง) สร้างเพิ่มให้ ทะเบียนค้นจากฟอร์มอื่นใน Drive
     const created = new Set();
     if ([...vehicles.keys()].some((no) => !mine.has(no))) {
