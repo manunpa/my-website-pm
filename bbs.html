@@ -91,6 +91,9 @@ body.dropping::after{content:'วางไฟล์แผนงานที่�
 .hide{align-self:center;display:inline-flex;padding:3px;color:var(--mute);cursor:pointer;border-radius:5px}
 .hide:hover{color:var(--ink)}
 .hide svg{width:15px;height:15px}
+.carlabel{align-self:center;max-width:100%;padding:0 8px;font-size:13px;font-weight:600;color:var(--c,var(--ink));border:1px solid currentColor;border-radius:6px;background:var(--panel);overflow-wrap:anywhere}
+.carlabel.dtc{--c:#b45309}.carlabel.pms{--c:#7c3aed}.carlabel.fms{--c:#1d5fc4}
+[data-theme=dark] .carlabel.dtc{--c:#f5a65b}[data-theme=dark] .carlabel.pms{--c:#bda4ff}[data-theme=dark] .carlabel.fms{--c:#7fb2ff}
 .row.none .tally{color:var(--no);font-weight:600}
 .logs{display:block;border-top:1px solid var(--line)}
 .log{display:grid;grid-template-columns:160px minmax(0,1fr) 110px;gap:12px;padding:6px 12px;font-size:14px;align-items:start}
@@ -376,6 +379,6 @@ dialog em{font-style:normal;color:var(--no)}
   });
 })();
 </script>
-<script type="module" src="./bbs.js?v=89"></script>
+<script type="module" src="./bbs.js?v=90"></script>
 </body>
 </html>

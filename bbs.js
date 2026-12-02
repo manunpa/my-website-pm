@@ -734,6 +734,64 @@ function hideToggle(v) {
     return node;
 }
 
+// ข้อความประจำรถ: กำหนดตายตัวที่นี่ แสดงบนหัวการ์ดหน้าเว็บอย่างเดียว ไม่เก็บในรายงาน
+// รูปแบบ: 'เบอร์รถ': 'ข้อความ',
+const CAR_LABELS = {
+    'SCC6720': 'DTC',
+    'SCC422': 'PMS',
+    'SCC424': 'PMS',
+    'SCC9821': 'PMS',
+    'SCC9822': 'PMS',
+    // ฟอร์ม SRC คันที่เหลือ (รถใหม่ที่ไม่อยู่ในรายการ = ว่าง)
+    'SCC6707': 'FMS',
+    'SCC6708': 'FMS',
+    'SCC7801': 'FMS',
+    'SCC7802': 'FMS',
+    'SCC7803': 'FMS',
+    'SCC7804': 'FMS',
+    'SCC7805': 'FMS',
+    'SCC7806': 'FMS',
+    'SCC7808': 'FMS',
+    'SCC7810': 'FMS',
+    'SCC7811': 'FMS',
+    'SCC7812': 'FMS',
+    'SCC7813': 'FMS',
+    'SCC7815': 'FMS',
+    'SCC7816': 'FMS',
+    'SCC9708': 'FMS',
+    'SCC9714': 'FMS',
+    'SCC9715': 'FMS',
+    'SCC9729': 'FMS',
+    'SCC9732': 'FMS',
+    'SCC9737': 'FMS',
+    'SCC9738': 'FMS',
+    'SCC9815': 'FMS',
+    // ฟอร์ม LLK
+    'SCC6715': 'DTC',
+    'SCC6719': 'DTC',
+    'SCC432': 'PMS',
+    'SCC9352': 'PMS',
+    'SCC9721': 'PMS',
+    'SCC9820': 'PMS',
+    'SCC6710': 'FMS',
+    'SCC6801': 'FMS',
+    'SCC7817': 'FMS',
+    'SCC9723': 'FMS',
+    'SCC9725': 'FMS',
+    'SCC9726': 'FMS',
+    'SCC9733': 'FMS',
+    'SCC9734': 'FMS',
+    'SCC9809': 'FMS',
+    'SCC9811': 'FMS',
+    'SCC9823': 'FMS',
+    'SCC9824': 'FMS',
+};
+
+function carLabel(v) {
+    const text = CAR_LABELS[baseCar(v.scc)];
+    return text ? el('span', { className: 'carlabel ' + text.toLowerCase(), textContent: text }) : null;
+}
+
 // ===== หน้ารวม: รถละกล่อง หัว (รถ/คนขับ) → ปลายทาง → รอบที่ตรวจ =====
 function vehicleRow(v) {
     return el('button', { type: 'button', className: 'row' + (v.rounds.length ? '' : ' none'), onclick: () => openVehicle(v.scc) },
@@ -742,6 +800,7 @@ function vehicleRow(v) {
             v.plate ? el('span', { className: 'plate', textContent: v.plate }) : null,
             who(v.driver),
             v.changes?.length ? el('span', { className: 'changed', textContent: 'แผนเปลี่ยน' }) : null,
+            carLabel(v),
             el('span', { className: 'tally', textContent: v.rounds.length ? 'ตรวจ ' + v.rounds.length + ' รอบ' : 'ยังไม่ตรวจ' }),
             hideToggle(v)),
         v.driver2 ? el('span', { className: 'mute second' }, 'พขร.2 ' + v.driver2, historyBadge(v.driver2)) : null,
@@ -810,6 +869,7 @@ function hourlyRow(v) {
             riskTag(v.driver),
             dutyTag(v, 1),
             v.changes?.length ? el('span', { className: 'changed', textContent: 'แผนเปลี่ยน' }) : null,
+            carLabel(v),
             el('span', { className: 'tally', textContent: v.rounds.length ? 'ตรวจ ' + v.rounds.length + ' ช่อง' : 'ยังไม่ตรวจ' }),
             hideToggle(v)),
         v.remark ? el('div', { className: 'jobs' }, el('em', { textContent: v.remark })) : null,
