@@ -520,8 +520,17 @@ export async function readPlans(files, date, shift) {
             else if (has(header, /ชื่อพขร/) || has(header, /^รหัสพขร/)) {
                 // ชีตเดียวมี 2 ตาราง: บนสุด = กะกลางคืน, ล่างสุด = กะกลางวัน (ถ้ามีตารางเดียวใช้กับทุกกะ)
                 const heads = rows.filter((r) => has(r, /^เบอร์รถ$/) && (has(r, /ชื่อพขร/) || has(r, /^รหัสพขร/)));
-                const at = heads.length > 1 ? (shift === 'night' ? 0 : 1) : 0;
-                problem = readConfirm(rows, heads[at] || header, shift, add, moved, heads[at + 1]?.n);
+                // ป้ายเหนือตาราง (2 แถว) บอกกะ: "งาน เช้า" = กลางวัน, "ดึก/เย็น" = กลางคืน ("งาน เข้า" ไม่นับ)
+                const label = (h) => rows.filter((r) => r.n >= h.n - 2 && r.n < h.n).flatMap((r) => [...r.cells.values()]).join(' ');
+                const kind = (h) => (/เช้า|กลางวัน/.test(label(h)) ? 'day' : /ดึก|เย็น|กลางคืน/.test(label(h)) ? 'night' : '');
+                const mine = heads.filter((h) => kind(h) === shift);
+                const free = heads.filter((h) => !kind(h));
+                // ไม่มีป้าย: ตารางบน = กลางคืน ตารางล่าง = กลางวัน (ตาม Confirm fleet)
+                const byPlace = heads.length > 1 ? [heads[shift === 'night' ? 0 : 1]] : heads;
+                const use = mine.length ? mine : free.length < heads.length ? free : byPlace;
+                for (const h of use.length ? use : [header]) {
+                    problem ||= readConfirm(rows, h, shift, add, moved, heads[heads.indexOf(h) + 1]?.n);
+                }
             }
             else readShell(rows, header, shift, add);
             if (problem) say(problem);
