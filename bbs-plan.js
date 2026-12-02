@@ -311,6 +311,19 @@ function readJourney(rows, header, shift, add, moved) {
     const cols = { scc: nth(/^SCC$/), driver: nth(/^พขร/) || nth(/^รหัส\s*พขร/), cust: nth(/^ลูกค้า/), ship: nth(/^Shipment/i),
         trip: nth(/^Trip$/i), status: nth(/^สถานะ$/), rest: nth(/^สถานะวันหยุด$/) };
     const llk = [...header.cells.values()].includes('วันทำงาน');
+    // หาหัวคอลัมน์ไม่เจอ (เบอร์รถ/พขร./ลูกค้า) ให้ดูแพทเทินข้อมูล: คอลัมน์ที่มีข้อมูลแบบนั้นมากสุดในครึ่งของกะนี้
+    const bodyRows = rows.filter((r) => r.n > header.n);
+    const maxCol = Math.max(0, ...bodyRows.flatMap((r) => [...r.cells.keys()]));
+    const half = [...header.cells].filter(([, t]) => t === 'SCC').map(([c]) => c)[1] || Math.ceil(maxCol / 2) + 1;
+    const span = shift === 'night' ? [half - 1, maxCol] : [1, half - 2];
+    const guess = (test) => {
+        const count = new Map();
+        for (const r of bodyRows) for (const [c, t] of r.cells) if (c >= span[0] && c <= span[1] && test(t)) count.set(c, (count.get(c) || 0) + 1);
+        return [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
+    };
+    cols.scc ??= guess((t) => !!vehicleNo(t) && /^(SCC\s*)?\d{3,4}$/i.test(t.trim()));
+    cols.driver ??= guess(isName);
+    cols.cust ??= guess((t) => CUSTOMER.test(t));
     // ช่วงคอลัมน์ของกะนี้ (ไม่ให้ไปหยิบของอีกกะหรือคอลัมน์สรุป)
     const sccCols = [...header.cells].filter(([, t]) => t === 'SCC').map(([c]) => c);
     const total = [...header.cells].find(([, t]) => /^จำนวนเที่ยว/.test(t))?.[0];
@@ -358,7 +371,9 @@ function readJourney(rows, header, shift, add, moved) {
             ship = foundShip.value;
             // LLK: แถวไม่มีเลข Trip และไม่มี Shipment คือข้อความบอกสถานะรถ (จอดซ่อม ฯลฯ) ไม่ใช่งาน
             const trip = [cols.trip, cols.trip - 1, cols.trip + 1].some((c) => /^\d{1,2}$/.test(row.cells.get(c) || ''));
-            if (!trip && !ship) continue;
+            // (แผนบางวันไม่กรอก Trip/Shipment แต่ชื่อเป็นนิติบุคคล/ปั๊ม ถือเป็นงาน)
+            const named = [cols.cust, cols.ship].some((c) => CUSTOMER.test(row.cells.get(c) || ''));
+            if (!trip && !ship && !named) continue;
             // ชื่อลูกค้าอยู่ใต้ "ลูกค้า" หรือ "Shipment" (ฝั่งกลางคืน) ได้ทั้งคู่
             const found = pick(row, [cols.cust, cols.ship], isText, knownCustomer, range);
             cust = found.value;
