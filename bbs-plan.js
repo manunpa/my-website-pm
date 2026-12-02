@@ -38,24 +38,34 @@ function headerDate(rows) {
 }
 
 // ชีตของวันที่เลือก (ตั้งชื่อตามวันที่ เช่น "25", "25.", "25-11")
-async function daySheet(buffer, day) {
+async function daySheet(buffer, day, date) {
     const book = await openBook(buffer);
     const workbook = await book.read('xl/workbook.xml');
     const rels = await book.read('xl/_rels/workbook.xml.rels');
     const targets = Object.fromEntries(Array.from(rels.getElementsByTagName('Relationship'))
         .map((r) => [r.getAttribute('Id'), 'xl/' + r.getAttribute('Target').replace(/^\/?(xl\/)?/, '')]));
-    const sheet = els(workbook, 'sheet').find((s) => {
+    const visible = els(workbook, 'sheet').filter((s) => s.getAttribute('state') !== 'hidden');
+    const load = async (sheet) => {
+        const doc = await book.read(targets[sheet.getAttribute('r:id')]);
+        return els(doc, 'row').map((row) => ({
+            n: rowNum(row),
+            cells: new Map(els(row, 'c')
+                .map((c) => [colNum(colOf(c)), book.value(c).replace(/\s+/g, ' ').trim()])
+                .filter(([, text]) => text))
+        }));
+    };
+    const named = visible.find((s) => {
         const m = /^\s*0?(\d{1,2})\s*([.\-_]\s*\d{0,2})?\s*$/.exec(s.getAttribute('name'));
-        return s.getAttribute('state') !== 'hidden' && m && Number(m[1]) === day;
+        return m && Number(m[1]) === day;
     });
-    if (!sheet) return null;
-    const doc = await book.read(targets[sheet.getAttribute('r:id')]);
-    return els(doc, 'row').map((row) => ({
-        n: rowNum(row),
-        cells: new Map(els(row, 'c')
-            .map((c) => [colNum(colOf(c)), book.value(c).replace(/\s+/g, ' ').trim()])
-            .filter(([, text]) => text))
-    }));
+    if (named) return load(named);
+    // ชื่อชีตไม่ตรง (เช่น งานเข้าวันที่ 1 ธ.ค. อยู่ในชีต "30" ของไฟล์เดือน พ.ย.): หาชีตที่หัวชีตเขียนวันที่ตรง
+    for (const sheet of visible) {
+        if (!/^\s*\d{1,2}\s*([.\-_]\s*\d{0,2})?\s*$/.test(sheet.getAttribute('name'))) continue;
+        const rows = await load(sheet);
+        if (date && headerDate(rows) === date) return rows;
+    }
+    return null;
 }
 
 // ===== ไฟล์ .ods: อ่านชีต "วัน_เดือน" ให้ได้แถวรูปเดียวกับ daySheet =====
@@ -370,45 +380,55 @@ function readJourney(rows, header, shift, add, moved) {
 }
 
 // ===== Confirm fleet SRC (อ่านได้ทุกกะ): กลุ่มคอลัมน์ พขร./ลูกค้า/NOM มี 2 ชุด =====
-function readConfirm(rows, header, shift, add, moved) {
+function readConfirm(rows, header, shift, add, moved, end = Infinity) {
     const cols = (re) => [...header.cells].filter(([, t]) => re.test(t)).map(([c]) => c);
     const [scc] = cols(/เบอร์รถ/);
-    const drivers = cols(/ชื่อพขร/);
+    const names = cols(/ชื่อพขร/);
     const custs = cols(/^ลูกค้า/);
     const noms = cols(/^NOM/i);
     const [risk] = cols(/risk/i);
     const [plate] = cols(/^ทะเบียน/);
     const codes = cols(/^รหัสพขร/);
-    const body = rows.filter((r) => r.n > header.n);
+    // แต่ละกลุ่ม = ช่วงคอลัมน์ที่เริ่มที่ รหัสพขร. (หัวตารางบางไฟล์ไม่มีคำว่า ชื่อพขร ในกลุ่มแรก และ NOM มีแค่กลุ่มที่ 2)
+    const starts = codes.length ? codes : names.map((c) => c - 1);
+    const groups = starts.map((start, i) => {
+        const stop = (starts[i + 1] ?? Infinity) - 1;
+        const within = (list) => list.find((c) => c > start && c <= stop);
+        const name = within(names) ?? start + 1;
+        const cust = within(custs);
+        return { start, name, cust, nom: within(noms), stop: Math.min(stop, (within(noms) ?? cust ?? name) + 1) };
+    });
+    const body = rows.filter((r) => r.n > header.n && r.n < end);
     const nomShape = /^\d{6}(\s*[\/,]\s*\d{6})*$/;
     const knownNom = sameKind(columnValues(body, noms), nomShape);
     const knownCustomer = likeCustomer(columnValues(body, custs));
     for (const row of body) {
         const no = carNo(row, scc, moved);
         if (!no) continue;
-        drivers.forEach((c, i) => {
-            const range = [codes[i] || c - 1, noms[i] || custs[i] + 1]; // กลุ่มคอลัมน์ พขร. ชุดนี้
-            const name = pick(row, [c], isName, isName, range);
+        for (const g of groups) {
+            const range = [g.start, g.stop]; // กลุ่มคอลัมน์ พขร. ชุดนี้
+            const name = pick(row, [g.name], isName, isName, range);
             const driver = name.value;
             // NOM ผิดช่องต้องขึ้นต้นเหมือนเลข NOM อื่นในไฟล์ กันหยิบเลขในหมายเหตุ
-            const number = pick(row, [noms[i]], (t) => nomShape.test(t), knownNom, [range[0], range[1] + 1]);
-            const nom = number.value || row.cells.get(noms[i]) || '';
-            let place = pick(row, [custs[i]], isText, knownCustomer, range);
+            const number = g.nom === undefined ? { value: '' }
+                : pick(row, [g.nom], (t) => nomShape.test(t), knownNom, [range[0], range[1] + 1]);
+            const nom = number.value || (g.nom === undefined ? '' : row.cells.get(g.nom) || '');
+            let place = g.cust === undefined ? { value: '' } : pick(row, [g.cust], isText, knownCustomer, range);
             // ชื่อกับลูกค้าใส่สลับช่องกัน: ข้อความในช่องชื่อคือลูกค้า
-            if (!place.value && name.moved && name.col === custs[i] && isText(row.cells.get(c))) place = { value: row.cells.get(c), moved: true };
-            const names = place.value.split(/\/+/).map((s) => s.trim()).filter(Boolean);
+            if (!place.value && name.moved && name.col === g.cust && isText(row.cells.get(g.name))) place = { value: row.cells.get(g.name), moved: true };
+            const places = place.value.split(/\/+/).map((s) => s.trim()).filter(Boolean);
             if (name.moved) moved(no, 'พขร.');
             if (number.moved) moved(no, 'NOM');
             if (place.moved) moved(no, 'ลูกค้า');
-            if (!DRIVER.test(driver) && !names.length && !nom) return;
+            if (!DRIVER.test(driver) && !places.length && !nom) continue;
             add(no, {
                 plate: (row.cells.get(plate) || '').split('/')[0].trim(),
                 driver: DRIVER.test(driver) ? driver : '',
                 riskIfEmpty: (row.cells.get(risk) || '').charAt(0).toUpperCase(),
                 // NOM มี 1 เลขต่อแถว ใส่ที่งานแรก
-                trips: names.length ? names.map((cust, n) => ({ ship: n ? '' : nom, cust })) : nom ? [{ ship: nom, cust: '' }] : []
+                trips: places.length ? places.map((cust, n) => ({ ship: n ? '' : nom, cust })) : nom ? [{ ship: nom, cust: '' }] : []
             });
-        });
+        }
     }
     return '';
 }
@@ -456,7 +476,7 @@ export async function readPlans(files, date, shift) {
         try {
             const buffer = await file.arrayBuffer();
             const [day, month2] = [Number(date.slice(8)), Number(date.slice(5, 7))];
-            const rows = /\.ods$/i.test(file.name) ? await odsSheet(buffer, day, month2) : await daySheet(buffer, day);
+            const rows = /\.ods$/i.test(file.name) ? await odsSheet(buffer, day, month2) : await daySheet(buffer, day, date);
             if (!rows) { say('ไม่มีชีตของวันที่ ' + day + (/\.ods$/i.test(file.name) ? '/' + month2 : '')); continue; }
             const dispatchHead = rows.slice(0, 8).find(isDispatch);
             if (dispatchHead) {
@@ -489,7 +509,12 @@ export async function readPlans(files, date, shift) {
             if (journey) readJourney(rows, journey, shift, add, moved);
             else if (has(header, /^Reg\.?\s*Truck$/i)) readNpm(rows, header, add);
             else if (has(header, /^SCC$/)) readDaily(rows, header, shift, add);
-            else if (has(header, /ชื่อพขร/)) problem = readConfirm(rows, header, shift, add, moved);
+            else if (has(header, /ชื่อพขร/) || has(header, /^รหัสพขร/)) {
+                // ชีตเดียวมี 2 ตาราง: บนสุด = กะกลางคืน, ล่างสุด = กะกลางวัน (ถ้ามีตารางเดียวใช้กับทุกกะ)
+                const heads = rows.filter((r) => has(r, /^เบอร์รถ$/) && (has(r, /ชื่อพขร/) || has(r, /^รหัสพขร/)));
+                const at = heads.length > 1 ? (shift === 'night' ? 0 : 1) : 0;
+                problem = readConfirm(rows, heads[at] || header, shift, add, moved, heads[at + 1]?.n);
+            }
             else readShell(rows, header, shift, add);
             if (problem) say(problem);
             else if (vehicles.size === before && !journey && !has(header, /^Reg/i)) say('ไม่พบรถใหม่ของกะนี้');
