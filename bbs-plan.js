@@ -70,6 +70,8 @@ async function daySheet(buffer, day, date) {
         seen.push(sheet.getAttribute('name') + '=' + (headerDate(rows).split('-').reverse().slice(0, 2).join('/') || '?'));
     }
     if (byName) byName.seen = seen.join(' ');
+    // ไฟล์ที่ทำเฉพาะวันนั้น มีชีตเดียว ชื่ออะไรก็ได้ (เช่น Sheet1): ใช้ชีตนั้น แล้วให้หัวชีตตัดสินวันที่
+    if (!byName && visible.length === 1) return load(visible[0]);
     return byName;
 }
 
