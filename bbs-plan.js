@@ -369,9 +369,8 @@ function readJourney(rows, header, shift, add, moved) {
     }
 }
 
-// ===== Confirm fleet SRC (งานเย็น = กะกลางคืน): กลุ่มคอลัมน์ พขร./ลูกค้า/NOM มี 2 ชุด =====
+// ===== Confirm fleet SRC (อ่านได้ทุกกะ): กลุ่มคอลัมน์ พขร./ลูกค้า/NOM มี 2 ชุด =====
 function readConfirm(rows, header, shift, add, moved) {
-    if (shift !== 'night') return 'เป็นแผนงานเย็น ใช้กับกะกลางคืนเท่านั้น';
     const cols = (re) => [...header.cells].filter(([, t]) => re.test(t)).map(([c]) => c);
     const [scc] = cols(/เบอร์รถ/);
     const drivers = cols(/ชื่อพขร/);
