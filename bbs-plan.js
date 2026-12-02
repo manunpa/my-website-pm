@@ -58,14 +58,16 @@ async function daySheet(buffer, day, date) {
         const m = /^\s*0?(\d{1,2})\s*([.\-_]\s*\d{0,2})?\s*$/.exec(s.getAttribute('name'));
         return m && Number(m[1]) === day;
     });
-    if (named) return load(named);
+    const byName = named ? await load(named) : null;
+    // ชีตชื่อตรงแต่หัวชีตเป็นวันอื่น (เช่น ชีต "2" ของเดือน พ.ย.): ลองหาชีตที่หัวชีตตรงวันที่เลือกก่อน
+    if (byName && (!date || !headerDate(byName) || headerDate(byName) === date)) return byName;
     // ชื่อชีตไม่ตรง (เช่น งานเข้าวันที่ 1 ธ.ค. อยู่ในชีต "30" ของไฟล์เดือน พ.ย.): หาชีตที่หัวชีตเขียนวันที่ตรง
     for (const sheet of visible) {
-        if (!/^\s*\d{1,2}\s*([.\-_]\s*\d{0,2})?\s*$/.test(sheet.getAttribute('name'))) continue;
+        if (sheet === named || !/^\s*\d{1,2}\s*([.\-_]\s*\d{0,2})?\s*$/.test(sheet.getAttribute('name'))) continue;
         const rows = await load(sheet);
         if (date && headerDate(rows) === date) return rows;
     }
-    return null;
+    return byName;
 }
 
 // ===== ไฟล์ .ods: อ่านชีต "วัน_เดือน" ให้ได้แถวรูปเดียวกับ daySheet =====
