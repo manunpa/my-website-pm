@@ -622,7 +622,8 @@ function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
             const tip = [rsc && r.detail, brp && r.note].filter(Boolean).join('\n');
             if (tip) comments.push({ ref: col + rowNum(rows[at + 1]), text: tip });
         }
-        setCell(doc, rsc ? top : rows[0], noteCol, notes.join(' / '));
+        // NPM-BRP: หมายเหตุอยู่ในคอมเมนต์ของช่องแล้ว ไม่ต้องซ้ำท้ายตาราง
+        if (!(brp && !rsc)) setCell(doc, rsc ? top : rows[0], noteCol, notes.join(' / '));
     });
 
     if (rsc) {
@@ -648,8 +649,52 @@ function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
 
 const escapeXml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+/** เพิ่มคอมเมนต์ต่อท้ายไฟล์คอมเมนต์/วาดรูปเดิมของชีต คืน false ถ้าชีตไม่มีของเดิม (ให้ใช้วิธีสร้างใหม่) */
+async function appendComments(book, path, list) {
+    const relsPath = path.replace(/([^/]+)$/, '_rels/$1.rels');
+    const rels = (await book.zip.file(relsPath)?.async('string')) || '';
+    const target = (kind) => {
+        const tag = [...rels.matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0]).find((t) => new RegExp('/' + kind + '"').test(t));
+        const to = tag && /Target="([^"]+)"/.exec(tag)?.[1];
+        if (!to) return '';
+        const parts = (to.startsWith('/') ? to.slice(1) : path.replace(/[^/]+$/, '') + to).split('/');
+        const out = [];
+        for (const p of parts) p === '..' ? out.pop() : out.push(p);
+        return out.join('/');
+    };
+    const commentsPath = target('comments');
+    const vmlPath = target('vmlDrawing');
+    const commentsFile = commentsPath && book.zip.file(commentsPath);
+    const vmlFile = vmlPath && book.zip.file(vmlPath);
+    if (!commentsFile || !vmlFile) return false;
+    let xml = await commentsFile.async('string');
+    let vml = await vmlFile.async('string');
+    if (!/<\/commentList>/.test(xml) || !/<\/xml>\s*$/.test(vml)) return false;
+    const taken = new Set([...xml.matchAll(/<comment\b[^>]*\bref="([A-Z]+\d+)"/g)].map((m) => m[1]));
+    const fresh = list.filter((c) => !taken.has(c.ref));
+    if (!fresh.length) return true;
+    // ผู้เขียน BBS ต่อท้ายรายชื่อเดิม (ของเดิมอาจเป็น <author/> ว่าง)
+    const count = (xml.match(/<author\b/g) || []).length;
+    if (/<authors\s*\/>/.test(xml)) xml = xml.replace(/<authors\s*\/>/, '<authors></authors>');
+    xml = xml.replace('</authors>', '<author>BBS</author></authors>');
+    xml = xml.replace('</commentList>', fresh.map((c) => '<comment ref="' + c.ref + '" authorId="' + count + '"><text><t xml:space="preserve">' +
+        escapeXml(c.text) + '</t></text></comment>').join('') + '</commentList>');
+    let id = Math.max(1024, ...[...vml.matchAll(/_x0000_s(\d+)/g)].map((m) => Number(m[1])));
+    const shapes = fresh.map((c) => {
+        const [, col, line] = /^([A-Z]+)(\d+)$/.exec(c.ref);
+        return '<v:shape id="_x0000_s' + ++id + '" type="#_x0000_t202" style="position:absolute;width:160pt;height:48pt;visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">' +
+            '<v:textbox/><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:AutoFill>False</x:AutoFill>' +
+            '<x:Row>' + (Number(line) - 1) + '</x:Row><x:Column>' + (colNum(col) - 1) + '</x:Column></x:ClientData></v:shape>';
+    }).join('');
+    book.zip.file(commentsPath, xml);
+    book.zip.file(vmlPath, vml.replace(/<\/xml>\s*$/, shapes + '</xml>'));
+    return true;
+}
+
 // ใส่คอมเมนต์ลงชีต (แทนของเดิมของชีตนั้น): ไฟล์ comments + vmlDrawing + ความสัมพันธ์ + ชนิดไฟล์
-async function writeComments(book, path, doc, list) {
+async function writeComments(book, path, doc, list, merge = false) {
+    // ชีตที่มีคอมเมนต์ของต้นแบบอยู่แล้ว (เช่น NPM-BRP): เพิ่มต่อท้ายของเดิม ไม่เขียนทับ
+    if (merge && list.length && await appendComments(book, path, list)) return;
     const relsPath = path.replace(/([^/]+)$/, '_rels/$1.rels');
     let rels = (await book.zip.file(relsPath)?.async('string')) ||
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
@@ -748,7 +793,8 @@ export async function buildHourly(buffer, report, { prior } = {}) {
     const styles = await book.read('xl/styles.xml');
     const rsc = !!sheet.blocks[0].head;
     const comments = fill(book, sheet.doc, sheet.layout, sheet.blocks, report, painter(book, sheet.doc, styles), nameColumn(sheet), plainer(styles));
-    if (rsc || comments.length) await writeComments(book, sheet.path, sheet.doc, comments);
+    const brp = !rsc && /^NPM-BRP/i.test(report.unitTitle || '');
+    if (rsc || comments.length) await writeComments(book, sheet.path, sheet.doc, comments, brp);
     book.zip.file('xl/styles.xml', new XMLSerializer().serializeToString(styles));
     // ฟอร์มที่แยกมาจากไฟล์อื่นมีรายการเลือกที่ลิงก์เสีย (#REF!) ติดมา ทำให้ Excel เปิดไฟล์ไม่ได้
     const xml = new XMLSerializer().serializeToString(sheet.doc)
