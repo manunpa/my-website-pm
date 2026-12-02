@@ -62,11 +62,14 @@ async function daySheet(buffer, day, date) {
     // ชีตชื่อตรงแต่หัวชีตเป็นวันอื่น (เช่น ชีต "2" ของเดือน พ.ย.): ลองหาชีตที่หัวชีตตรงวันที่เลือกก่อน
     if (byName && (!date || !headerDate(byName) || headerDate(byName) === date)) return byName;
     // ชื่อชีตไม่ตรง (เช่น งานเข้าวันที่ 1 ธ.ค. อยู่ในชีต "30" ของไฟล์เดือน พ.ย.): หาชีตที่หัวชีตเขียนวันที่ตรง
+    const seen = [];
     for (const sheet of visible) {
         if (sheet === named || !/^\s*\d{1,2}\s*([.\-_]\s*\d{0,2})?\s*$/.test(sheet.getAttribute('name'))) continue;
         const rows = await load(sheet);
         if (date && headerDate(rows) === date) return rows;
+        seen.push(sheet.getAttribute('name') + '=' + (headerDate(rows).split('-').reverse().slice(0, 2).join('/') || '?'));
     }
+    if (byName) byName.seen = seen.join(' ');
     return byName;
 }
 
@@ -501,6 +504,7 @@ export async function readPlans(files, date, shift) {
             if (journey && !month && !written) say('ชื่อไฟล์ไม่บอกเดือน/ปี ตรวจสอบว่าเป็นแผนของเดือนนี้');
             if (found !== date) {
                 say(found ? 'หัวชีตเป็นวันที่ ' + found.split('-').reverse().join('/') + ' ไม่ใช่ ' + want + ' จึงไม่ดึง'
+                    + (rows.seen ? ' (ไม่พบชีตอื่นที่หัวชีตเป็น ' + want + ' ชีต=วันในหัวชีต: ' + rows.seen + ')' : '')
                     : 'หาวันที่ในหัวชีตไม่เจอ จึงไม่ดึง');
                 continue;
             }
