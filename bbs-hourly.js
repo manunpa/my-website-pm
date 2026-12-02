@@ -507,7 +507,7 @@ function plainer(styles) {
 
 function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
     const rsc = !!blocks[0].head;
-    const brp = /^NPM-BRP/i.test(report.unitTitle || ''); // หมายเหตุเป็นคอมเมนต์ช่อง: เฉพาะฟอร์ม NPM-BRP
+    const brp = /^NPM-BRP/i.test(report.tab || ''); // หมายเหตุเป็นคอมเมนต์ช่อง: เฉพาะฟอร์ม NPM-BRP
     const comments = []; // สถานที่ของแต่ละช่อง (ฟอร์ม RSC ใส่เป็นคอมเมนต์)
     const data = new Map(report.vehicles.map((v) => [v.scc, v]));
     const have = new Set(blocks.map((b) => b.plate));
@@ -793,7 +793,7 @@ export async function buildHourly(buffer, report, { prior } = {}) {
     const styles = await book.read('xl/styles.xml');
     const rsc = !!sheet.blocks[0].head;
     const comments = fill(book, sheet.doc, sheet.layout, sheet.blocks, report, painter(book, sheet.doc, styles), nameColumn(sheet), plainer(styles));
-    const brp = !rsc && /^NPM-BRP/i.test(report.unitTitle || '');
+    const brp = !rsc && /^NPM-BRP/i.test(report.tab || '');
     if (rsc || comments.length) await writeComments(book, sheet.path, sheet.doc, comments, brp);
     book.zip.file('xl/styles.xml', new XMLSerializer().serializeToString(styles));
     // ฟอร์มที่แยกมาจากไฟล์อื่นมีรายการเลือกที่ลิงก์เสีย (#REF!) ติดมา ทำให้ Excel เปิดไฟล์ไม่ได้
