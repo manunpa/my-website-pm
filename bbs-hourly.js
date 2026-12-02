@@ -487,6 +487,15 @@ function plainer(styles) {
             fonts.setAttribute('count', String(fontCount));
             xf.setAttribute('fontId', String(fontCount - 1));
             xf.setAttribute('applyFont', '1');
+            // ห้ามตัดบรรทัดในช่อง ไม่งั้น Excel ออนไลน์ปรับความสูงแถวเองตอนวาง
+            let align = els(xf, 'alignment')[0];
+            if (!align) {
+                align = styles.createElementNS(NS, 'alignment');
+                xf.insertBefore(align, xf.firstChild);
+            }
+            align.setAttribute('wrapText', '0');
+            align.removeAttribute('shrinkToFit');
+            xf.setAttribute('applyAlignment', '1');
             cellXfs.appendChild(xf);
             const count = els(cellXfs, 'xf').length;
             cellXfs.setAttribute('count', String(count));
@@ -578,6 +587,8 @@ function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
                     setCell(doc, slots[i], layout.route, name);
                     const cell = cellAt(slots[i], layout.route);
                     if (cell) plain(cell);
+                    // ล็อกความสูงแถวเดิม ไม่ให้ปรับเองตอนวางใน Excel ออนไลน์
+                    if (slots[i].getAttribute('ht')) slots[i].setAttribute('customHeight', '1');
                 });
             }
         }
