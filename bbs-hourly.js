@@ -507,6 +507,7 @@ function plainer(styles) {
 
 function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
     const rsc = !!blocks[0].head;
+    const brp = /^NPM-BRP/i.test(report.unitTitle || ''); // หมายเหตุเป็นคอมเมนต์ช่อง: เฉพาะฟอร์ม NPM-BRP
     const comments = []; // สถานที่ของแต่ละช่อง (ฟอร์ม RSC ใส่เป็นคอมเมนต์)
     const data = new Map(report.vehicles.map((v) => [v.scc, v]));
     const have = new Set(blocks.map((b) => b.plate));
@@ -617,7 +618,9 @@ function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
             if (before.get(rowNum(rows[at + 1]) + col) !== (r.place || '')) paint(cellAt(rows[at + 1], col), r.place || '', r.group, r.color);
             const text = r.note && r.hour + ' น. ' + r.note;
             if (text && !String(v.abnormal || '').includes(text)) notes.push(text);
-            if (rsc && r.detail) comments.push({ ref: col + rowNum(rows[at + 1]), text: r.detail });
+            // คอมเมนต์ของช่องนั้น: รายละเอียด (ฟอร์ม RSC ตามเดิม) + หมายเหตุที่พิมพ์ในช่องนั้น (เฉพาะ NPM-BRP) หมายเหตุท้ายตารางยังคงใส่ตามเดิม
+            const tip = [rsc && r.detail, brp && r.note].filter(Boolean).join('\n');
+            if (tip) comments.push({ ref: col + rowNum(rows[at + 1]), text: tip });
         }
         setCell(doc, rsc ? top : rows[0], noteCol, notes.join(' / '));
     });
@@ -745,7 +748,7 @@ export async function buildHourly(buffer, report, { prior } = {}) {
     const styles = await book.read('xl/styles.xml');
     const rsc = !!sheet.blocks[0].head;
     const comments = fill(book, sheet.doc, sheet.layout, sheet.blocks, report, painter(book, sheet.doc, styles), nameColumn(sheet), plainer(styles));
-    if (rsc) await writeComments(book, sheet.path, sheet.doc, comments);
+    if (rsc || comments.length) await writeComments(book, sheet.path, sheet.doc, comments);
     book.zip.file('xl/styles.xml', new XMLSerializer().serializeToString(styles));
     // ฟอร์มที่แยกมาจากไฟล์อื่นมีรายการเลือกที่ลิงก์เสีย (#REF!) ติดมา ทำให้ Excel เปิดไฟล์ไม่ได้
     const xml = new XMLSerializer().serializeToString(sheet.doc)
