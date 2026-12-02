@@ -13,6 +13,7 @@ const BLANK = /^(แบบ)?ฟอร์ม$/; // ชีตเปล่าขอ
 // รหัสผลของฟอร์ม RSC ที่รู้ความหมาย เรียงตามที่ใช้บ่อย
 const RSC_RESULTS = [['OK', 'ขับขี่ปกติ'], ['NG', 'ผิดปกติ / เสี่ยง / ละเมิดกฎ'], ['P', 'จุดพัก / จอดพัก'],
     ['B', 'จอดนอน / พักบนรถ'], ['พ', 'จอดพัก'], ['ป', 'เปลี่ยนมือ'], ['D', 'ดีลเลอร์ / ลูกค้า'], ['Y', 'หน่วยงาน SCA']];
+const OTHER_BRAND = /other\s*brand/i;
 const LABEL = /^(เวลาที่ดู|ผลการตรวจสอบ)$/;
 const BASE_RESULTS = [
     ['OK', 'ขับขี่ปกติ'], ['NG', 'ผิดปกติ / เสี่ยง / ละเมิดกฎ'], ['C', 'ลูกค้า'], ['P', 'จุดพัก / จอดพัก'], ['M', 'ซ่อมบำรุง']
@@ -107,7 +108,10 @@ function readLayout(book, doc) {
     // รหัสผลในคำอธิบายหัวฟอร์ม (แถว 2-3) รวมตัวเดียวและตัวไทย เช่น P, พ, MMTh
     const keys = [...new Set(head.filter((x) => rowNum(x.row) <= 3 && /^([A-Za-z]{1,6}|พ|ป)$/.test(x.text)).map((x) => x.text))];
 
-    return { label, car, driver, status, rest, trips, hourCells, hourRow, fixed, codes, gps, cctv, number, title, heading,
+    // ฟอร์ม Other Brand: พขร. 2 คนไปงานเดียวกัน ลงลูกค้าติดกันไม่เว้นบรรทัด
+    const otherBrand = !!route && OTHER_BRAND.test(found?.text || '');
+
+    return { otherBrand, label, car, driver, status, rest, trips, hourCells, hourRow, fixed, codes, gps, cctv, number, title, heading,
         route, jobTime: jobTime?.col, jobLabel: jobTime?.text.replace(/\s+/g, ' '), abnormal, adas, monitors, keys };
 }
 
@@ -249,6 +253,7 @@ export async function readHourly(buffer) {
     return {
         daily,
         rsc,
+        otherBrand: rsc && layout.otherBrand,
         risks: rsc ? await readRisk(book) : [],
         palette: rsc ? paletteOf(book, sheet.doc, styles) : [],
         adas: rsc && !!layout.adas,
@@ -370,6 +375,123 @@ function appendBlocks(doc, blocks, count) {
     return added;
 }
 
+// อ้างอิงช่องในสูตร: ข้ามข้อความในเครื่องหมายคำพูด และช่องของชีตอื่น
+const moveFormula = (text, move) => text.replace(
+    /"[^"]*"|(?:'[^']*'|[^\s'"(),!=+\-*/&<>:^]+)!\$?[A-Z]*\$?\d*(?::\$?[A-Z]*\$?\d*)?|(?<![\w.])(\$?[A-Z]{1,3}\$?)(\d+)(?![\w(.])/g,
+    (all, col, n) => (col ? col + move(Number(n)) : all));
+
+// แทรกชุดแถวว่างของรถคันเดิมไว้ใต้ชุดเดิม แล้วเลื่อนทุกอย่างที่อยู่ข้างล่างลงไป (ฟอร์ม Other Brand)
+function insertBlock(doc, blocks, block, hourCols) {
+    const source = [...block.head, ...block.rows];
+    const first = rowNum(source[0]);
+    const end = rowNum(source[source.length - 1]);
+    const size = end - first + 1;
+    const copies = source.map((r) => r.cloneNode(true));
+    const down = (n) => (n > end ? n + size : n);
+    const number = (row, n, move) => {
+        row.setAttribute('r', String(n));
+        for (const c of els(row, 'c')) c.setAttribute('r', colOf(c) + n);
+        for (const f of els(row, 'f')) f.textContent = moveFormula(f.textContent, move);
+    };
+    // ช่วงที่อยู่ในชุดเดิมทั้งหมด: คัดลอกให้ชุดใหม่ ช่วงที่คร่อมหรืออยู่ข้างล่าง: เลื่อน/ขยาย
+    const ranges = (text) => text.trim().split(/\s+/).flatMap((ref) => {
+        const p = /^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(ref);
+        if (!p) return [ref];
+        const a = Number(p[2]);
+        const b = Number(p[4] || p[2]);
+        const make = (x, y) => p[1] + x + (p[3] ? ':' + p[3] + y : '');
+        return a >= first && b <= end ? [ref, make(a + size, b + size)] : [make(down(a), down(b))];
+    });
+
+    for (const row of els(doc, 'row')) number(row, down(rowNum(row)), down);
+    const merges = els(doc, 'mergeCells')[0];
+    for (const m of merges ? els(merges, 'mergeCell') : []) {
+        const [own, copy] = ranges(m.getAttribute('ref'));
+        m.setAttribute('ref', own);
+        if (!copy) continue;
+        const extra = doc.createElementNS(NS, 'mergeCell');
+        extra.setAttribute('ref', copy);
+        merges.appendChild(extra);
+    }
+    merges?.setAttribute('count', String(merges.children.length));
+    for (const name of ['conditionalFormatting', 'dataValidation']) {
+        for (const node of els(doc, name)) node.setAttribute('sqref', ranges(node.getAttribute('sqref')).join(' '));
+    }
+    for (const node of Array.from(doc.getElementsByTagNameNS('http://schemas.microsoft.com/office/excel/2006/main', 'sqref'))) {
+        node.textContent = ranges(node.textContent).join(' ');
+    }
+    for (const name of ['formula', 'formula1', 'formula2']) {
+        for (const f of els(doc, name)) f.textContent = moveFormula(f.textContent, down);
+    }
+    for (const name of ['dimension', 'autoFilter', 'hyperlink']) {
+        for (const node of els(doc, name)) node.setAttribute('ref', ranges(node.getAttribute('ref'))[0]);
+    }
+
+    const own = (n) => (n >= first && n <= end ? n + size : down(n));
+    let after = source[source.length - 1];
+    copies.forEach((row, i) => {
+        number(row, first + size + i, own);
+        for (const f of els(row, 'f')) for (const v of els(f.parentNode, 'v')) f.parentNode.removeChild(v);
+        after.parentNode.insertBefore(row, after.nextSibling);
+        after = row;
+    });
+    const rows = copies.slice(block.head.length);
+    // ต้นแบบอาจลงสีผลไว้แล้ว: ใช้รูปแบบช่องที่พบมากที่สุดของคอลัมน์นั้น
+    rows.forEach((row, i) => {
+        for (const col of hourCols) {
+            const count = new Map();
+            for (const b of blocks) {
+                const s = cellAt(b.rows[i], col)?.getAttribute('s');
+                if (s) count.set(s, (count.get(s) || 0) + 1);
+            }
+            const common = [...count].sort((x, y) => y[1] - x[1])[0];
+            if (common) cellAt(row, col)?.setAttribute('s', common[0]);
+        }
+    });
+    const added = { plate: block.plate, rows, head: copies.slice(0, block.head.length), added: true, inserted: true };
+    blocks.splice(blocks.indexOf(block) + 1, 0, added);
+    return added;
+}
+
+// รูธงานและลูกค้าของคัน เรียงติดกันไม่เว้นบรรทัด ชื่อซ้ำลงครั้งเดียว: [{ text, time }] ตามแถวของคัน
+function routeLines(v, kept, room) {
+    const same = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+    const customers = [...new Map(v.trips.map((t) => (t.cust || t.ship || '').trim()).filter(Boolean).map((c) => [same(c), c])).values()];
+    const all = same(customers.join('/'));
+    const list = [];
+    const add = (text, time = '') => {
+        for (const part of String(text || '').split(/\n+/).map((s) => s.trim()).filter(Boolean)) {
+            const found = list.find((x) => same(x.text) === same(part));
+            if (found) found.time ||= time;
+            else list.push({ text: part, time });
+            time = '';
+        }
+    };
+    // รูธจากแผน = ชื่อลูกค้าต่อกัน ไม่ต้องลงซ้ำ
+    const route = (text, time) => {
+        if (!text || (customers.length && same(text) === all) || customers.some((c) => same(c) === same(text))) return time || '';
+        add(text, time);
+        return '';
+    };
+    const time1 = route(v.route, v.jobTime);
+    if (customers.length) add(customers[0]);
+    else add(kept[0].text, kept[0].time);
+    const time2 = route(v.route2, v.jobTime2);
+    customers.slice(1).forEach((c) => add(c));
+    if (customers.length < 2) add(kept[1].text, kept[1].time);
+    if (list.length > room) {
+        const rest = list.splice(room - 1);
+        list.push({ text: rest.map((x) => x.text).join(' / '), time: rest.find((x) => x.time)?.time || '' });
+    }
+    // เวลารับงานที่ไม่มีรูธของตัวเอง ลงแถวของ พขร. คนนั้น
+    [[time1, 0], [time2, 2]].forEach(([time, at]) => {
+        if (!time) return;
+        while (list.length <= at) list.push({ text: '', time: '' });
+        list[at].time ||= time;
+    });
+    return list;
+}
+
 const watched = (time) => (time ? Number(time.slice(0, 2)) + '.' + time.slice(3, 5) : '');
 const used = (v) => !!(v.driver || v.trips.length || v.rounds.length);
 
@@ -377,9 +499,12 @@ const used = (v) => !!(v.driver || v.trips.length || v.rounds.length);
 export const baseCar = (scc) => String(scc).replace(/\s*\(\d+\)$/, '').replace(/^(SC\s*\d{3})\s*(DTC|10W)$/i, '$1').replace(/\s+/g, '');
 export const plainName = (name) => String(name || '').replace(/^\s*(นางสาว|น\.ส\.|นาย|นาง)/, '').replace(/\s+/g, '');
 
+const setNo = (scc) => Number(/\((\d+)\)$/.exec(scc)?.[1] || 1);
+
 // คันเดียวมีได้หลายชุดแถว: จับคู่ด้วยชื่อ พขร. ก่อน ที่เหลือเรียงตามลำดับ
 function assignBlocks(book, blocks, vehicles, driverCol) {
-    const free = [...vehicles].sort((x, y) => x.scc.localeCompare(y.scc, undefined, { numeric: true }));
+    // ชุดแรกของคันมาก่อนเสมอ ("SC025 DTC" ก่อน "SC025 (2)")
+    const free = [...vehicles].sort((x, y) => baseCar(x.scc).localeCompare(baseCar(y.scc), undefined, { numeric: true }) || setNo(x.scc) - setNo(y.scc));
     const result = new Map();
     const take = (block, test) => {
         if (result.has(block) || !block.plate) return;
@@ -516,8 +641,22 @@ function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
     const have = new Set(blocks.map((b) => b.plate));
     const assigned = rsc ? assignBlocks(book, blocks, report.vehicles, driverCol) : null;
     const placed = new Set(assigned?.values());
-    const waiting = report.vehicles.filter((v) => (rsc ? !placed.has(v) && used(v) : !have.has(v.scc) && (report.unitTitle || used(v))))
+    const otherBrand = rsc && layout.otherBrand;
+    let waiting = report.vehicles.filter((v) => (rsc ? !placed.has(v) && used(v) : !have.has(v.scc) && (report.unitTitle || used(v))))
         .sort((x, y) => x.scc.localeCompare(y.scc, undefined, { numeric: true }));
+    if (otherBrand) {
+        // ทะเบียนเดิมแต่งานชุดใหม่: แทรกใต้ชุดล่าสุดของคันนั้น (ชุดที่เพิ่มไว้แต่ยังไม่มีข้อมูลไม่ต้องออก)
+        waiting = report.vehicles.filter((v) => !placed.has(v) &&
+            (v.driver || v.driver2 || v.route || v.route2 || v.rounds.length || v.trips.some((t) => t.cust || t.ship)))
+            .sort((x, y) => baseCar(x.scc).localeCompare(baseCar(y.scc), undefined, { numeric: true }) || setNo(x.scc) - setNo(y.scc))
+            .filter((v) => {
+                const last = blocks.filter((b) => b.plate && baseCar(b.plate) === baseCar(v.scc)).pop();
+                if (!last) return true;
+                assigned.set(insertBlock(doc, blocks, last, layout.hourCells.map((x) => x.col)), v);
+                return false;
+            });
+    }
+    const renumber = blocks.some((b) => b.inserted);
     const slots = blocks.filter((b) => !b.plate);
     if (waiting.length > slots.length) {
         const added = appendBlocks(doc, blocks, waiting.length - slots.length);
@@ -553,9 +692,14 @@ function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
         if (rsc && !block.added) {
             for (const r of rows) for (const x of layout.hourCells) before.set(rowNum(r) + x.col, textOf(book, r, x.col));
         }
+        // บรรทัดที่สองของรูธในไฟล์เดิม (ไม่มีช่องบนเว็บ) ต้องไม่หาย
+        const kept = otherBrand && [rows[1], rows[3]].map((r) => ({
+            text: block.added ? '' : textOf(book, r, layout.route),
+            time: block.added || !layout.jobTime ? '' : textOf(book, r, layout.jobTime)
+        }));
         for (const r of [...(head || []), ...rows]) {
             // รูธบรรทัดที่สอง (แถวผลการตรวจ) ของชุดเดิมคงไว้
-            const second = rsc && !block.added && (r === rows[1] || r === rows[3]);
+            const second = rsc && !otherBrand && !block.added && (r === rows[1] || r === rows[3]);
             for (const col of clear) if (!(second && col === layout.route)) setCell(doc, r, col, '');
             if (rsc) setCell(doc, r, noteCol, '');
         }
@@ -563,9 +707,9 @@ function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
         const no = /^SCC(\d+)$/.exec(plate);
         // ฟอร์ม RSC: ชุดแถวเดิมคงเบอร์รถและลำดับของไฟล์ไว้ เขียนเฉพาะชุดที่เพิ่ม ("SC001 (2)" เขียนเป็น SC001)
         if (!rsc || block.added) {
-            setCell(doc, top, layout.car, no ? Number(no[1]) : rsc ? plate.replace(/ \(\d+\)$/, '') : plate);
+            if (!block.inserted) setCell(doc, top, layout.car, no ? Number(no[1]) : rsc ? plate.replace(/ \(\d+\)$/, '') : plate);
             if (layout.number) setCell(doc, top, layout.number, plate ? index + 1 : '');
-        }
+        } else if (renumber && layout.number) setCell(doc, top, layout.number, plate ? index + 1 : '');
         const mark = (s) => (s === 'ปกติ' ? 'OK' : s === 'ไม่ปกติ' ? 'NG' : '');
         // ฟอร์ม RSC เป็นช่องติ๊ก: ยังไม่ได้เลือกให้คงค่าของฟอร์มไว้
         for (const [col, state] of [[layout.gps, v.gps], [layout.cctv, v.cctv], [rsc && layout.adas, v.adas]]) {
@@ -576,7 +720,16 @@ function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
         setCell(doc, rows[0], driverCol, v.driver || '');
         setCell(doc, rows[2], driverCol, v.driver2 || '');
         setCell(doc, rows[4], driverCol, v.driver3 || '');
-        if (rsc) {
+        if (otherBrand) {
+            routeLines(v, kept, rows.length).forEach(({ text, time }, i) => {
+                setCell(doc, rows[i], layout.route, text);
+                const cell = cellAt(rows[i], layout.route);
+                if (text && cell) plain(cell);
+                if (layout.jobTime) setCell(doc, rows[i], layout.jobTime, time);
+                // ล็อกความสูงแถวเดิม ไม่ให้ปรับเองตอนวางใน Excel ออนไลน์
+                if (rows[i].getAttribute('ht')) rows[i].setAttribute('customHeight', '1');
+            });
+        } else if (rsc) {
             [['route', 'jobTime', 0], ['route2', 'jobTime2', 2]].forEach(([route, time, at]) => {
                 if (layout.route) setCell(doc, rows[at], layout.route, v[route] || '');
                 if (layout.jobTime) setCell(doc, rows[at], layout.jobTime, v[time] || '');

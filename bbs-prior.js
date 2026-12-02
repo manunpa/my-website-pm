@@ -146,6 +146,9 @@ export async function readPrior(file, date) {
     // ADAS-DMS อยู่ในหัวแถวที่สอง (มีเฉพาะฟอร์ม TOYOTA)
     const adas = columns(grid.rows.get(header[0] + 1) || new Map(), /^ADAS/);
 
+    // ฟอร์ม Other Brand ลงรูธติดกัน: รูธที่สองอาจอยู่แถวผลการตรวจของ พขร.1
+    const together = lines.some(([line, cells]) => line < header[0] && [...cells.values()].some((c) => /other\s*brand/i.test(c.text)));
+
     const cars = [];
     let car = null;
     for (const [line, cells] of lines) {
@@ -167,6 +170,7 @@ export async function readPrior(file, date) {
             car.people.push({ driver: text(cols.driver), route: text(cols.route), jobTime: clock(text(cols.jobTime)) || text(cols.jobTime) });
         }
         if (!car.pairs) continue;
+        if (together && !watch && car.pairs === 1) car.second = { route: text(cols.route), jobTime: clock(text(cols.jobTime)) || text(cols.jobTime) };
         for (let hour = 0; hour < 24; hour++) {
             const cell = cells.get(cols.label + 1 + hour);
             if (!cell || !(cell.text || cell.note)) continue;
@@ -178,6 +182,12 @@ export async function readPrior(file, date) {
                 round.fill = cell.color || '';
             }
             if (cell.note) round.detail = [round.detail, cell.note].filter(Boolean).join(' · ');
+        }
+    }
+    for (const { people, second } of cars) {
+        if (second?.route && people[1] && !people[1].route && second.route !== people[0].route) {
+            people[1].route = second.route;
+            people[1].jobTime ||= second.jobTime;
         }
     }
     // ชุดที่ว่างทั้งหมด (ไม่มีชื่อและไม่มีการลงเวลา) ไม่ต้องดึง

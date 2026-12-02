@@ -1,8 +1,8 @@
 import { requireLogin, fetchProtectedText, PRESENCE_URL, auth } from './firebase-guard.js?v=20261122-cut';
 import { readTemplate, buildReport, colName } from './bbs-xlsx.js?v=11';
 import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=24';
-import { readHourly, buildHourly, baseCar, plainName } from './bbs-hourly.js?v=21';
-import { readPrior } from './bbs-prior.js?v=3';
+import { readHourly, buildHourly, baseCar, plainName } from './bbs-hourly.js?v=22';
+import { readPrior } from './bbs-prior.js?v=4';
 import { readPlanShots, shotPlan } from './bbs-planshot.js?v=1';
 import { readImage, parseShot, readGps, inShift } from './bbs-ocr.js?v=3';
 import { samePlace } from './bbs-match.js?v=1';
@@ -2079,6 +2079,19 @@ function bind() {
         if (!typed) return;
         const no = vehicleNo(typed);
         let v = report.vehicles.find((x) => x.scc.toUpperCase() === typed || (no && vehicleNo(x.scc) === no));
+        if (template.otherBrand && !/\(\d+\)$/.test(typed)) {
+            // ทะเบียนเดิมที่มีงานอยู่แล้ว = งานชุดใหม่ของคันเดิม (ใช้รายการที่ยังว่างหรือซ่อนไว้ก่อน)
+            const base = baseCar(typed);
+            const same = report.vehicles.filter((x) => baseCar(x.scc).toUpperCase() === base);
+            const busy = (x) => !handHidden(x) && (x.driver || x.driver2 || named(x) || x.trips.length || x.rounds.length);
+            v = same.find((x) => !busy(x));
+            if (!v && same.length) {
+                let n = 2;
+                while (report.vehicles.some((x) => x.scc === base + ' (' + n + ')')) n++;
+                v = emptyVehicle({ scc: base + ' (' + n + ')', plate: same[0].plate, driver: '', risk: '' });
+                report.vehicles.push(v);
+            }
+        }
         if (!v) {
             v = emptyVehicle({ scc: no ? sccName(no) : typed, plate: $('add-plate').value.trim(), driver: '', risk: '' });
             report.vehicles.push(v);
