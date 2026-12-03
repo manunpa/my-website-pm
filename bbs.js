@@ -787,6 +787,13 @@ const CAR_LABELS = {
     'SCC9824': 'FMS',
 };
 
+// ลำดับกลุ่มบนหน้ารวม: FMS → DTC → PMS → คันที่ไม่มีป้าย
+const LABEL_ORDER = ['FMS', 'DTC', 'PMS'];
+function labelRank(v) {
+    const i = LABEL_ORDER.indexOf(CAR_LABELS[baseCar(v.scc)]);
+    return i < 0 ? LABEL_ORDER.length : i;
+}
+
 function carLabel(v) {
     const text = CAR_LABELS[baseCar(v.scc)];
     return text ? el('span', { className: 'carlabel ' + text.toLowerCase(), textContent: text }) : null;
@@ -1182,7 +1189,7 @@ function render() {
     if (open) { $('list').replaceChildren(template?.hourly ? hourlyPage(open) : vehiclePage(open)); return; }
 
     const q = $('search').value.trim().toLowerCase();
-    // เรียงตามเบอร์รถ (คันที่มีงานก่อน)
+    // คันที่มีงานก่อน แล้วเรียงตามกลุ่มป้าย และเบอร์รถน้อยไปมากในกลุ่ม
     const shown = report.vehicles.filter((v) => (q
         ? [v.scc, v.plate, v.driver, v.driver2].join(' ').toLowerCase().includes(q)
         : $('show-all').checked || hasWork(v)))
@@ -1190,6 +1197,7 @@ function render() {
             (!$('only-risk').checked || risky(v)) &&
             (!$('only-shift').value || !hasShifts() || v.planShift === $('only-shift').value)))
         .sort((x, y) => Number(!hasWork(x)) - Number(!hasWork(y)) ||
+            labelRank(x) - labelRank(y) ||
             x.scc.localeCompare(y.scc, undefined, { numeric: true }));
     $('list').replaceChildren(...(shown.length
         ? shown.map(template?.hourly ? hourlyRow : vehicleRow)
