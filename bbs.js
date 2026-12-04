@@ -2142,9 +2142,9 @@ function bind() {
         dragging(false);
         if (!hasFiles(e) || !ready()) return;
         e.preventDefault(); // ไม่ให้เบราว์เซอร์เปิดไฟล์แทนหน้านี้
-        const files = [...e.dataTransfer.files].filter((f) => /\.(xlsx|ods|jpe?g|png|webp)$/i.test(f.name));
+        const files = [...e.dataTransfer.files].filter((f) => /\.(xlsx|xls|ods|jpe?g|png|webp)$/i.test(f.name));
         if (files.length) readFiles(files);
-        else status('ลากได้เฉพาะไฟล์แผนงาน .xlsx หรือ .ods', true);
+        else status('ลากได้เฉพาะไฟล์แผนงาน .xlsx .xls หรือ .ods', true);
     });
     $('plan-ok').addEventListener('click', () => { applyPlans(); $('plan-dialog').close(); });
     $('plan-cancel').addEventListener('click', () => $('plan-dialog').close());
