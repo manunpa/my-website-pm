@@ -54,6 +54,12 @@ async function daySheet(buffer, day, date) {
                 .filter(([, text]) => text))
         }));
     };
+    // ชีตตั้งชื่อเป็นวันที่เต็ม "05-12-69" (แผน LPG BPK/BRP): ตรงทั้งวัน เดือน ปี
+    const full = date && visible.find((s) => {
+        const m = /^\s*(\d{1,2})\s*[.\-_]\s*(\d{1,2})\s*[.\-_]\s*(\d{2}|\d{4})(?!\d)/.exec(s.getAttribute('name'));
+        return m && iso(Number(m[3].length === 2 ? '25' + m[3] : m[3]), Number(m[2]), Number(m[1])) === date;
+    });
+    if (full) return load(full);
     const named = visible.find((s) => {
         const m = /^\s*0?(\d{1,2})\s*([.\-_]\s*\d{0,2})?\s*$/.exec(s.getAttribute('name'));
         return m && Number(m[1]) === day;
@@ -525,6 +531,100 @@ function readDelivery(rows, header, date) {
     }));
 }
 
+// ===== แผนงานการขนส่ง LPG Atlas (ชีตรายวัน): ทะเบียน | รหัส ชื่อ สกุล | ลูกค้า | ปริมาณ | เวลาถึง | ... =====
+const isTransport = (row) => {
+    const texts = [...row.cells.values()];
+    return ['ทะเบียนรถ', 'ชื่อพนักงานขับรถ', 'ชื่อลูกค้า', 'เวลาถึงลูกค้า'].every((t) => texts.includes(t));
+};
+
+function readTransport(rows, header) {
+    const col = (re) => [...header.cells].find(([, t]) => re.test(t))?.[0];
+    const cols = { plate: col(/^ทะเบียนรถ/), driver: col(/^ชื่อพนักงานขับรถ/), from: col(/^สถานที่โหลด/), cust: col(/^ชื่อลูกค้า/),
+        amount: col(/^ปริมาณ/), due: col(/^เวลาถึงลูกค้า/), order: col(/^เลขออเดอร์/), trainee: col(/^พขร\.?\s*ฝึกงาน/),
+        leave: col(/^เวลาออกเดินทาง/) };
+    const cars = new Map();
+    let car = null;
+    let last = header.n;
+    for (const row of rows.filter((r) => r.n > header.n)) {
+        const at = (key) => row.cells.get(cols[key]) || '';
+        if ([...row.cells.values()].some((t) => /^(ปริมาณโหลดรวม|เบอร์ติดต่อ)/.test(t))) break;
+        if (row.n > last + 1 || !row.cells.size) car = null; // แถวว่าง = จบงานของคันนั้น
+        if (row.cells.size) last = row.n;
+        // ชื่อกับสกุลอยู่คนละช่อง ถัดจากช่องรหัส
+        const person = (start) => [1, 2].map((i) => row.cells.get(start + i) || '').join(' ').trim();
+        const plate = /\d{2}-\d{4}/.exec(at('plate'))?.[0];
+        if (plate) {
+            car = cars.get(plate) || { driver: '', driver2: '', due: '', remarks: [], trips: [] };
+            cars.set(plate, car);
+            car.driver ||= person(cols.driver);
+            if (cols.trainee) car.driver2 ||= person(cols.trainee);
+        }
+        if (!car) continue;
+        // แถว "เปลี่ยน พขร.": คนขับอีกคนรับช่วงรถคันเดิม งานตั้งแต่แถวนี้เป็นของคนใหม่
+        if (!plate && /เปลี่ยน/.test(at('plate')) && person(cols.driver)) {
+            car.driver2 = unique([person(cols.driver), car.driver2]).join(' / ');
+            car.changed = true;
+        }
+        const name = at('cust');
+        const job = name && (/\d/.test(at('amount')) || clock(at('due')) || at('order'));
+        if (!job) { if (name) car.remarks.push(name); continue; }
+        car.trips.push({ ship: '', custId: '', cust: name });
+        if (car.changed) car.due2 ||= clock(at('due'));
+        else car.due ||= clock(at('due'));
+        const leave = clock(at('leave'));
+        if (at('from') || leave) car.remarks.push([at('from') && 'โหลด ' + at('from'), leave && 'ออกตามแผน ' + leave].filter(Boolean).join(' '));
+    }
+    return new Map([...cars].filter(([, c]) => c.trips.length).map(([plate, c]) => [plate, {
+        plate, driver: c.driver, risk: '', riskIfEmpty: '', ...(c.driver2 ? { driver2: c.driver2 } : {}),
+        due: c.due, ...(c.due2 ? { due2: c.due2 } : {}), remark: unique(c.remarks).join(' · '), trips: c.trips
+    }]));
+}
+
+// ===== แผนงานขนส่ง LPG นครชุม (ชีตชื่อวันที่ "5"): ทะเบียนหัว | พขร.1 | พขร.2 | ชื่อลูกค้า | ... =====
+const isNorth = (row) => {
+    const texts = [...row.cells.values()];
+    return ['ทะเบียนหัว', 'พขร.1', 'ชื่อลูกค้า', 'เวลาถึงลูกค้า'].every((t) => texts.includes(t));
+};
+
+function readNorth(rows, header) {
+    const col = (re) => [...header.cells].find(([, t]) => re.test(t))?.[0];
+    const cols = { no: col(/^ลำดับ/), plate: col(/^ทะเบียนหัว/), driver: col(/^พขร\.?\s*1/), driver2: col(/^พขร\.?\s*2/),
+        cust: col(/^ชื่อลูกค้า/), amount: col(/^ปริมาณ/), due: col(/^เวลาถึงลูกค้า/), order: col(/^ออเดอร์/),
+        note: col(/^หมายเหตุ/), leave: col(/^เวลาออกเดินทาง/) };
+    const person = (text) => text.replace(/\s*0\d{1,2}-?\d{6,7}.*$/, '').replace(/\s+/g, ' ').trim();
+    const cars = new Map();
+    let car = null;
+    let last = header.n;
+    for (const row of rows.filter((r) => r.n > header.n)) {
+        const at = (key) => row.cells.get(cols[key]) || '';
+        if (!row.cells.size) { car = null; continue; }
+        const plate = /\d{2}-\d{4}/.exec(at('plate'))?.[0];
+        // แถวว่างคั่น หรือขึ้นลำดับ/หัวข้อใหม่ที่ไม่มีทะเบียน = จบงานของคันก่อนหน้า
+        if (!plate && (row.n > last + 1 || at('no') || at('plate'))) car = null;
+        last = row.n;
+        if (plate) {
+            car = cars.get(plate) || { crew: [], due: '', remarks: [], trips: [] };
+            cars.set(plate, car);
+            car.crew = unique([...car.crew, person(at('driver')), person(at('driver2'))]);
+        }
+        if (!car) continue;
+        const name = at('cust');
+        const time = clock(at('due'));
+        if (!name || !(/\d/.test(at('amount')) || time || at('order'))) continue;
+        car.trips.push({ ship: '', custId: '', cust: name });
+        car.due ||= time;
+        const leave = clock(/\d{1,2}[.:]\d{2}/.exec(at('leave'))?.[0]);
+        car.remarks.push([at('note'), leave && 'ออกตามแผน ' + leave].filter(Boolean).join(' '));
+    }
+    return new Map([...cars].filter(([, c]) => c.trips.length).map(([plate, c]) => {
+        const [first = '', ...others] = c.crew;
+        return [plate, {
+            plate, driver: first, risk: '', riskIfEmpty: '', ...(others.length ? { driver2: others.join(' / ') } : {}),
+            due: c.due, remark: unique(c.remarks).join(' · '), trips: c.trips
+        }];
+    }));
+}
+
 // พขร.คนที่ 3 และสถานะของแต่ละคน (มีเฉพาะแผน JC)
 export const PEOPLE_FIELDS = ['driver3', 'status', 'rest', 'status2', 'rest2', 'status3', 'rest3'];
 
@@ -587,6 +687,26 @@ export async function readPlans(files, date, shift) {
                 const cars = readDelivery(rows, deliveryHead, date);
                 for (const [plate, item] of cars) vehicles.set(plate, item);
                 if (!cars.size) say('ไม่มีงานของวันที่ ' + date.split('-').reverse().join('/'));
+                continue;
+            }
+            // วันที่ของแผนนี้อยู่ที่ชื่อชีต ("05-12-69") ซึ่ง daySheet เลือกให้แล้ว
+            const transportHead = rows.slice(0, 8).find(isTransport);
+            if (transportHead) {
+                const cars = readTransport(rows, transportHead);
+                for (const [plate, item] of cars) vehicles.set(plate, item);
+                if (!cars.size) say('ยังไม่มีงานในชีตของวันนี้');
+                continue;
+            }
+            const northHead = rows.slice(0, 8).find(isNorth);
+            if (northHead) {
+                const written = headerDate(rows);
+                if (written !== date) {
+                    say('หัวชีตเป็นวันที่ ' + (written ? written.split('-').reverse().join('/') : '(ไม่พบ)') + ' ไม่ใช่วันที่เลือก จึงไม่ดึง');
+                    continue;
+                }
+                const cars = readNorth(rows, northHead);
+                for (const [plate, item] of cars) vehicles.set(plate, item);
+                if (!cars.size) say('ยังไม่มีงานในชีตของวันนี้');
                 continue;
             }
             const shipHead = rows.slice(0, 8).find(isShipment);
