@@ -455,6 +455,25 @@ function readConfirm(rows, header, shift, add, moved, end = Infinity) {
     return '';
 }
 
+// ===== shipment_report จากระบบคลัง: แถวละ DO มีแต่ทะเบียนรถ (ไม่มีเบอร์รถ/พขร./กะ) =====
+const isShipment = (row) => ['DO No.', 'Customer Name', 'Vehicle', 'Shipment'].every((t) => [...row.cells.values()].includes(t));
+
+function readShipment(rows, header, add) {
+    const col = (name) => [...header.cells].find(([, t]) => t === name)?.[0];
+    const cols = { cust: col('Customer Name'), truck: col('Vehicle'), ship: col('Shipment'), want: col('Request Date') };
+    const when = (r) => (r.cells.get(cols.want) || '').split(' ')[1] || '';
+    let skipped = 0;
+    // เรียงงานตามเวลานัดส่ง
+    for (const row of rows.filter((r) => r.n > header.n).sort((a, b) => when(a).localeCompare(when(b)))) {
+        const m = /^(\d{2})-?(\d{4})/.exec(row.cells.get(cols.truck) || ''); // "636228กท" → 63-6228
+        const cust = row.cells.get(cols.cust) || '';
+        if (!m) { if (cust) skipped++; continue; }
+        const plate = m[1] + '-' + m[2];
+        add(plate, { plate, driver: '', trips: [{ ship: row.cells.get(cols.ship) || '', cust }] });
+    }
+    return skipped;
+}
+
 // พขร.คนที่ 3 และสถานะของแต่ละคน (มีเฉพาะแผน JC)
 export const PEOPLE_FIELDS = ['driver3', 'status', 'rest', 'status2', 'rest2', 'status3', 'rest3'];
 
@@ -510,6 +529,15 @@ export async function readPlans(files, date, shift) {
                 if (loose) say('มีงานที่ยังไม่ระบุรถ ' + loose + ' แถว ไม่ได้ดึง');
                 if (!cars.size) say('ยังไม่มีงานที่ระบุรถในวันนี้');
                 dispatch = true;
+                continue;
+            }
+            const shipHead = rows.slice(0, 8).find(isShipment);
+            if (shipHead) {
+                const written = headerDate(rows);
+                // วันในรายงานอาจเป็นวันสั่ง ไม่ใช่วันส่ง: ดึงเสมอ แค่เตือนให้ตรวจ
+                if (written && written !== date) say('หัวรายงานเป็นวันที่ ' + written.split('-').reverse().join('/') + ' ตรวจก่อนกดตกลง');
+                const skipped = readShipment(rows, shipHead, add);
+                if (skipped) say('มีงานที่ไม่มีทะเบียนรถ ' + skipped + ' แถว ไม่ได้ดึง');
                 continue;
             }
             const has = (row, re) => [...row.cells.values()].some((t) => re.test(t));

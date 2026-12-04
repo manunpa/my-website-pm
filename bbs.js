@@ -1,6 +1,6 @@
 import { requireLogin, fetchProtectedText, PRESENCE_URL, auth } from './firebase-guard.js?v=20261202-signal';
 import { readTemplate, buildReport, colName } from './bbs-xlsx.js?v=11';
-import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=24';
+import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=26';
 import { readHourly, buildHourly, baseCar, plainName } from './bbs-hourly.js?v=22';
 import { readPrior } from './bbs-prior.js?v=4';
 import { readPlanShots, shotPlan } from './bbs-planshot.js?v=1';
@@ -1339,8 +1339,11 @@ async function importPlans(files, ready) {
         const known = template.rsc ? new Map() : await knownVehicles();
         for (const [no, item] of vehicles) {
             if (mine.has(no)) continue;
-            const info = known.get(no) || {};
-            const v = emptyVehicle({ scc: nameOfCar(no), plate: item.plate || info.plate || '', driver: '', risk: '' });
+            // แผนที่มีแต่ทะเบียน (shipment_report): หาเบอร์รถจากฟอร์มอื่นด้วยทะเบียน
+            const digits = (p) => String(p || '').split('/')[0].replace(/\D/g, '');
+            const [num, info] = known.has(no) ? [no, known.get(no)]
+                : [...known].find(([, k]) => digits(k.plate) === digits(item.plate) && digits(item.plate).length >= 6) || [no, {}];
+            const v = emptyVehicle({ scc: nameOfCar(num), plate: item.plate || info.plate || '', driver: '', risk: '' });
             mine.set(no, v);
             // คันเดิมแต่คนขับอีกชุด (SC001 (2)) ไม่นับว่าเป็นรถใหม่
             if (!template.rsc || !inForm.has(no.replace(/ \(\d+\)$/, ''))) created.add(v);
