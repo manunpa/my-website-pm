@@ -1165,8 +1165,8 @@ function vehiclePage(v) {
 // (รอบ quiet = ลงจากรูปให้รถที่ไม่มีงาน เก็บไว้ในรายงานแต่ไม่ดึงขึ้นหน้าทำงาน)
 // กดซ่อนเอง (เช่น แผนใส่ข้อความอื่นมาแทนงาน) ไม่นับว่ามีงาน
 // ฟอร์ม RSC ก่อนอัปแผนแสดงทุกคันในฟอร์ม พอมีแผนแล้วเหลือเฉพาะคันที่มีงาน
-// ฟอร์ม Atlas แสดงทุกคันในฟอร์ม
-const unplanned = () => !!template?.matrix || (!!template?.rsc && !report.vehicles.some((x) => x.trips.length));
+// ฟอร์ม Atlas / RSC: ก่อนอัปแผนแสดงทุกคันในฟอร์ม พอมีแผนแล้วเหลือเฉพาะคันที่มีงาน
+const unplanned = () => !!(template?.matrix || template?.rsc) && !report.vehicles.some((x) => x.trips.length);
 // กลุ่มรถบนหน้าทำงาน เรียงตามลำดับนี้ แต่ละกลุ่มคนละสี (ป้าย BRP ในชื่อรถ = BRP ที่เหลือ = BPK)
 const GROUPS = [['bpk', 'BPK'], ['brp', 'BRP'], ['nkc', 'นครชุม'], ['amm', 'AMMONIA']];
 function carGroup(v) {
