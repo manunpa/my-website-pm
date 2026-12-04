@@ -183,6 +183,8 @@ button.car{width:100%;border:0;text-align:left;cursor:pointer}
 .g-amm{--g:#9b51e0}
 
 .g-far{--g:#e8890c}
+.test-btn{padding:2px 8px;font-size:12px}
+.test-note{margin:0 0 8px;color:var(--no);font-weight:600}
 .route-line{display:flex;align-items:center;gap:8px}
 .route-line .jobs{flex:1;min-width:0}
 .range-pick{margin:0 0 0 auto;padding:4px 12px;gap:4px;flex-wrap:nowrap}
@@ -272,7 +274,9 @@ dialog em{font-style:normal;color:var(--no)}
       <button class="btn" id="shot-button" type="button" title="อ่านเวลาและสถานที่จากรูป" disabled><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>รูป</button>
       <button class="btn" id="add" type="button" disabled>+ รถ</button>
       <button class="btn" id="alert-button" type="button" title="จัดข้อความแจ้งเหตุสำหรับส่ง LINE" disabled><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17.5v.01"/></svg>แจ้งเหตุ</button>
+        <button class="btn test-btn" id="test-button" type="button" title="สุ่มข้อมูลไว้ทดสอบ ไม่บันทึกจริง" hidden>TEST</button>
     </div>
+    <p class="tools test-note" id="test-note" hidden>โหมด TEST: ข้อมูลสุ่ม ไม่บันทึกและไม่ส่งขึ้น Server กด “ออกจาก TEST” เพื่อกลับข้อมูลจริง</p>
     <div class="tools line" id="sections" hidden></div>
     <p class="mute tools" id="count"></p>
     <p class="tools line" id="rsc-filters" hidden><label><input type="checkbox" id="only-pending"> ค้างตรวจชั่วโมงนี้</label><label><input type="checkbox" id="only-risk"> กลุ่มเสี่ยง</label><label id="shift-filter" hidden>กะตามแผน <select id="only-shift"><option value="">ทั้งหมด</option><option value="D">เช้า</option><option value="N">ดึก</option></select></label></p>
@@ -396,6 +400,6 @@ dialog em{font-style:normal;color:var(--no)}
   });
 })();
 </script>
-<script type="module" src="./bbs.js?v=103"></script>
+<script type="module" src="./bbs.js?v=104"></script>
 </body>
 </html>

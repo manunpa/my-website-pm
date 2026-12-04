@@ -91,8 +91,12 @@ const activity = createLog({
     user: () => auth.currentUser?.email || ''
 });
 
+// โหมด TEST: ข้อมูลสุ่มไว้ดูหน้าจอ/ลองส่งออก อยู่ในหน่วยความจำเท่านั้น ไม่เก็บในเครื่อง ไม่ส่งขึ้น Server ไม่ลงประวัติ
+let testing = false;
+
 // group: ส่งออก (เขียว) / ลบ (แดง) / นำเข้า / แก้ไข / ดู
 function note(group, action, extra = {}) {
+    if (testing) return;
     activity.add({
         group, action,
         form: [template && shortName(template.name), unit()?.name].filter(Boolean).join(' · '),
@@ -229,6 +233,7 @@ function keep() {
 }
 
 function adopt(merged) {
+    if (testing) return;
     if (merged.key !== keyOf() || busyEditing() || sameReport(merged, report)) return;
     if ((merged.resetAt || 0) < (report.resetAt || 0)) return; // ผลที่ค้างมาจากก่อนกดล้าง
     report = merged;
@@ -264,7 +269,7 @@ async function flush() {
 const PULL_MS = 30000;
 let pulling = false; // รอบก่อนยังไม่ตอบ ไม่ดึงซ้อน
 async function pull() {
-    if (pulling || !API_URL || !template || !report || document.visibilityState !== 'visible' || pending.size) return;
+    if (testing || pulling || !API_URL || !template || !report || document.visibilityState !== 'visible' || pending.size) return;
     const { key } = report;
     pulling = true;
     try {
@@ -290,6 +295,7 @@ function queue(key, doc) {
 }
 
 function save() {
+    if (testing) { status('โหมด TEST: ไม่บันทึก ไม่ส่งขึ้น Server', false, 'TEST'); return; }
     report.updatedAt = Date.now();
     seen = markEdits(report, seen);
     const key = report.key;
@@ -344,6 +350,7 @@ async function adoptNightHours(key) {
 }
 
 async function load() {
+    setTesting(false); // เปลี่ยนวันที่/ฟอร์ม = ออกจาก TEST เสมอ
     current = null;
     openRound.clear();
     const key = keyOf();
@@ -402,6 +409,64 @@ function resetReport() {
     save();
     render();
     if (API_URL) flush(); // ส่งทันที ไม่รอรอบ
+}
+
+// ===== โหมด TEST =====
+function setTesting(on) {
+    testing = on;
+    $('test-button').textContent = on ? 'ออกจาก TEST' : 'TEST';
+    $('test-button').classList.toggle('primary', on);
+    $('test-note').hidden = !on;
+}
+
+// สุ่มลงทุกช่องของทุกคันที่แสดง คนขับหลายคนแบ่งกันคนละช่วง ชั่วโมงเดียวกันไม่ลงซ้อน
+function fillTest() {
+    const any = (list) => list[Math.floor(Math.random() * list.length)];
+    const two = (n) => String(n).padStart(2, '0');
+    const others = template.results.map(([code]) => code).filter((code) => code !== 'OK' && code !== 'NG');
+    report.checker ||= 'ผู้ตรวจทดสอบ';
+    report.monitor ||= 'Monitor ทดสอบ';
+    for (const [i, v] of report.vehicles.filter(hasWork).entries()) {
+        // ช่องที่ยังว่างเติมข้อมูลตัวอย่าง ให้รายงานที่ส่งออกดูครบ (ของที่มีอยู่แล้วไม่ทับ)
+        v.driver ||= 'พขร.ทดสอบ ' + (i + 1);
+        if (i % 2 === 0) v.driver2 ||= 'พขร.สำรอง ' + (i + 1);
+        if (!v.trips.length) v.trips = [{ ship: '', custId: '', cust: 'ลูกค้าทดสอบ ' + (i + 1) }];
+        if (template.rsc) { v.route ||= 'รูธทดสอบ ' + (i + 1); v.jobTime ||= '04:00'; }
+        if (template.matrix) { v.due ||= '08:00'; v.arrive ||= '07:50'; v.depart ||= '05:00'; }
+        const drivers = [1, ...[2, 3].filter((n) => v['driver' + n])];
+        const hours = template.shiftHours(report.shift);
+        let turn = 0;
+        let left = 0;
+        v.rounds = hours.map((hour) => {
+            if (!left) { turn++; left = 2 + Math.floor(Math.random() * 5); } // สลับคนทุก 2-6 ชั่วโมง
+            left--;
+            const who = drivers[(turn - 1) % drivers.length];
+            const dice = Math.random();
+            const place = dice < 0.72 || !others.length ? 'OK' : dice < 0.97 ? any(others) : 'NG';
+            return {
+                id: 'h' + who + '-' + hour, type: 'hour', hour, who, place,
+                time: two(hour) + ':' + two(Math.floor(Math.random() * 60)) + ':00',
+                note: place === 'NG' ? 'ข้อมูลทดสอบ' : '', marks: {}
+            };
+        });
+        v.gps ||= 'ปกติ';
+        v.cctv ||= 'ปกติ';
+    }
+}
+
+async function toggleTest() {
+    if (testing) {
+        await load(); // อ่านข้อมูลจริงกลับมา ข้อมูลสุ่มหายไป
+        return;
+    }
+    // กันกดโดนระหว่างทำงานจริง
+    if (!confirm('เข้าโหมด TEST?\n\nระบบจะสุ่มข้อมูลมาแสดงชั่วคราว ข้อมูลจริงไม่ถูกทับ\nแต่สิ่งที่กรอกระหว่างอยู่ในโหมด TEST จะไม่ถูกบันทึก')) return;
+    if (pending.size) await flush(); // ของจริงที่ค้างอยู่ส่งก่อนเข้าโหมดทดสอบ
+    setTesting(true);
+    report = structuredClone(report);
+    fillTest();
+    save();
+    render();
 }
 
 // ===== สร้างหน้าจอ =====
@@ -1265,6 +1330,7 @@ function render() {
     $('template-name').textContent = template ? template.name : '';
     $('template-name').hidden = !!API_URL || !template;
     $('shot-button').title = template?.hourly ? 'อ่านชื่อคนขับและสถานที่จากรูป GPS' : 'อ่านเวลาและสถานที่จากรูป';
+    $('test-button').hidden = !template?.hourly;
     drawSections();
     if (open) { $('list').replaceChildren(template?.hourly ? hourlyPage(open) : vehiclePage(open)); return; }
 
@@ -2038,11 +2104,12 @@ let summaryKey = '';
 let draft = {}; // { text?, at?, extra? }
 
 function keepDraft() {
+    if (testing) return;
     try { localStorage.setItem('bbs-summary:' + summaryKey, JSON.stringify(draft)); } catch { /* ใช้ได้จนปิดหน้า */ }
 }
 
 function showSummary() {
-    $('summary-text').value = draft.text ?? summaryText();
+    $('summary-text').value = testing ? '*** ข้อมูลทดสอบ ***\n' + summaryText() : draft.text ?? summaryText();
     $('summary-note').textContent = draft.text === undefined
         ? 'สร้างจากข้อมูลล่าสุด'
         : 'ข้อความที่แก้ไว้เมื่อ ' + draft.at + ' น. กด “สร้างใหม่” เพื่อดึงข้อมูลล่าสุด';
@@ -2160,6 +2227,9 @@ function bindAlert() {
 
 // ชื่อไฟล์ส่งออกตามชื่อฟอร์ม โดยตัดคำว่า "วันที่/เดือน..." ท้ายชื่อออก
 function baseName() {
+    return (testing ? 'TEST ' : '') + realName();
+}
+function realName() {
     if (template.rsc) return template.name.replace(/\.xlsx$/i, '').replace(/\s+25\d\d.*$/, '');
     if (template.hourly) return 'รายงานติดตามพฤติกรรมพขร ผ่าน CCTV ' + (unit()?.name || shortName(template.name));
     const name = API_URL ? template.name.replace(/\.xlsx$/i, '').split('วันที่')[0].trim() : '';
@@ -2223,6 +2293,7 @@ function bind() {
         const [file] = $('prior').files;
         $('prior').value = '';
         if (!file) return;
+        if (testing) { status('ออกจาก TEST ก่อนนำเข้าไฟล์', true); return; }
         try { await (template.matrix ? importPriorMatrix : importPrior)(file); }
         catch (err) { console.error(err); status('อ่านรายงานกะก่อนไม่ได้: ' + err.message, true); }
     });
@@ -2231,6 +2302,7 @@ function bind() {
         readPrior(file, report.date).then(() => true, () => false);
     const readFiles = async (files) => {
         if (!files.length) return;
+        if (testing) { status('ออกจาก TEST ก่อนนำเข้าไฟล์', true); return; }
         // ฟอร์ม Atlas: ลากไฟล์รายงานที่กรอกแล้วมาวางที่เดียวกับแผนงานได้
         if (template.matrix) {
             const reports = files.filter((f) => /CCTV|BBS-Atlas/i.test(f.name));
@@ -2326,7 +2398,8 @@ function bind() {
         save();
         openVehicle(v.scc);
     });
-    $('reset-button').addEventListener('click', resetReport);
+    $('reset-button').addEventListener('click', () => { if (!testing) resetReport(); });
+    $('test-button').addEventListener('click', toggleTest);
     $('export').addEventListener('click', async () => {
         $('export').disabled = true;
         try {
