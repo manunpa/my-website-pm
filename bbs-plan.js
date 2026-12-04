@@ -6,6 +6,8 @@ import { openBook, els, colOf, rowNum } from './bbs-xlsx.js?v=11';
 const THAI_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
     'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
+const SHORT_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
 const colNum = (s) => [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
 const DRIVER = /^(นาย|นาง|น\.ส\.)/;
 const SCC = /^(SCC)?\s*(\d{3,4})(\s*S)?$/i;
@@ -60,6 +62,12 @@ async function daySheet(buffer, day, date) {
         return m && iso(Number(m[3].length === 2 ? '25' + m[3] : m[3]), Number(m[2]), Number(m[1])) === date;
     });
     if (full) return load(full);
+    // ชีตตั้งชื่อ "5 ธ.ค.69" (แผน LPG-C3)
+    const short = date && visible.find((s) => {
+        const m = /^\s*(\d{1,2})\s*(ม\.ค\.|ก\.พ\.|มี\.ค\.|เม\.ย\.|พ\.ค\.|มิ\.ย\.|ก\.ค\.|ส\.ค\.|ก\.ย\.|ต\.ค\.|พ\.ย\.|ธ\.ค\.)\s*(\d{2})(?!\d)/.exec(s.getAttribute('name'));
+        return m && iso(Number('25' + m[3]), SHORT_MONTHS.indexOf(m[2]) + 1, Number(m[1])) === date;
+    });
+    if (short) return load(short);
     const named = visible.find((s) => {
         const m = /^\s*0?(\d{1,2})\s*([.\-_]\s*\d{0,2})?\s*$/.exec(s.getAttribute('name'));
         return m && Number(m[1]) === day;
@@ -687,6 +695,42 @@ function readTanker(rows, header) {
     }));
 }
 
+// ===== ตารางขนส่ง LPG-C3 (PTT GC I-4): ลำดับ | ทะเบียนรถหัว | หาง | เที่ยว | งาน | สถานที่ส่ง | ... | คิว | ชื่อ พขร. =====
+const isC3 = (row) => {
+    const texts = [...row.cells.values()];
+    return ['ทะเบียนรถหัว', 'เที่ยวที่', 'สถานที่ส่ง'].every((t) => texts.includes(t));
+};
+
+function readC3(rows, header) {
+    const col = (re) => [...header.cells].find(([, t]) => re.test(t))?.[0];
+    const cols = { no: col(/^ลำดับ/), plate: col(/^ทะเบียนรถหัว/), place: col(/^สถานที่ส่ง/), leave: col(/^เวลาล้อหมุน/),
+        depot: col(/^เวลาถึงคลัง/), queue: col(/^คิวที่(?!\s*T2)/), driver: col(/^ชื่อ\s*พขร/) };
+    const cars = new Map();
+    for (const row of rows.filter((r) => r.n > header.n)) {
+        const at = (key) => row.cells.get(cols[key]) || '';
+        // แถวงานมีเลขลำดับ แถวอื่น (สแตนบาย/หมายเหตุ/ตารางคู่คนขับ) ไม่ใช่งาน
+        const m = /^\s*(\d{2})-?(\d{4})/.exec(at('plate'));
+        if (!/^\d+$/.test(at('no')) || !m) continue;
+        const plate = m[1] + '-' + m[2];
+        const car = cars.get(plate) || { crew: [], remarks: [], trips: [] };
+        cars.set(plate, car);
+        car.crew = unique([...car.crew, at('driver').replace(/\s*0\d{1,2}[-\s]?\d{3}.*$/, '').trim()]);
+        // ช่องรายละเอียดงานไม่มีหัวคอลัมน์ อยู่ซ้ายของ "สถานที่ส่ง"
+        const job = row.cells.get(cols.place - 1) || '';
+        car.trips.push({ ship: '', custId: '', cust: [job, at('place')].filter(Boolean).join(' · ') });
+        const leave = clock(at('leave'));
+        const depot = clock(at('depot'));
+        car.remarks.push([at('queue') && 'คิว ' + at('queue'), leave && 'ล้อหมุน ' + leave, depot && 'ถึงคลัง ' + depot].filter(Boolean).join(' '));
+    }
+    return new Map([...cars].map(([plate, c]) => {
+        const [first = '', ...others] = c.crew;
+        return [plate, {
+            plate, driver: first, risk: '', riskIfEmpty: '', ...(others.length ? { driver2: others.join(' / ') } : {}),
+            remark: unique(c.remarks).join(' · '), trips: c.trips
+        }];
+    }));
+}
+
 // พขร.คนที่ 3 และสถานะของแต่ละคน (มีเฉพาะแผน JC)
 export const PEOPLE_FIELDS = ['driver3', 'status', 'rest', 'status2', 'rest2', 'status3', 'rest3'];
 
@@ -767,6 +811,18 @@ export async function readPlans(files, date, shift) {
                     continue;
                 }
                 const cars = readNorth(rows, northHead);
+                for (const [plate, item] of cars) vehicles.set(plate, item);
+                if (!cars.size) say('ยังไม่มีงานในชีตของวันนี้');
+                continue;
+            }
+            const c3Head = rows.slice(0, 8).find(isC3);
+            if (c3Head) {
+                const written = tankerDate(rows);
+                if (written && written !== date) {
+                    say('หัวตารางเป็นวันที่ ' + written.split('-').reverse().join('/') + ' ไม่ใช่วันที่เลือก จึงไม่ดึง');
+                    continue;
+                }
+                const cars = readC3(rows, c3Head);
                 for (const [plate, item] of cars) vehicles.set(plate, item);
                 if (!cars.size) say('ยังไม่มีงานในชีตของวันนี้');
                 continue;

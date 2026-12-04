@@ -1,6 +1,6 @@
 import { requireLogin, fetchProtectedText, PRESENCE_URL, auth } from './firebase-guard.js?v=20261202-signal';
 import { readTemplate, buildReport, colName } from './bbs-xlsx.js?v=11';
-import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=30';
+import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=31';
 import { readHourly, buildHourly, readPriorMatrix, baseCar, plainName } from './bbs-hourly.js?v=24';
 import { readPrior } from './bbs-prior.js?v=4';
 import { readPlanShots, shotPlan } from './bbs-planshot.js?v=1';
@@ -1285,10 +1285,12 @@ function vehiclePage(v) {
 // ฟอร์ม Atlas / RSC: ก่อนอัปแผนแสดงทุกคันในฟอร์ม พอมีแผนแล้วเหลือเฉพาะคันที่มีงาน
 const unplanned = () => !!(template?.matrix || template?.rsc) && !report.vehicles.some((x) => x.trips.length);
 // กลุ่มรถบนหน้าทำงาน เรียงตามลำดับนี้ แต่ละกลุ่มคนละสี (ป้าย BRP ในชื่อรถ = BRP ที่เหลือ = BPK)
-const GROUPS = [['bpk', 'BPK'], ['brp', 'BRP'], ['nkc', 'นครชุม'], ['amm', 'AMMONIA']];
+const GROUPS = [['bpk', 'BPK'], ['brp', 'BRP'], ['nkc', 'นครชุม'], ['amm', 'AMMONIA'], ['c3', 'C3']];
 function carGroup(v) {
     if (!template?.matrix) return '';
     const from = v.group || '';
+    // ส่วน BRP-LPG-C3 ท้ายฟอร์ม และรถที่ช่องโปรแกรมระบุว่าประจำหน่วยงาน C3
+    if (/C3/i.test(from + ' ' + (v.program || ''))) return 'c3';
     if (/ammonia/i.test(from)) return 'amm';
     if (from.includes('นครชุม')) return 'nkc';
     return /^BRP/i.test(from) || /BRP/i.test(v.scc) ? 'brp' : 'bpk';
