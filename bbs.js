@@ -7,7 +7,7 @@ import { readPlanShots, shotPlan } from './bbs-planshot.js?v=1';
 import { readImage, parseShot, readGps, inShift } from './bbs-ocr.js?v=3';
 import { samePlace } from './bbs-match.js?v=1';
 import { ALERT_TYPES, detectType, parseAlert, formatAlert } from './bbs-alert.js?v=1';
-import { normalize, snapshot, stamp as markEdits, merge, sameReport } from './bbs-merge.js?v=10';
+import { normalize, snapshot, stamp as markEdits, merge, sameReport } from './bbs-merge.js?v=11';
 import { destList, diffPlan, mergeChanges, describe, roundsChanged } from './bbs-diff.js?v=2';
 import { HISTORY_URL, nameKey, indexHistory, thaiDate } from './bbs-history.js?v=1';
 import { createLog } from './bbs-log.js?v=1';
@@ -884,8 +884,38 @@ const hourGrids = (v) => [hourGrid(v, 1), ...[2, 3].filter((n) => v['driver' + n
     el('div', { className: 'mute second' }, 'พขร.' + n + ' ' + v['driver' + n], riskTag(v['driver' + n]), historyBadge(v['driver' + n]), dutyTag(v, n)),
     hourGrid(v, n)])];
 
+// ฟอร์ม Other Brand: สายใกล้/สายไกล ใช้แยกสีบนหน้าเว็บเท่านั้น ไม่ลงรายงาน (กดซ้ำ = เอาออก)
+const RANGES = [['near', 'สายใกล้'], ['far', 'สายไกล']];
+function rangePicker(v, redraw) {
+    if (!template.otherBrand) return null;
+    return el('div', { className: 'line range-pick' }, ...RANGES.map(([key, label]) => {
+        const node = el('button', { type: 'button', textContent: label,
+            className: 'btn' + (key === 'far' ? ' group-chip g-far' : '') + (v.range === key ? ' primary' : ''),
+            onclick: () => {
+                // หารถใหม่ตอนกด: รายงานอาจถูกโหลดใหม่จากเครื่องอื่น
+                const car = report.vehicles.find((x) => x.scc === v.scc);
+                const next = car.range === key ? '' : key;
+                edited('ระยะสาย', car.range || '', next, car.scc);
+                car.range = v.range = next;
+                save();
+                redraw();
+            } });
+        node.setAttribute('aria-pressed', String(v.range === key));
+        return node;
+    }));
+}
+// สายใกล้ใช้สีปกติของการ์ด เปลี่ยนสีเฉพาะสายไกล
+const tint = (v) => (template.otherBrand && v.range === 'far' ? 'far' : carGroup(v));
+
+function routeLine(v) {
+    const route = v.route || v.jobTime ? el('div', { className: 'jobs mute' },
+        [v.route && 'รูธ ' + v.route, v.jobTime && 'รับงาน ' + v.jobTime].filter(Boolean).join(' · ')) : null;
+    const picker = rangePicker(v, render);
+    return picker ? el('div', { className: 'route-line' }, ...[route, picker].filter(Boolean)) : route;
+}
+
 function hourlyRow(v) {
-    return el('div', { className: 'row plain' + (v.rounds.length ? '' : ' none') + (carGroup(v) ? ' g-' + carGroup(v) : '') },
+    return el('div', { className: 'row plain' + (v.rounds.length ? '' : ' none') + (tint(v) ? ' g-' + tint(v) : '') },
         el('button', { type: 'button', className: 'car', onclick: () => openVehicle(v.scc) },
             el('b', { textContent: v.scc }),
             who(v.driver),
@@ -897,8 +927,7 @@ function hourlyRow(v) {
             el('span', { className: 'tally', textContent: v.rounds.length ? 'ตรวจ ' + v.rounds.length + ' ช่อง' : 'ยังไม่ตรวจ' }),
             hideToggle(v)),
         v.remark ? el('div', { className: 'jobs' }, el('em', { textContent: v.remark })) : null,
-        v.route || v.jobTime ? el('div', { className: 'jobs mute' },
-            [v.route && 'รูธ ' + v.route, v.jobTime && 'รับงาน ' + v.jobTime].filter(Boolean).join(' · ')) : null,
+        routeLine(v),
         destinations(v),
         ...hourGrids(v));
 }
@@ -918,6 +947,7 @@ function hourlyPage(v) {
         title.node,
         riskTag(v.driver),
         dutyTag(v, 1),
+        rangePicker(v, () => redraw()),
         ...hourGrids(v),
         el('div', { className: 'line' },
             el('label', { className: 'field grow' }, 'พขร.1', driverInput(v, 'driver', 'ชื่อ พขร.1', () => redraw())),
