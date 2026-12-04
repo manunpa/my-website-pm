@@ -820,11 +820,25 @@ function vehicleRow(v) {
 const roundAt = (v, hour, who) => v.rounds.find((r) => r.hour === hour && (r.who || 1) === who);
 const tone = (r) => (!r ? '' : r.place === 'NG' ? ' no' : r.place === 'OK' ? ' ok' : ' at');
 
+// OK ติดกันตั้งแต่ 5 ชั่วโมง = ขับต่อเนื่อง ต้องตรวจสอบ (ช่องอื่นหรือช่องว่างตัดช่วง)
+const LONG_DRIVE = 5;
+function longDriving(v, who, hours) {
+    const long = new Set();
+    let run = [];
+    for (const hour of [...hours, null]) {
+        if (hour !== null && roundAt(v, hour, who)?.place === 'OK') { run.push(hour); continue; }
+        if (run.length >= LONG_DRIVE) run.forEach((h) => long.add(h));
+        run = [];
+    }
+    return long;
+}
+
 function hourGrid(v, who) {
     const hours = template.shiftHours(report.shift);
+    const long = longDriving(v, who, hours);
     const grid = el('div', { className: 'hours' }, ...hours.map((hour) => {
         const r = roundAt(v, hour, who);
-        const node = el('button', { type: 'button', className: 'hour' + tone(r), onclick: () => editHour(v, hour, who) },
+        const node = el('button', { type: 'button', className: 'hour' + (long.has(hour) ? ' long' : tone(r)), onclick: () => editHour(v, hour, who) },
             el('small', { textContent: String(hour).padStart(2, '0') }),
             el('b', { textContent: r ? r.place : '–' }),
             el('small', { textContent: r ? shortTime(r) : '' }));
@@ -834,7 +848,8 @@ function hourGrid(v, who) {
         return node;
     }));
     grid.style.setProperty('--n', hours.length > 12 ? 12 : hours.length); // 24 ช่อง = 2 แถว
-    return grid;
+    if (!long.size) return grid;
+    return el('div', {}, grid, el('p', { className: 'drive-warn', textContent: 'กรุณาตรวจสอบการขับขี่ต่อเนื่อง' }));
 }
 
 // ===== ฟอร์ม RSC: กลุ่มเสี่ยงจากชีตในฟอร์ม =====
