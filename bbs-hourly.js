@@ -668,6 +668,73 @@ function plainer(styles) {
 // ฟอร์ม NPM-BRP: ชื่อไฟล์ฟอร์ม/แท็บ/หน่วยงานมีคำว่า NPM-BRP
 const isBrp = (report) => /NPM-BRP/i.test([report.tab, report.formName, report.unitTitle].join(' '));
 
+// ช่องเวลาของคนกรอก: เศษส่วนของ Excel, "8:00:น.", "05:00 น."
+const typedTime = (text) => {
+    const n = Number(text);
+    const two = (x) => String(x).padStart(2, '0');
+    if (n > 0 && n < 1) {
+        const minutes = Math.round(n * 1440) % 1440;
+        return two(Math.floor(minutes / 60)) + ':' + two(minutes % 60);
+    }
+    const m = /(\d{1,2})\s*[.:]\s*(\d{2})/.exec(text);
+    return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? two(m[1]) + ':' + m[2] : '';
+};
+// ช่อง "เวลาที่ดู" เก็บแบบ ชั่วโมง.นาที เช่น 5.3 = 05:30, 0.05 = 00:05
+const watchedTime = (text) => {
+    const raw = String(text).trim();
+    return typedTime(raw && !Number.isNaN(Number(raw)) ? Number(raw).toFixed(2).replace(/^0\./, '00.') .replace('.', ':') : raw);
+};
+
+/** ฟอร์ม Atlas: อ่านรายงานที่คนก่อนหน้ากรอกไว้ จากแท็บของวันที่เลือก */
+export async function readPriorMatrix(file, date) {
+    const book = await openBook(await file.arrayBuffer());
+    const day = Number(date.slice(8));
+    const name = (await sheetNames(book)).find((n) => /^\s*\d{1,2}\s*$/.test(n) && Number(n) === day);
+    if (!name) throw new Error('ไม่มีแท็บของวันที่ ' + day + ' ในไฟล์นี้');
+    const doc = await book.read(await sheetPathOf(book, name));
+    const layout = readLayout(book, doc);
+    const blocks = layout ? findBlocks(book, doc, layout) : [];
+    if (!blocks[0]?.top) throw new Error('แท็บ ' + name + ' ไม่ใช่ตารางของฟอร์มนี้');
+    const driverCol = nameColumn({ layout, blocks });
+    const text = (row, col) => (row && col ? textOf(book, row, col).replace(/\s+/g, ' ') : '');
+    const state = (t) => (/^OK$/i.test(t) ? 'ปกติ' : /^NG$/i.test(t) ? 'ไม่ปกติ' : '');
+    const cars = [];
+    const skipped = []; // ชุดที่ 3 ของคันเดียวกัน ไม่มีช่องบนเว็บ
+    for (const { plate, rows, top } of blocks) {
+        const car = {
+            plate, gps: state(text(top, layout.gps)), cctv: state(text(top, layout.cctv)),
+            abnormal: text(top, layout.abnormal), driver: text(rows[0], driverCol), driver2: text(rows[2], driverCol),
+            customers: [text(rows[0], layout.trips[0]), text(rows[2], layout.trips[0])].filter(Boolean), times: {}, rounds: []
+        };
+        [['', rows[0]], ['2', rows[2]]].forEach(([n, row]) => {
+            for (const key of ['due', 'arrive', 'depart']) {
+                const time = typedTime(text(row, layout[key]));
+                if (time) car.times[key + n] = time;
+            }
+        });
+        for (const who of [1, 2]) {
+            const at = (who - 1) * 2;
+            for (const x of layout.hourCells) {
+                const place = text(rows[at + 1], x.col);
+                if (place) car.rounds.push({ hour: Number(x.text) % 24, who, place, time: watchedTime(text(rows[at], x.col)) });
+            }
+        }
+        if (!(car.rounds.length || car.customers.length || Object.keys(car.times).length)) continue;
+        const first = cars.find((c) => c.plate === plate);
+        if (!first) { cars.push(car); continue; }
+        // รถคันเดียวมีสองชุดแถว (คนขับคนละคน): ชุดหลังลงเป็น พขร.2 ถ้าชุดแรกยังไม่มี พขร.2
+        if (first.driver2 || first.rounds.some((r) => r.who === 2) || car.driver2 || car.rounds.some((r) => r.who === 2)) {
+            skipped.push(plate + (car.driver ? ' (' + car.driver + ')' : ''));
+            continue;
+        }
+        first.driver2 = car.driver;
+        first.customers.push(...car.customers);
+        for (const key of ['due', 'arrive', 'depart']) if (car.times[key]) first.times[key + '2'] = car.times[key];
+        first.rounds.push(...car.rounds.map((r) => ({ ...r, who: 2 })));
+    }
+    return { sheet: name, cars, skipped };
+}
+
 const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
 // ฟอร์ม Atlas: เบอร์รถและลำดับคงตามไฟล์ เขียนเฉพาะช่องที่กรอกบนเว็บ ช่องที่ไม่ได้กรอกคงของเดิม
@@ -705,7 +772,7 @@ function fillMatrix(doc, layout, blocks, report, paint, driverCol) {
             paint(cellAt(rows[at + 1], col), r.place || '', r.group, r.color);
             if (r.note) notes.push(r.hour + ' น. ' + r.note);
         }
-        put(top, layout.abnormal, notes.join(' / '));
+        put(top, layout.abnormal, [v.abnormal, ...notes.filter((t) => !String(v.abnormal || '').includes(t))].filter(Boolean).join(' / '));
     }
     if (layout.month) {
         const [y, m, d] = report.date.split('-').map(Number);

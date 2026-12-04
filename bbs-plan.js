@@ -625,6 +625,68 @@ function readNorth(rows, header) {
     }));
 }
 
+// ===== ตารางขนส่ง AMMONIA บ้านโรงโป๊ะ: ชีตเดียวมีหลายตาราง (หัวตารางซ้ำ) อ่านต่อเนื่องจนจบชีต =====
+const isTanker = (row) => {
+    const texts = [...row.cells.values()];
+    return ['ทะเบียนรถ', 'เที่ยวที่', 'สถานที่ส่ง', 'เวลาถึงลูกค้า'].every((t) => texts.includes(t));
+};
+// "ประจำวันที่ ……05..... เดือน ……ธันวาคม…… พ.ศ ……2569……"
+function tankerDate(rows) {
+    for (const row of rows.filter((r) => r.n <= 4)) {
+        for (const text of row.cells.values()) {
+            const plain = text.replace(/[….]+/g, ' ');
+            const m = new RegExp('ประจำวันที่\\s*(\\d{1,2})\\s*เดือน\\s*(' + THAI_MONTHS.join('|') + ')\\D*(\\d{4})').exec(plain);
+            if (m) return iso(Number(m[3]), THAI_MONTHS.indexOf(m[2]) + 1, Number(m[1]));
+        }
+    }
+    return '';
+}
+function readTanker(rows, header) {
+    const col = (re) => [...header.cells].find(([, t]) => re.test(t))?.[0];
+    const cols = { no: col(/^ลำดับ/), plate: col(/^ทะเบียนรถ/), cust: col(/^ลูกค้า/), place: col(/^สถานที่ส่ง/), weight: col(/^น้ำหนัก/),
+        leave: col(/^เวลาออก/), due: col(/^เวลาถึง/), driver: col(/^ชื่อ\s*พขร\.?\s*1/), second: col(/^ชื่อ\s*พขร\.?\s*2/) };
+    const person = (text) => {
+        const name = text.replace(/\s*0\d{1,2}[-\s]?\d{3}.*$/, '').trim();
+        return /\d|^PM\b/i.test(name) ? '' : name;
+    };
+    const OFF = /^(DO|AL|SL|BL)$/i; // วันหยุด/ลา: คนในแถวนั้นไม่ได้วิ่ง
+    const cars = new Map();
+    let car = null;
+    let last = header.n;
+    for (const row of rows.filter((r) => r.n > header.n)) {
+        const at = (key) => row.cells.get(cols[key]) || '';
+        if (!row.cells.size) continue;
+        const plate = /^\s*(\d{2}-\d{4})/.exec(at('plate'))?.[1];
+        const tail = at('plate').startsWith('/'); // แถว "/60-4198" = หางของคันบน
+        // แถวว่างคั่น หัวข้อกลุ่ม หรือท้าย/หัวตารางถัดไป = จบงานของคันก่อนหน้า
+        if (!plate && (row.n > last + 1 || at('no') || (at('plate') && !tail))) car = null;
+        last = row.n;
+        if (isTanker(row)) { car = null; continue; }
+        if (plate) {
+            car = cars.get(plate) || { crew: [], due: '', remarks: [], trips: [] };
+            cars.set(plate, car);
+        }
+        if (!car) continue;
+        const off = OFF.test(at('second'));
+        const names = off ? [] : [person(at('driver')), OFF.test(at('second')) ? '' : person(at('second'))];
+        const name = at('cust');
+        const time = clock(at('due'));
+        const leave = clock(at('leave'));
+        if (!name && !at('place')) continue;
+        car.crew = unique([...car.crew, ...names]);
+        car.trips.push({ ship: '', custId: '', cust: [name, at('place')].filter(Boolean).join(' · ') });
+        car.due ||= time;
+        if (leave) car.remarks.push('ออกตามแผน ' + leave);
+    }
+    return new Map([...cars].filter(([, c]) => c.trips.length).map(([plate, c]) => {
+        const [first = '', ...others] = c.crew;
+        return [plate, {
+            plate, driver: first, risk: '', riskIfEmpty: '', ...(others.length ? { driver2: others.join(' / ') } : {}),
+            due: c.due, remark: unique(c.remarks).join(' · '), trips: c.trips
+        }];
+    }));
+}
+
 // พขร.คนที่ 3 และสถานะของแต่ละคน (มีเฉพาะแผน JC)
 export const PEOPLE_FIELDS = ['driver3', 'status', 'rest', 'status2', 'rest2', 'status3', 'rest3'];
 
@@ -705,6 +767,18 @@ export async function readPlans(files, date, shift) {
                     continue;
                 }
                 const cars = readNorth(rows, northHead);
+                for (const [plate, item] of cars) vehicles.set(plate, item);
+                if (!cars.size) say('ยังไม่มีงานในชีตของวันนี้');
+                continue;
+            }
+            const tankerHead = rows.slice(0, 8).find(isTanker);
+            if (tankerHead) {
+                const written = tankerDate(rows);
+                if (written && written !== date) {
+                    say('หัวตารางเป็นวันที่ ' + written.split('-').reverse().join('/') + ' ไม่ใช่วันที่เลือก จึงไม่ดึง');
+                    continue;
+                }
+                const cars = readTanker(rows, tankerHead);
                 for (const [plate, item] of cars) vehicles.set(plate, item);
                 if (!cars.size) say('ยังไม่มีงานในชีตของวันนี้');
                 continue;

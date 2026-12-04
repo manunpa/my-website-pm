@@ -1,7 +1,7 @@
 import { requireLogin, fetchProtectedText, PRESENCE_URL, auth } from './firebase-guard.js?v=20261202-signal';
 import { readTemplate, buildReport, colName } from './bbs-xlsx.js?v=11';
-import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=29';
-import { readHourly, buildHourly, baseCar, plainName } from './bbs-hourly.js?v=23';
+import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=30';
+import { readHourly, buildHourly, readPriorMatrix, baseCar, plainName } from './bbs-hourly.js?v=24';
 import { readPrior } from './bbs-prior.js?v=4';
 import { readPlanShots, shotPlan } from './bbs-planshot.js?v=1';
 import { readImage, parseShot, readGps, inShift } from './bbs-ocr.js?v=3';
@@ -1245,7 +1245,7 @@ function render() {
     if (lost) $('hidden-count').textContent += ' · มีงานแต่ถูกซ่อน ' + lost + ' คัน';
     $('rsc-filters').hidden = !template?.rsc;
     $('shift-filter').hidden = !hasShifts();
-    $('prior-button').hidden = !template?.rsc;
+    $('prior-button').hidden = !(template?.rsc || template?.matrix);
     if (template?.rsc) {
         const hour = nowHour();
         const done = working.filter((v) => checkedAt(v, hour)).length;
@@ -1497,6 +1497,46 @@ function matchCrews(plan, mine) {
 
 // ===== รายงานกะก่อน (ฟอร์ม RSC): แท็บ 1 วัน = ชั่วโมง 0-23 ของวันปฏิทิน ตรงกับรายงาน 1 วัน =====
 const priorKey = (date) => 'prior:' + $('form').value + ':' + date;
+
+// ฟอร์ม Atlas: ดึงที่คนก่อนหน้ากรอกไว้ ช่องที่ลงบนเว็บแล้วไม่ทับ
+async function importPriorMatrix(file) {
+    status('กำลังอ่านรายงานกะก่อน…');
+    const { date } = report;
+    const { sheet, cars, skipped } = await readPriorMatrix(file, date);
+    status('');
+    const keyOfCar = (scc) => /\d{2}-\d{4}/.exec(scc)?.[0] || scc;
+    const mine = new Map(report.vehicles.map((v) => [keyOfCar(v.scc), v]));
+    const found = cars.filter((c) => mine.has(keyOfCar(c.plate)));
+    const missing = cars.filter((c) => !mine.has(keyOfCar(c.plate))).map((c) => c.plate);
+    if (!found.length) { status('แท็บ ' + sheet + ' ยังไม่มีข้อมูลของรถในฟอร์มนี้', true); return; }
+    const total = found.reduce((n, c) => n + c.rounds.length, 0);
+    if (!confirm('ดึงแท็บ ' + sheet + ' จาก ' + file.name + '\nเข้าวันที่ ' + date.split('-').reverse().join('/') +
+        '\nรถ ' + found.length + ' คัน · ลงผลแล้ว ' + total + ' ช่อง' +
+        (missing.length ? '\nไม่มีในฟอร์ม ไม่ได้ดึง: ' + missing.join(', ') : '') +
+        (skipped.length ? '\nคันซ้ำเกิน 2 ชุด ไม่ได้ดึง: ' + skipped.join(', ') : '') + '\n\nถูกวันและเดือนหรือไม่?')) return;
+    if (date !== report.date) return;
+    const prefill = new Map(template.vehicles.map((v) => [v.scc, v]));
+    for (const car of found) {
+        const v = report.vehicles.find((x) => x.scc === mine.get(keyOfCar(car.plate)).scc);
+        if (!v) continue;
+        for (const k of ['driver', 'driver2']) if (car[k] && (!v[k] || v[k] === prefill.get(v.scc)?.[k])) v[k] = car[k];
+        for (const k of ['gps', 'cctv']) if (car[k] === 'ไม่ปกติ' || !v[k]) v[k] = car[k];
+        for (const [k, value] of Object.entries(car.times)) v[k] ||= value;
+        if (car.abnormal) v.abnormal ||= car.abnormal;
+        if (!v.trips.length) v.trips = car.customers.map((cust) => ({ ship: '', custId: '', cust }));
+        v.pinned = true;
+        delete v.hidden;
+        for (const r of car.rounds) {
+            const id = 'h' + r.who + '-' + r.hour;
+            if (v.rounds.some((x) => x.id === id)) continue;
+            v.rounds.push({ id, type: 'hour', hour: r.hour, who: r.who, place: r.place, time: r.time ? r.time + ':00' : '', note: '', marks: {} });
+        }
+    }
+    note('นำเข้า', 'ดึงรายงานกะก่อน', { detail: file.name + ' แท็บ ' + sheet + ': ' + found.length + ' คัน' });
+    save();
+    render();
+    status('ดึงรายงานกะก่อนแล้ว ' + found.length + ' คัน · ' + total + ' ช่อง');
+}
 
 async function importPrior(file) {
     status('กำลังอ่านรายงานกะก่อน…');
@@ -2136,7 +2176,7 @@ function bind() {
         const [file] = $('prior').files;
         $('prior').value = '';
         if (!file) return;
-        try { await importPrior(file); }
+        try { await (template.matrix ? importPriorMatrix : importPrior)(file); }
         catch (err) { console.error(err); status('อ่านรายงานกะก่อนไม่ได้: ' + err.message, true); }
     });
     // ฟอร์ม RSC: ไฟล์บันทึกของคนก่อนหน้าที่โยนเข้าช่องแผนงาน ให้ดึงเป็นรายงานกะก่อน
@@ -2144,6 +2184,16 @@ function bind() {
         readPrior(file, report.date).then(() => true, () => false);
     const readFiles = async (files) => {
         if (!files.length) return;
+        // ฟอร์ม Atlas: ลากไฟล์รายงานที่กรอกแล้วมาวางที่เดียวกับแผนงานได้
+        if (template.matrix) {
+            const reports = files.filter((f) => /CCTV|BBS-Atlas/i.test(f.name));
+            for (const file of reports) {
+                try { await importPriorMatrix(file); }
+                catch (err) { console.error(err); status('อ่านรายงานกะก่อนไม่ได้: ' + err.message, true); }
+            }
+            files = files.filter((f) => !reports.includes(f));
+            if (!files.length) return;
+        }
         if (template.rsc) {
             const images = files.filter((f) => /\.(jpe?g|png|webp)$/i.test(f.name) || f.type?.startsWith('image/'));
             if (images.length) {
