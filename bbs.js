@@ -274,7 +274,8 @@ async function pull() {
     pulling = true;
     try {
         const remote = await fetchRemote(key, { starts: [0], limit: 25000 }); // ดึงเบื้องหลัง รอรอบหน้าได้ ไม่ยิงซ้ำ
-        if (!remote || key !== report.key || pending.size) return;
+        // กด TEST ระหว่างรอคำตอบ: ห้ามเอาข้อมูลสุ่มไปรวมแล้วส่งขึ้น Server
+        if (testing || !remote || key !== report.key || pending.size) return;
         const merged = merge(report, remote);
         adopt(merged);
         if (!sameReport(merged, remote)) queue(key, JSON.stringify(merged));
@@ -365,7 +366,7 @@ async function load() {
     try {
         status('กำลัง Pull จาก Server…', false, 'Loading');
         const remote = await fetchRemote(key);
-        if (key !== keyOf()) return;
+        if (testing || key !== keyOf()) return; // เข้า TEST ระหว่างรอ = ทิ้งคำตอบนี้ ออกจาก TEST แล้วจะดึงใหม่
         if (remote) {
             // เท่ากันทุกอย่าง (ของเก่าไม่มีเวลาแก้) ให้ฝั่งที่บันทึกทีหลังชนะ
             const localNewer = local && (local.updatedAt || 0) > (remote.updatedAt || 0);
@@ -412,7 +413,10 @@ function resetReport() {
 }
 
 // ===== โหมด TEST =====
+let namesBefore = null; // ชื่อผู้ตรวจ/Monitor จริง คืนให้ตอนออกจาก TEST
 function setTesting(on) {
+    if (on && !testing) namesBefore = [$('checker').value, $('monitor').value];
+    if (!on && testing && namesBefore) [$('checker').value, $('monitor').value] = namesBefore;
     testing = on;
     $('test-button').textContent = on ? 'ออกจาก TEST' : 'TEST';
     $('test-button').classList.toggle('primary', on);
