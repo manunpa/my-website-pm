@@ -884,13 +884,13 @@ const hourGrids = (v) => [hourGrid(v, 1), ...[2, 3].filter((n) => v['driver' + n
     el('div', { className: 'mute second' }, 'พขร.' + n + ' ' + v['driver' + n], riskTag(v['driver' + n]), historyBadge(v['driver' + n]), dutyTag(v, n)),
     hourGrid(v, n)])];
 
-// ฟอร์ม Other Brand: สายใกล้/สายไกล ใช้แยกสีบนหน้าเว็บเท่านั้น ไม่ลงรายงาน (กดซ้ำ = เอาออก)
-const RANGES = [['near', 'สายใกล้'], ['far', 'สายไกล']];
+// ฟอร์ม Other Brand: ติดป้ายสายไกล (ไม่ติด = สายใกล้ ปกติ) ใช้แยกสีบนหน้าเว็บเท่านั้น ไม่ลงรายงาน (กดซ้ำ = เอาออก)
+const RANGES = [['far', 'สายไกล']];
 function rangePicker(v, redraw) {
     if (!template.otherBrand) return null;
     return el('div', { className: 'line range-pick' }, ...RANGES.map(([key, label]) => {
         const node = el('button', { type: 'button', textContent: label,
-            className: 'btn' + (key === 'far' ? ' group-chip g-far' : '') + (v.range === key ? ' primary' : ''),
+            className: 'btn' + (v.range === key ? ' group-chip g-far primary' : ''),
             onclick: () => {
                 // หารถใหม่ตอนกด: รายงานอาจถูกโหลดใหม่จากเครื่องอื่น
                 const car = report.vehicles.find((x) => x.scc === v.scc);
@@ -904,7 +904,7 @@ function rangePicker(v, redraw) {
         return node;
     }));
 }
-// สายใกล้ใช้สีปกติของการ์ด เปลี่ยนสีเฉพาะสายไกล
+// เปลี่ยนสีการ์ดเฉพาะสายไกล
 const tint = (v) => (template.otherBrand && v.range === 'far' ? 'far' : carGroup(v));
 
 function routeLine(v) {
@@ -1122,6 +1122,9 @@ function editHour(v, hour, who) {
     $('hour-dialog').showModal();
 }
 
+// "เบอร์รถ ชื่อคนขับ" ใช้ในข้อความสรุป (ไม่มีชื่อ = เบอร์รถอย่างเดียว)
+const withCrew = (v, label = v.scc) => [label, [v.driver, v.driver2, v.driver3].filter(Boolean).join(' / ')].filter(Boolean).join(' ');
+
 function hourlySummary() {
     const [y, m, d] = report.date.split('-');
     const working = report.vehicles.filter(hasWork);
@@ -1134,11 +1137,11 @@ function hourlySummary() {
                 ' ' + shortTime(r) + ': ' + (r.note || r.place));
         }
     }
-    const unchecked = working.filter((v) => !v.rounds.length).map((v) => v.scc);
+    const unchecked = working.filter((v) => !v.rounds.length);
     const jobs = working.flatMap((v) => destNames(v).map((name) => ({ scc: v.scc, name, state: destState(v, name).state })));
     const count = (state) => jobs.filter((j) => j.state === state).length;
-    const waiting = working.map((v) => [v.scc, jobs.filter((j) => j.scc === v.scc && j.state === 'open').map((j) => j.name)])
-        .filter(([, names]) => names.length).map(([scc, names]) => '- ' + scc + ': ' + names.join(', '));
+    const waiting = working.map((v) => [v, jobs.filter((j) => j.scc === v.scc && j.state === 'open').map((j) => j.name)])
+        .filter(([, names]) => names.length).map(([v, names]) => '- ' + withCrew(v) + ': ' + names.join(', '));
     const section = (title, lines) => (lines.length ? ['', '[' + title + ']', ...lines] : []);
     return [
         'สรุป BBS ' + (unit()?.name || shortName(template.name)),
@@ -1149,7 +1152,7 @@ function hourlySummary() {
         ...(jobs.length ? ['ส่งแล้ว ' + count('done') + '/' + (jobs.length - count('cancel')) + ' งาน' +
             (count('cancel') ? ', ยกเลิก ' + count('cancel') : '')] : []),
         ...section('พบผิดปกติ (NG)', bad),
-        ...section('ยังไม่ตรวจ', unchecked.length ? ['- ' + unchecked.join(', ')] : []),
+        ...section('ยังไม่ตรวจ', unchecked.map((v) => '- ' + withCrew(v))),
         ...section('งานค้างส่ง', waiting),
         ...section('หมายเหตุ', notes)
     ].join('\n');
@@ -1995,7 +1998,7 @@ function summaryText() {
             const failed = Object.entries(r.marks || {}).filter(([, mark]) => mark === 'O')
                 .map(([col]) => String(template.checks[col] || col).replace(/\s+/g, ' ').trim().slice(0, 60));
             if (!failed.length && !r.note) continue;
-            const line = '- ' + tag(v) + ' ' + shortTime(r) + ' ' + (r.place || '') + ': ' + (r.note || failed.join(', '));
+            const line = '- ' + withCrew(v, tag(v)) + ' ' + shortTime(r) + ' ' + (r.place || '') + ': ' + (r.note || failed.join(', '));
             (failed.length ? issues : notes).push(line);
         }
         const open = [];
@@ -2008,10 +2011,10 @@ function summaryText() {
         }
         if (open.length) {
             const last = rounds.at(-1);
-            waiting.push('- ' + v.scc + ': ' + open.join(', ') +
+            waiting.push('- ' + withCrew(v) + ': ' + open.join(', ') +
                 (last ? '\n  ล่าสุด ' + shortTime(last) + ' ' + (last.place || '-') : ''));
         }
-        for (const c of v.changes || []) changes.push('- ' + v.scc + ': ' + describe(c));
+        for (const c of v.changes || []) changes.push('- ' + withCrew(v) + ': ' + describe(c));
     }
     const checked = working.filter((v) => v.rounds.length).length;
     const section = (title, lines) => (lines.length ? ['', '[' + title + ']', ...lines] : []);
@@ -2023,8 +2026,7 @@ function summaryText() {
         'ตรวจแล้ว ' + checked + '/' + working.length + ' คัน',
         total || cancelled ? 'ส่งแล้ว ' + done + '/' + total + ' งาน' + (cancelled ? ', ยกเลิก ' + cancelled : '') : null,
         ...section('พบข้อไม่ผ่าน', issues),
-        ...section('ยังไม่ตรวจ', working.filter((v) => !v.rounds.length).length
-            ? ['- ' + working.filter((v) => !v.rounds.length).map((v) => v.scc).join(', ')] : []),
+        ...section('ยังไม่ตรวจ', working.filter((v) => !v.rounds.length).map((v) => '- ' + withCrew(v))),
         ...section('งานค้างส่ง', waiting),
         ...section('แผนเปลี่ยน', changes),
         ...section('หมายเหตุ', notes)
