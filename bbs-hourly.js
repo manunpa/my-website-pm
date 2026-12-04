@@ -737,8 +737,24 @@ export async function readPriorMatrix(file, date) {
 
 const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
+// ฟอร์ม Atlas มีกฎลงสีแบบ "มีตัวอักษร P / C / GS อยู่ในช่อง" ทำให้ BPK, BRP, LP กลายเป็นสีเขียว
+// เปลี่ยนเป็นต้องตรงทั้งช่อง รหัสอื่นจึงได้สีตามหัวฟอร์ม
+function exactRules(doc) {
+    for (const rule of els(doc, 'cfRule')) {
+        if (rule.getAttribute('type') !== 'containsText') continue;
+        const formula = els(rule, 'formula')[0];
+        const m = /SEARCH\("([^"]*)",\s*(\$?[A-Z]+\$?\d+)\)/.exec(formula?.textContent || '');
+        if (!m) continue;
+        rule.setAttribute('type', 'expression');
+        rule.removeAttribute('operator');
+        rule.removeAttribute('text');
+        formula.textContent = 'TRIM(' + m[2] + ')="' + m[1] + '"';
+    }
+}
+
 // ฟอร์ม Atlas: เบอร์รถและลำดับคงตามไฟล์ เขียนเฉพาะช่องที่กรอกบนเว็บ ช่องที่ไม่ได้กรอกคงของเดิม
 function fillMatrix(doc, layout, blocks, report, paint, driverCol) {
+    exactRules(doc);
     const column = new Map(layout.hourCells.map((x) => [Number(x.text) % 24, x.col]));
     const have = new Set(blocks.map((b) => b.plate));
     const extra = report.vehicles.filter((v) => !have.has(v.scc) && used(v));
