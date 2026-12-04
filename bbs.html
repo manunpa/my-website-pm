@@ -177,6 +177,14 @@ summary{cursor:pointer}
 .row.plain{cursor:default}
 .row.plain:hover{border-color:var(--line)}
 button.car{width:100%;border:0;text-align:left;cursor:pointer}
+.g-bpk{--g:#2f80ed}
+.g-brp{--g:#27a567}
+.g-nkc{--g:#e8890c}
+.g-amm{--g:#9b51e0}
+.row[class*=" g-"]{border-color:color-mix(in srgb,var(--g) 55%,var(--line))}
+.row[class*=" g-"] .car{background:color-mix(in srgb,var(--g) 24%,var(--panel))}
+.btn.group-chip{border-color:var(--g);background:color-mix(in srgb,var(--g) 18%,var(--panel))}
+.btn.group-chip.primary{background:var(--g);color:#fff}
 .jobs{padding:5px 12px;font-size:13px;overflow-wrap:anywhere}
 .jobs em{font-style:normal;color:#a56f00}
 .second{padding:0 12px}
@@ -380,6 +388,6 @@ dialog em{font-style:normal;color:var(--no)}
   });
 })();
 </script>
-<script type="module" src="./bbs.js?v=95"></script>
+<script type="module" src="./bbs.js?v=96"></script>
 </body>
 </html>

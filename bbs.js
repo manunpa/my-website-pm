@@ -870,7 +870,7 @@ const hourGrids = (v) => [hourGrid(v, 1), ...[2, 3].filter((n) => v['driver' + n
     hourGrid(v, n)])];
 
 function hourlyRow(v) {
-    return el('div', { className: 'row plain' + (v.rounds.length ? '' : ' none') },
+    return el('div', { className: 'row plain' + (v.rounds.length ? '' : ' none') + (carGroup(v) ? ' g-' + carGroup(v) : '') },
         el('button', { type: 'button', className: 'car', onclick: () => openVehicle(v.scc) },
             el('b', { textContent: v.scc }),
             who(v.driver),
@@ -1167,14 +1167,25 @@ function vehiclePage(v) {
 // ฟอร์ม RSC ก่อนอัปแผนแสดงทุกคันในฟอร์ม พอมีแผนแล้วเหลือเฉพาะคันที่มีงาน
 // ฟอร์ม Atlas แสดงทุกคันในฟอร์ม
 const unplanned = () => !!template?.matrix || (!!template?.rsc && !report.vehicles.some((x) => x.trips.length));
+// กลุ่มรถบนหน้าทำงาน เรียงตามลำดับนี้ แต่ละกลุ่มคนละสี (ป้าย BRP ในชื่อรถ = BRP ที่เหลือ = BPK)
+const GROUPS = [['bpk', 'BPK'], ['brp', 'BRP'], ['nkc', 'นครชุม'], ['amm', 'AMMONIA']];
+function carGroup(v) {
+    if (!template?.matrix) return '';
+    const from = v.group || '';
+    if (/ammonia/i.test(from)) return 'amm';
+    if (from.includes('นครชุม')) return 'nkc';
+    return /^BRP/i.test(from) || /BRP/i.test(v.scc) ? 'brp' : 'bpk';
+}
+const groupRank = (v) => GROUPS.findIndex(([key]) => key === carGroup(v));
 let section = ''; // กลุ่มรถที่เลือกดู ('' = ทุกกลุ่ม)
 function drawSections() {
-    const names = template?.matrix ? [...new Set(template.vehicles.map((v) => v.group))] : [];
+    const used = new Set(template?.matrix ? template.vehicles.map(carGroup) : []);
+    const names = GROUPS.map(([key]) => key).filter((key) => used.has(key));
     if (!names.includes(section)) section = '';
     $('sections').hidden = !names.length;
     $('sections').replaceChildren(...(names.length ? ['', ...names] : []).map((name) => {
-        const node = el('button', { type: 'button', className: 'btn' + (name === section ? ' primary' : ''),
-            textContent: name || 'ทั้งหมด', onclick: () => { section = name; render(); } });
+        const node = el('button', { type: 'button', className: 'btn' + (name ? ' group-chip g-' + name : '') + (name === section ? ' primary' : ''),
+            textContent: GROUPS.find(([key]) => key === name)?.[1] || 'ทั้งหมด', onclick: () => { section = name; render(); } });
         node.setAttribute('aria-pressed', String(name === section));
         return node;
     }));
@@ -1213,11 +1224,12 @@ function render() {
     // คันที่มีงานก่อน แล้วเรียงตามกลุ่มป้าย และเบอร์รถน้อยไปมากในกลุ่ม
     const shown = report.vehicles.filter((v) => (q
         ? [v.scc, v.plate, v.driver, v.driver2].join(' ').toLowerCase().includes(q)
-        : ($('show-all').checked || hasWork(v)) && (!section || v.group === section)))
+        : ($('show-all').checked || hasWork(v)) && (!section || carGroup(v) === section)))
         .filter((v) => !template?.rsc || ((!$('only-pending').checked || !checkedAt(v, nowHour())) &&
             (!$('only-risk').checked || risky(v)) &&
             (!$('only-shift').value || !hasShifts() || v.planShift === $('only-shift').value)))
         .sort((x, y) => Number(!hasWork(x)) - Number(!hasWork(y)) ||
+            groupRank(x) - groupRank(y) ||
             labelRank(x) - labelRank(y) ||
             x.scc.localeCompare(y.scc, undefined, { numeric: true }));
     $('list').replaceChildren(...(shown.length
