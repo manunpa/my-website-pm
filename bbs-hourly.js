@@ -111,7 +111,13 @@ function readLayout(book, doc) {
     // ฟอร์ม Other Brand: พขร. 2 คนไปงานเดียวกัน ลงลูกค้าติดกันไม่เว้นบรรทัด
     const otherBrand = !!route && OTHER_BRAND.test(found?.text || '');
 
-    return { otherBrand, label, car, driver, status, rest, trips, hourCells, hourRow, fixed, codes, gps, cctv, number, title, heading,
+    // ฟอร์ม Atlas: เวลาลูกค้าของ พขร. แต่ละคน
+    const due = find(/^เวลาถึงลูกค้า\s*\(ตามกำหน/)?.col;
+    const arrive = find(/^เวลาถึงลูกค้า\s*\(ใส่/)?.col;
+    const depart = find(/^เวลาออกเดินทาง/)?.col;
+    const month = head.find((x) => /^เดือน\s/.test(x.text));
+
+    return { due, arrive, depart, month: month && { row: rowNum(month.row), col: month.col }, otherBrand, label, car, driver, status, rest, trips, hourCells, hourRow, fixed, codes, gps, cctv, number, title, heading,
         route, jobTime: jobTime?.col, jobLabel: jobTime?.text.replace(/\s+/g, ' '), abnormal, adas, monitors, keys };
 }
 
@@ -120,7 +126,13 @@ function findBlocks(book, doc, layout) {
     const blocks = [];
     let current = null;
     let head = []; // แถว Driving Pattern ที่รอจับคู่ (ฟอร์ม RSC)
+    let above = null; // แถวก่อนหน้า: ฟอร์ม Atlas ใส่เบอร์รถไว้แถวเหนือคู่แถว (ช่องผสาน)
+    let section = ''; // แถวหัวข้อคั่นกลุ่มรถ
     for (const row of els(doc, 'row')) {
+        const previous = above;
+        above = row;
+        const first = textOf(book, row, 'A');
+        if (blocks.length && first && !/^(กะ|ลำดับ|ตารางคำนว)/.test(first) && !/^\d+$/.test(first) && !textOf(book, row, layout.label) && !textOf(book, row, layout.car)) section = first;
         const label = textOf(book, row, layout.label);
         const last = head[head.length - 1];
         // แถวที่สองของหัวเป็นช่องผสาน ไม่มีข้อความ
@@ -134,7 +146,10 @@ function findBlocks(book, doc, layout) {
         const follows = current && !car && rowNum(row) === rowNum(current.rows[current.rows.length - 1]) + 1;
         if (follows) current.rows.push(row);
         else if (label === WATCH) {
-            current = head.length
+            const top = !car && !head.length && previous && !LABEL.test(textOf(book, previous, layout.label)) &&
+                textOf(book, previous, layout.car);
+            current = top ? { plate: top.replace(/\s+/g, ' '), rows: [row], top: previous, section }
+                : head.length
                 ? { plate: textOf(book, head[0], layout.car), rows: [row], head }
                 : { plate: car, rows: [row] };
             blocks.push(current);
@@ -170,7 +185,25 @@ async function pickSheet(book) {
 }
 
 // ฟอร์ม RSC: ช่อง "ชื่อคนขับ" กว้างสองคอลัมน์ คอลัมน์แรกเป็นป้าย พขร.1/2 ชื่ออยู่คอลัมน์ถัดไป
-const nameColumn = (sheet) => (sheet.blocks[0].head ? colName(colNum(sheet.layout.driver) + 1) : sheet.layout.driver);
+const nameColumn = (sheet) => (sheet.blocks[0].head || sheet.blocks[0].top ? colName(colNum(sheet.layout.driver) + 1) : sheet.layout.driver);
+
+const sectionName = (text) => (!text ? 'LPG BPK/BRP' : text.split('หน่วยงาน').pop().replace(/\s+/g, ' ').replace(/\s*โหลดคลัง.*$/, '').trim().slice(0, 40));
+
+// รถของฟอร์ม Atlas พร้อมชื่อ พขร. ที่พิมพ์ไว้ในไฟล์
+function matrixVehicles(book, sheet) {
+    const names = nameColumn(sheet);
+    const program = colName(colNum(sheet.layout.label) - 6);
+    const list = new Map();
+    for (const b of sheet.blocks) {
+        if (list.has(b.plate)) continue;
+        list.set(b.plate, {
+            scc: b.plate, plate: '', risk: '', group: sectionName(b.section),
+            driver: textOf(book, b.rows[0], names), driver2: b.rows[2] ? textOf(book, b.rows[2], names) : '',
+            program: textOf(book, b.top, program).replace(/\s+/g, ' ')
+        });
+    }
+    return [...list.values()];
+}
 
 // ชีตกลุ่มเสี่ยง: B=ชื่อ C=กลุ่ม E=รายละเอียด
 async function readRisk(book) {
@@ -250,7 +283,9 @@ export async function readHourly(buffer) {
     const plates = [...new Set(sheet.blocks.map((b) => b.plate).filter(Boolean))];
     // ฟอร์มที่มีหัวครบ 0-23 (RSC, NPM) = 1 รายงานต่อ 1 วันปฏิทิน ไม่แยกกะ
     const daily = rsc || layout.fixed;
+    const matrix = !!sheet.blocks[0].top;
     return {
+        matrix,
         daily,
         rsc,
         otherBrand: rsc && layout.otherBrand,
@@ -265,7 +300,7 @@ export async function readHourly(buffer) {
         units: await readUnits(book),
         shiftHours: daily ? () => Array.from({ length: 24 }, (_, i) => i) : (shift) => hoursOf(layout, shift),
         results,
-        vehicles: plates.map((scc) => ({ scc, plate: '', driver: '', risk: '' })),
+        vehicles: matrix ? matrixVehicles(book, sheet) : plates.map((scc) => ({ scc, plate: '', driver: '', risk: '' })),
         checks: {},
         customers: {}
     };
@@ -633,7 +668,55 @@ function plainer(styles) {
 // ฟอร์ม NPM-BRP: ชื่อไฟล์ฟอร์ม/แท็บ/หน่วยงานมีคำว่า NPM-BRP
 const isBrp = (report) => /NPM-BRP/i.test([report.tab, report.formName, report.unitTitle].join(' '));
 
+const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+
+// ฟอร์ม Atlas: เบอร์รถและลำดับคงตามไฟล์ เขียนเฉพาะช่องที่กรอกบนเว็บ ช่องที่ไม่ได้กรอกคงของเดิม
+function fillMatrix(doc, layout, blocks, report, paint, driverCol) {
+    const column = new Map(layout.hourCells.map((x) => [Number(x.text) % 24, x.col]));
+    const have = new Set(blocks.map((b) => b.plate));
+    const extra = report.vehicles.filter((v) => !have.has(v.scc) && used(v));
+    if (extra.length) throw new Error('รถนี้ไม่มีในฟอร์ม: ' + extra.map((v) => v.scc).join(', ') + ' (เพิ่มแถวในไฟล์ฟอร์มก่อน)');
+    const data = new Map(report.vehicles.map((v) => [v.scc, v]));
+    const mark = (s) => (s === 'ปกติ' ? 'OK' : s === 'ไม่ปกติ' ? 'NG' : '');
+    const put = (row, col, val) => { if (row && col && val) setCell(doc, row, col, val); };
+    for (const { plate, rows, top } of blocks) {
+        const v = data.get(plate);
+        if (!v) continue;
+        data.delete(plate); // คันซ้ำในฟอร์ม ลงชุดแรกชุดเดียว
+        put(top, layout.gps, mark(v.gps));
+        put(top, layout.cctv, mark(v.cctv));
+        put(rows[0], driverCol, v.driver);
+        put(rows[2], driverCol, v.driver2);
+        const customers = [...new Set(v.trips.map((t) => t.cust || t.ship).filter(Boolean))];
+        put(rows[0], layout.trips[0], customers[0]);
+        put(rows[2], layout.trips[0], customers.slice(1).join(' / '));
+        [['', rows[0]], ['2', rows[2]]].forEach(([n, row]) => {
+            put(row, layout.due, v['due' + n]);
+            put(row, layout.arrive, v['arrive' + n]);
+            put(row, layout.depart, v['depart' + n]);
+        });
+        const notes = [];
+        for (const r of v.rounds) {
+            const at = ((r.who || 1) - 1) * 2;
+            const col = column.get(r.hour);
+            if (!col || !rows[at + 1]) continue;
+            put(rows[at], col, watched(r.time));
+            setCell(doc, rows[at + 1], col, r.place || '');
+            paint(cellAt(rows[at + 1], col), r.place || '', r.group, r.color);
+            if (r.note) notes.push(r.hour + ' น. ' + r.note);
+        }
+        put(top, layout.abnormal, notes.join(' / '));
+    }
+    if (layout.month) {
+        const [y, m, d] = report.date.split('-').map(Number);
+        setCell(doc, els(doc, 'row').find((r) => rowNum(r) === layout.month.row), layout.month.col,
+            'วันที่ ' + d + ' ' + MONTHS[m - 1] + ' พ.ศ. ' + (y + 543));
+    }
+    return [];
+}
+
 function fill(book, doc, layout, blocks, report, paint, driverCol, plain) {
+    if (blocks[0].top) return fillMatrix(doc, layout, blocks, report, paint, driverCol);
     const rsc = !!blocks[0].head;
     const brp = isBrp(report); // หมายเหตุเป็นคอมเมนต์ช่อง: เฉพาะฟอร์ม NPM-BRP
     const comments = []; // สถานที่ของแต่ละช่อง (ฟอร์ม RSC ใส่เป็นคอมเมนต์)

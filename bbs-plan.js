@@ -474,6 +474,57 @@ function readShipment(rows, header, add) {
     return skipped;
 }
 
+// ===== แผนงานจัดส่ง LPG Atlas: แถวแรกของงานมีทะเบียน/พขร. แถวถัดไปมีแต่ลูกค้าจุดต่อไป =====
+const isDelivery = (row) => {
+    const texts = [...row.cells.values()];
+    return texts.includes('ทะเบียนหัว') && texts.includes('ลูกค้าปลายทาง') && texts.includes('TRIP_DROP');
+};
+const serialDay = (text) => (Number(text) > 40000 ? new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(text)) * 86400000).toISOString().slice(0, 10) : '');
+// วันเวลาของ Excel → "HH:MM"
+const timeOfDay = (text) => {
+    const n = Number(text);
+    if (!(n > 0)) return clock(text);
+    const minutes = Math.round((n % 1) * 1440) % 1440;
+    return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+};
+
+/** คืน Map<ทะเบียน, ข้อมูล> เฉพาะงานของวันที่เลือก */
+function readDelivery(rows, header, date) {
+    const col = (re) => [...header.cells].find(([, t]) => re.test(t))?.[0];
+    const cols = { day: col(/^วัน\/เดือน\/ปี/), from: col(/^คลังต้นทาง/), cust: col(/^ลูกค้าปลายทาง/), due: col(/ต้องถึงลูกค้า/),
+        leave: col(/ต้องออกเดินทาง/), start: col(/มาเริ่มงาน/), plate: col(/^ทะเบียนหัว/), driver: col(/^พขร\.?\s*1/) };
+    const cars = new Map();
+    let current = null;
+    for (const row of rows.filter((r) => r.n > header.n)) {
+        const at = (key) => row.cells.get(cols[key]) || '';
+        const plate = /\d{2}-\d{4}/.exec(at('plate'))?.[0];
+        if (plate) {
+            current = null;
+            if (serialDay(at('day')) && serialDay(at('day')) !== date) continue;
+            const car = cars.get(plate) || { crew: [], trips: [], remarks: [] };
+            cars.set(plate, car);
+            const name = at('driver');
+            let person = car.crew.find((c) => c.name === name);
+            if (!person && name) car.crew.push(person = { name, due: '' });
+            const leave = timeOfDay(at('leave'));
+            const start = timeOfDay(at('start'));
+            car.remarks.push([at('from') && 'โหลด ' + at('from'), start && 'เริ่มงาน ' + start, leave && 'ออกตามแผน ' + leave].filter(Boolean).join(' '));
+            current = { car, person };
+        } else if (at('plate') || at('driver')) current = null;
+        if (!current || !at('cust')) continue;
+        current.car.trips.push({ ship: '', custId: '', cust: at('cust') });
+        if (current.person) current.person.due ||= timeOfDay(at('due'));
+    }
+    return new Map([...cars].map(([plate, car]) => {
+        const [first, ...others] = car.crew;
+        return [plate, {
+            plate, driver: first?.name || '', risk: '', riskIfEmpty: '',
+            ...(others.length ? { driver2: others.map((c) => c.name).join(' / '), due2: others[0].due } : {}),
+            due: first?.due || '', remark: unique(car.remarks).join(' · '), trips: car.trips
+        }];
+    }));
+}
+
 // พขร.คนที่ 3 และสถานะของแต่ละคน (มีเฉพาะแผน JC)
 export const PEOPLE_FIELDS = ['driver3', 'status', 'rest', 'status2', 'rest2', 'status3', 'rest3'];
 
@@ -529,6 +580,13 @@ export async function readPlans(files, date, shift) {
                 if (loose) say('มีงานที่ยังไม่ระบุรถ ' + loose + ' แถว ไม่ได้ดึง');
                 if (!cars.size) say('ยังไม่มีงานที่ระบุรถในวันนี้');
                 dispatch = true;
+                continue;
+            }
+            const deliveryHead = rows.slice(0, 8).find(isDelivery);
+            if (deliveryHead) {
+                const cars = readDelivery(rows, deliveryHead, date);
+                for (const [plate, item] of cars) vehicles.set(plate, item);
+                if (!cars.size) say('ไม่มีงานของวันที่ ' + date.split('-').reverse().join('/'));
                 continue;
             }
             const shipHead = rows.slice(0, 8).find(isShipment);

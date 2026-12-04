@@ -257,6 +257,7 @@ dialog em{font-style:normal;color:var(--no)}
       <button class="btn" id="add" type="button" disabled>+ รถ</button>
       <button class="btn" id="alert-button" type="button" title="จัดข้อความแจ้งเหตุสำหรับส่ง LINE" disabled><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17.5v.01"/></svg>แจ้งเหตุ</button>
     </div>
+    <div class="tools line" id="sections" hidden></div>
     <p class="mute tools" id="count"></p>
     <p class="tools line" id="rsc-filters" hidden><label><input type="checkbox" id="only-pending"> ค้างตรวจชั่วโมงนี้</label><label><input type="checkbox" id="only-risk"> กลุ่มเสี่ยง</label><label id="shift-filter" hidden>กะตามแผน <select id="only-shift"><option value="">ทั้งหมด</option><option value="D">เช้า</option><option value="N">ดึก</option></select></label></p>
     <datalist id="driver-names"></datalist>
@@ -379,6 +380,6 @@ dialog em{font-style:normal;color:var(--no)}
   });
 })();
 </script>
-<script type="module" src="./bbs.js?v=93"></script>
+<script type="module" src="./bbs.js?v=95"></script>
 </body>
 </html>

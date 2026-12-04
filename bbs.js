@@ -1,13 +1,13 @@
 import { requireLogin, fetchProtectedText, PRESENCE_URL, auth } from './firebase-guard.js?v=20261202-signal';
 import { readTemplate, buildReport, colName } from './bbs-xlsx.js?v=11';
-import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=26';
-import { readHourly, buildHourly, baseCar, plainName } from './bbs-hourly.js?v=22';
+import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=27';
+import { readHourly, buildHourly, baseCar, plainName } from './bbs-hourly.js?v=23';
 import { readPrior } from './bbs-prior.js?v=4';
 import { readPlanShots, shotPlan } from './bbs-planshot.js?v=1';
 import { readImage, parseShot, readGps, inShift } from './bbs-ocr.js?v=3';
 import { samePlace } from './bbs-match.js?v=1';
 import { ALERT_TYPES, detectType, parseAlert, formatAlert } from './bbs-alert.js?v=1';
-import { normalize, snapshot, stamp as markEdits, merge, sameReport } from './bbs-merge.js?v=9';
+import { normalize, snapshot, stamp as markEdits, merge, sameReport } from './bbs-merge.js?v=10';
 import { destList, diffPlan, mergeChanges, describe, roundsChanged } from './bbs-diff.js?v=2';
 import { HISTORY_URL, nameKey, indexHistory, thaiDate } from './bbs-history.js?v=1';
 import { createLog } from './bbs-log.js?v=1';
@@ -164,7 +164,8 @@ function emptyVehicle(v) {
     const active = !!v.driver;
     return {
         scc: v.scc, plate: v.plate, driver: v.driver, risk: v.risk,
-        gps: active ? 'ปกติ' : '', cctv: active ? 'ปกติ' : '', trips: [], rounds: []
+        gps: active ? 'ปกติ' : '', cctv: active ? 'ปกติ' : '', trips: [], rounds: [],
+        ...(v.group ? { group: v.group, program: v.program, driver2: v.driver2 } : {})
     };
 }
 
@@ -877,6 +878,7 @@ function hourlyRow(v) {
             dutyTag(v, 1),
             v.changes?.length ? el('span', { className: 'changed', textContent: 'แผนเปลี่ยน' }) : null,
             carLabel(v),
+            v.program ? el('span', { className: 'mute', textContent: v.program }) : null,
             el('span', { className: 'tally', textContent: v.rounds.length ? 'ตรวจ ' + v.rounds.length + ' ช่อง' : 'ยังไม่ตรวจ' }),
             hideToggle(v)),
         v.remark ? el('div', { className: 'jobs' }, el('em', { textContent: v.remark })) : null,
@@ -906,7 +908,7 @@ function hourlyPage(v) {
             el('label', { className: 'field grow' }, 'พขร.1', driverInput(v, 'driver', 'ชื่อ พขร.1', () => redraw())),
             el('label', { className: 'field grow' }, template.rsc ? 'พขร.2' : 'พขร.2 / คนโหลด', driverInput(v, 'driver2', 'ชื่อ พขร.2 (ถ้ามี)', () => redraw())),
             // ฟอร์ม RSC มีช่องให้ พขร. 2 คน
-            template.rsc ? null : el('label', { className: 'field grow' }, 'พขร.3', driverInput(v, 'driver3', 'ชื่อ พขร.3 (ถ้ามี)', () => redraw()))),
+            template.rsc || template.matrix ? null : el('label', { className: 'field grow' }, 'พขร.3', driverInput(v, 'driver3', 'ชื่อ พขร.3 (ถ้ามี)', () => redraw()))),
         ...(template.rsc ? [['', '1'], ['2', '2']].map(([n, who]) => el('div', { className: 'line' },
             el('label', { className: 'field grow' }, 'รูธงาน พขร.' + who, input(v, 'route' + n, 'รูธงาน พขร.' + who)),
             el('label', { className: 'field' }, template.jobLabel || 'เวลารับงาน', input(v, 'jobTime' + n, 'เวลารับงาน พขร.' + who, { type: 'time' })))) : []),
@@ -915,6 +917,7 @@ function hourlyPage(v) {
             el('label', {}, 'CCTV ', select(v, 'cctv', 'สถานะ CCTV', [['', '-'], ['ปกติ', 'ปกติ'], ['ไม่ปกติ', 'ไม่ปกติ']])),
             template.adas ? el('label', {}, 'ADAS-DMS ', select(v, 'adas', 'สถานะ ADAS-DMS', [['', '-'], ['ปกติ', 'ปกติ'], ['ไม่ปกติ', 'ไม่ปกติ']])) : null,
             input(v, 'remark', 'หมายเหตุแผน', { className: 'grow' })),
+        ...(template.matrix ? customerTimes(v) : []),
         destinations(v, redraw),
         el('h3', { textContent: 'งานตามแผน' }),
         ...v.trips.map((t, i) => el('div', { className: 'line' },
@@ -1162,7 +1165,24 @@ function vehiclePage(v) {
 // (รอบ quiet = ลงจากรูปให้รถที่ไม่มีงาน เก็บไว้ในรายงานแต่ไม่ดึงขึ้นหน้าทำงาน)
 // กดซ่อนเอง (เช่น แผนใส่ข้อความอื่นมาแทนงาน) ไม่นับว่ามีงาน
 // ฟอร์ม RSC ก่อนอัปแผนแสดงทุกคันในฟอร์ม พอมีแผนแล้วเหลือเฉพาะคันที่มีงาน
-const unplanned = () => !!template?.rsc && !report.vehicles.some((x) => x.trips.length);
+// ฟอร์ม Atlas แสดงทุกคันในฟอร์ม
+const unplanned = () => !!template?.matrix || (!!template?.rsc && !report.vehicles.some((x) => x.trips.length));
+let section = ''; // กลุ่มรถที่เลือกดู ('' = ทุกกลุ่ม)
+function drawSections() {
+    const names = template?.matrix ? [...new Set(template.vehicles.map((v) => v.group))] : [];
+    if (!names.includes(section)) section = '';
+    $('sections').hidden = !names.length;
+    $('sections').replaceChildren(...(names.length ? ['', ...names] : []).map((name) => {
+        const node = el('button', { type: 'button', className: 'btn' + (name === section ? ' primary' : ''),
+            textContent: name || 'ทั้งหมด', onclick: () => { section = name; render(); } });
+        node.setAttribute('aria-pressed', String(name === section));
+        return node;
+    }));
+}
+// เวลาลูกค้าของ พขร. แต่ละคน (ฟอร์ม Atlas)
+const customerTimes = (v) => [['', 1], ['2', 2]].map(([n, who]) => el('div', { className: 'line' },
+    ...[['due', 'กำหนดถึง'], ['arrive', 'ถึงจริง'], ['depart', 'ออกเดินทาง']].map(([key, label]) =>
+        el('label', { className: 'field' }, label + ' พขร.' + who, input(v, key + n, label + ' พขร.' + who, { type: 'time' })))));
 const hasShifts = () => report.vehicles.some((v) => v.planShift);
 // มีชื่อคนขับและมีชื่องาน (เที่ยวจากแผน หรือรูธงานในฟอร์ม) = มีงานเสมอ ยกเว้นกดซ่อนเอง
 const named = (v) => v.trips.some((t) => t.cust || t.ship) || !!(v.route || v.route2 || v.jobTime);
@@ -1186,13 +1206,14 @@ function render() {
     $('template-name').textContent = template ? template.name : '';
     $('template-name').hidden = !!API_URL || !template;
     $('shot-button').title = template?.hourly ? 'อ่านชื่อคนขับและสถานที่จากรูป GPS' : 'อ่านเวลาและสถานที่จากรูป';
+    drawSections();
     if (open) { $('list').replaceChildren(template?.hourly ? hourlyPage(open) : vehiclePage(open)); return; }
 
     const q = $('search').value.trim().toLowerCase();
     // คันที่มีงานก่อน แล้วเรียงตามกลุ่มป้าย และเบอร์รถน้อยไปมากในกลุ่ม
     const shown = report.vehicles.filter((v) => (q
         ? [v.scc, v.plate, v.driver, v.driver2].join(' ').toLowerCase().includes(q)
-        : $('show-all').checked || hasWork(v)))
+        : ($('show-all').checked || hasWork(v)) && (!section || v.group === section)))
         .filter((v) => !template?.rsc || ((!$('only-pending').checked || !checkedAt(v, nowHour())) &&
             (!$('only-risk').checked || risky(v)) &&
             (!$('only-shift').value || !hasShifts() || v.planShift === $('only-shift').value)))
@@ -1317,7 +1338,9 @@ async function importPlans(files, ready) {
         return;
     }
     // ฟอร์ม RSC จับคู่ด้วยเบอร์ SC001 (ท้ายชื่อในฟอร์ม เช่น DTC ไม่นับ)
-    const keyOfCar = (scc) => (template.rsc ? scc.replace(/^(SC\d{3})\s*(DTC|10W)$/i, '$1') : vehicleNo(scc));
+    // ฟอร์ม Atlas จับคู่ด้วยทะเบียนที่อยู่ในชื่อรถ ("SCC BPK 60-0702 SEMI")
+    const keyOfCar = (scc) => (template.matrix ? /\d{2}-\d{4}/.exec(scc)?.[0] || scc
+        : template.rsc ? scc.replace(/^(SC\d{3})\s*(DTC|10W)$/i, '$1') : vehicleNo(scc));
     const nameOfCar = (key) => (template.rsc ? key : sccName(key));
     const inForm = new Set(template.vehicles.map((v) => keyOfCar(v.scc)));
     note('นำเข้า', 'เปิดไฟล์แผนงาน', { detail: [...files].map((f) => f.name).join(', ') });
@@ -1331,6 +1354,12 @@ async function importPlans(files, ready) {
             const same = !mine.has(no) && byPlate.get(plateKey(item.plate));
             if (same && ![...mine.values()].some((v) => v === same && vehicles.has(keyOfCar(v.scc)))) mine.set(no, same);
         }
+    }
+    // ฟอร์ม Atlas ส่งออกได้เฉพาะรถที่มีแถวในฟอร์ม: คันอื่นแจ้งไว้ ไม่สร้างเพิ่ม
+    if (template.matrix) {
+        const missing = [...vehicles.keys()].filter((no) => !mine.has(no));
+        for (const no of missing) vehicles.delete(no);
+        if (missing.length) notes.push('รถในแผนที่ไม่มีในฟอร์ม ไม่ได้ดึง: ' + missing.join(', '));
     }
     // รถในแผนที่ยังไม่มีในรายงาน (รถย้ายเข้าใหม่ หรือฟอร์มกลาง) สร้างเพิ่มให้ ทะเบียนค้นจากฟอร์มอื่นใน Drive
     const created = new Set();
@@ -1356,7 +1385,7 @@ async function importPlans(files, ready) {
         if (!template.hourly && !item.driver2) delete item.driver2;
         const fresh = !v.trips.length; // ยังไม่เคยมีงาน = งานใหม่ ไม่นับเป็นการเปลี่ยน
         // สถานะ/คนที่ 3 เปลี่ยนอย่างเดียวก็ต้องอัปเดต
-        const people = !fresh && ['driver2', 'route', 'route2', 'jobTime', ...PEOPLE_FIELDS].some((k) => item[k] !== undefined && item[k] !== (v[k] || ''));
+        const people = !fresh && ['driver2', 'route', 'route2', 'jobTime', 'due', 'due2', ...PEOPLE_FIELDS].some((k) => item[k] !== undefined && item[k] !== (v[k] || ''));
         // ฟอร์มรายชั่วโมง: ส่งแผนมาใหม่ให้แทนของเดิม ทั้งจำนวนเที่ยวและหมายเหตุ
         const rounds = !fresh && template.hourly && roundsChanged(v.trips, item.trips);
         const remark = !fresh && item.remark !== undefined && item.remark !== (v.remark || '');
@@ -1406,7 +1435,7 @@ function applyPlans() {
     const at = new Date().toTimeString().slice(0, 5);
     for (const { v, item, fresh, changes, rounds, created, extra, skip } of planPreview) {
         if (skip) continue;
-        for (const k of ['route', 'route2', 'jobTime', 'planShift']) if (item[k]) v[k] = item[k];
+        for (const k of ['route', 'route2', 'jobTime', 'planShift', 'due', 'due2']) if (item[k]) v[k] = item[k];
         if ((created || extra) && !report.vehicles.some((x) => x.scc === v.scc)) report.vehicles.push(v);
         // ของที่คนก่อนหน้าลงไว้ แผนไม่เขียนทับ
         if (v.prior) for (const k of ['driver', 'driver2', 'route', 'route2', 'jobTime']) if (v[k]) item[k] = v[k];
