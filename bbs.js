@@ -12,6 +12,7 @@ import { destList, diffPlan, mergeChanges, describe, roundsChanged } from './bbs
 import { HISTORY_URL, nameKey, indexHistory, thaiDate } from './bbs-history.js?v=1';
 import { createLog } from './bbs-log.js?v=1';
 import { hedge } from './bbs-call.js?v=1';
+import { pruneReports, KEEP_DAYS } from './bbs-prune.js?v=1';
 
 // URL /exec ของ Apps Script (apps-script/bbs.gs) — ว่างไว้ = เก็บในเครื่องนี้อย่างเดียว
 const API_URL = 'https://script.google.com/macros/s/AKfycbxGlbuYTL5_K8DZ7EIPT9P0NO5gef1od1f4WXzRvBPLbCvAPwST87Tl3hqtjMljY3Yx8w/exec';
@@ -300,13 +301,26 @@ function save() {
     report.updatedAt = Date.now();
     seen = markEdits(report, seen);
     const key = report.key;
+    let stored = true;
     try {
         localStorage.setItem(localKey(key), JSON.stringify(report));
         localStorage.setItem('bbs-names', JSON.stringify({ checker: report.checker, monitor: report.monitor }));
-    } catch { status('บันทึกในเครื่องไม่ได้ (พื้นที่เต็มหรือถูกบล็อก)', true); return; }
-    if (!API_URL) { status('แคชในเครื่องนี้แล้ว (ยังไม่ได้เชื่อม Server)', false, 'Cached'); return; }
-    queue(key, JSON.stringify(report));
+    } catch { stored = false; }
+    // เก็บในเครื่องไม่ได้ก็ยังต้องส่งขึ้นชีต
+    if (API_URL) queue(key, JSON.stringify(report));
+    if (!stored) {
+        status('บันทึกในเครื่องไม่ได้ (พื้นที่เต็มหรือถูกบล็อก)' + (API_URL ? ' กำลังส่งขึ้น Server อย่าเพิ่งปิดหน้า' : ''), true);
+        // พื้นที่เต็ม: เหลือแค่วันนี้กับเมื่อวาน แล้วเก็บใหม่
+        prune(2);
+        keep();
+    } else if (!API_URL) status('แคชในเครื่องนี้แล้ว (ยังไม่ได้เชื่อม Server)', false, 'Cached');
 }
+
+// ลบรายงานในเครื่องที่เกินกำหนด (bbs-prune.js)
+function prune(days = KEEP_DAYS) {
+    try { pruneReports(localStorage, days); } catch (err) { console.warn('prune', err); }
+}
+prune(); // ครั้งเดียวตอนเปิดหน้า ก่อนอ่านรายงาน
 
 // รถในฟอร์มที่ยังไม่มีในรายงาน → เพิ่มเข้าไป ข้อมูลที่กรอกแล้วคงเดิม
 function mergeVehicles() {
