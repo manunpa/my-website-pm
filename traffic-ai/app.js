@@ -343,6 +343,7 @@ function sceneStep() {
   mobilenetM.classify(SRC, 3).then(r => { sceneRes = r; }).catch(() => {}).finally(() => { sceneBusy = false; });
 }
 
+const dsCv = document.createElement('canvas'), dsCtx = dsCv.getContext('2d');
 // ---------------- main loop ----------------
 async function loop() {
   if (!running) return;
@@ -353,7 +354,15 @@ async function loop() {
     if (gateSkip()) { draw(); frames++; if (performance.now() - fpsT > 1000) { $('fps').textContent = frames + ' FPS'; frames = 0; fpsT = performance.now(); } render(); requestAnimationFrame(loop); return; }
     const needCoco = on.vehicle || on.person || on.bicycle || on.light || on.phone || GKEYS.some(k => on[k]);
     let all = [];
-    if (needCoco && model) all = await model.detect(SRC, 40, 0.4);
+    if (needCoco && model) {
+      const mw = +$('detRes').value, k = mw && SRC.width > mw ? mw / SRC.width : 1;
+      if (k < 1) {
+        dsCv.width = Math.round(SRC.width * k); dsCv.height = Math.round(SRC.height * k);
+        dsCtx.drawImage(SRC, 0, 0, dsCv.width, dsCv.height);
+        all = await model.detect(dsCv, 40, 0.4);
+        for (const d of all) d.bbox = d.bbox.map(v => v / k);
+      } else all = await model.detect(SRC, 40, 0.4);
+    }
     track(on.vehicle ? all.filter(d => VEH[d.class]) : [], now);
     if (lanes.length) laneLogic();
     others = all.filter(d => OTHER[d.class] && on[OTHER[d.class].k]);
