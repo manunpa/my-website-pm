@@ -820,7 +820,8 @@ function hideToggle(v) {
 
 // ข้อความประจำรถ: กำหนดตายตัวที่นี่ แสดงบนหัวการ์ดหน้าเว็บอย่างเดียว ไม่เก็บในรายงาน
 // รูปแบบ: 'เบอร์รถ': 'ข้อความ',
-const CAR_LABELS = {
+// แยกตารางตามฟอร์ม ฟอร์มไหนใช้ตารางของฟอร์มนั้น ไม่ใช้ร่วมกัน
+const SRC_LABELS = {
     'SCC6720': 'DTC',
     'SCC422': 'PMS',
     'SCC424': 'PMS',
@@ -850,7 +851,8 @@ const CAR_LABELS = {
     'SCC9737': 'FMS',
     'SCC9738': 'FMS',
     'SCC9815': 'FMS',
-    // ฟอร์ม LLK
+};
+const LLK_LABELS = {
     'SCC6715': 'DTC',
     'SCC6719': 'DTC',
     'SCC432': 'PMS',
@@ -873,8 +875,16 @@ const CAR_LABELS = {
 
 // ลำดับกลุ่มบนหน้ารวม: FMS → DTC → PMS → คันที่ไม่มีป้าย
 const LABEL_ORDER = ['FMS', 'DTC', 'PMS'];
-// ป้ายด้านบนเป็นของฟอร์ม SRC และ LLK เท่านั้น ฟอร์มอื่นที่มีเลขรถซ้ำกัน (เช่น Shell) ไม่ติดป้าย
-const labelOf = (v) => (/SRC|LLK/i.test(template?.name || '') ? CAR_LABELS[baseCar(v.scc)] : undefined);
+// ตารางป้ายเลือกตามฟอร์มที่เปิดอยู่ ชื่อฟอร์มมี SHELL = ไม่ใช้ตารางไหนเลย
+const labelTable = () => {
+    const name = template?.name || '';
+    if (/SHELL/i.test(name)) return null;
+    const src = /(^|[^A-Z])SRC([^A-Z]|$)/i.test(name);
+    const llk = /(^|[^A-Z])LLK([^A-Z]|$)/i.test(name);
+    // ไฟล์เดียวที่มีทั้งสองชื่อ = ใช้ทั้งสองตารางของมัน
+    return src && llk ? { ...SRC_LABELS, ...LLK_LABELS } : src ? SRC_LABELS : llk ? LLK_LABELS : null;
+};
+const labelOf = (v) => labelTable()?.[baseCar(v.scc)];
 function labelRank(v) {
     const i = LABEL_ORDER.indexOf(labelOf(v));
     return i < 0 ? LABEL_ORDER.length : i;
@@ -1304,7 +1314,7 @@ const unplanned = () => !!(template?.matrix || template?.rsc) && !report.vehicle
 const GROUPS = [['bpk', 'BPK'], ['brp', 'BRP'], ['nkc', 'นครชุม'], ['amm', 'AMMONIA'], ['c3', 'C3']];
 function carGroup(v) {
     // กลุ่ม BPK/BRP/นครชุม/AMMONIA/C3 เป็นของฟอร์ม Atlas เท่านั้น ฟอร์มอื่นที่เป็นตารางเหมือนกัน (เช่น Shell) ไม่แยกกลุ่ม
-    if (!template?.matrix || !/atlas/i.test(template.name || '')) return '';
+    if (!template?.matrix || !/atlas/i.test(template.name || '') || /SHELL/i.test(template.name)) return '';
     const from = v.group || '';
     // ส่วน BRP-LPG-C3 ท้ายฟอร์ม และรถที่ช่องโปรแกรมระบุว่าประจำหน่วยงาน C3
     if (/C3/i.test(from + ' ' + (v.program || ''))) return 'c3';
