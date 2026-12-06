@@ -306,16 +306,19 @@ function saveFaceCrop(bb, prefix, status) {
   const w = Math.min(cv.width - x, bb.width + 2 * m), h = Math.min(cv.height - y, bb.height + 2 * m);
   if (w < 2 || h < 2) return;
   // scale small crops up so the stamp stays readable, then add a caption band (date/time + status)
+  const stampOn = $('stampOn').checked;
   const sc = Math.max(1, 240 / w), cw = Math.round(w * sc), ch = Math.round(h * sc);
-  const fs = Math.max(13, Math.round(cw / 16)), bh = fs * 2 + 14;
+  const fs = Math.max(13, Math.round(cw / 16)), bh = stampOn ? fs * 2 + 14 : 0;
   crop.width = cw; crop.height = ch + bh;
   cx.drawImage(vid, x, y, w, h, 0, 0, cw, ch);
+  if (stampOn) {
   cx.fillStyle = '#000'; cx.fillRect(0, ch, cw, bh);
   cx.fillStyle = '#fff'; cx.textBaseline = 'top'; cx.font = `600 ${fs}px "IBM Plex Sans Thai", sans-serif`;
   const d = new Date();
   cx.fillText(d.toLocaleDateString('th-TH') + ' ' + d.toLocaleTimeString('th-TH'), 6, ch + 5, cw - 12);
   cx.fillStyle = '#ffd24a';
   cx.fillText(status || ('พบใบหน้า ' + faces.length + ' คน'), 6, ch + 9 + fs, cw - 12);
+  }
   snaps.unshift({ url: crop.toDataURL('image/jpeg', 0.85), name: `${prefix}_${stamp()}_${snaps.length}.jpg` });
   snaps = snaps.slice(0, +$('snapMax').value);
   $('bSnapZip').textContent = 'รูปทั้งหมด (ZIP) · ' + snaps.length;
@@ -533,6 +536,8 @@ $('bFull').onclick = () => { const s = $('stage'); (s.requestFullscreen || s.web
 $('bPeopleCsv').onclick = exportPeople;
 $('bEvCsv').onclick = exportEvents;
 $('bSummary').onclick = exportSummary;
+$('stampOn').onchange = () => { try { localStorage.setItem('argus-stamp', $('stampOn').checked ? '1' : '0'); } catch (e) {} };
+try { if (localStorage.getItem('argus-stamp') === '0') $('stampOn').checked = false; } catch (e) {}
 $('noSnap').onchange = () => { $('snapCount').textContent = $('noSnap').checked ? '(ปิดการเก็บรูป: เก็บรายงานอย่างเดียว)' : ''; try { localStorage.setItem('argus-nosnap', $('noSnap').checked ? '1' : '0'); } catch (e) {} };
 try { if (localStorage.getItem('argus-nosnap') === '1') { $('noSnap').checked = true; $('noSnap').onchange(); } } catch (e) {}
 $('bSnapZip').onclick = exportSnaps;
