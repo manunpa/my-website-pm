@@ -296,17 +296,26 @@ function addEvent(type, text, snapBox) {
   row.innerHTML = `<span>${EV[type]}${text ? ' ' + text : ''}</span><span>${new Date().toLocaleTimeString('th-TH')}</span>`;
   $('events').prepend(row);
   beep();
-  if (snapBox) saveFaceCrop(snapBox, 'event_' + type);
+  if (snapBox) saveFaceCrop(snapBox, 'event_' + type, EV[type] + (text ? ' ' + text : ''));
 }
-function saveFaceCrop(bb, prefix) {
+function saveFaceCrop(bb, prefix, status) {
   if ($('noSnap').checked) return; // report-only mode: never keep pictures
   const crop = document.createElement('canvas'), cx = crop.getContext('2d');
   const m = Math.max(bb.width, bb.height) * 0.35;
   const x = Math.max(0, bb.originX - m), y = Math.max(0, bb.originY - m);
   const w = Math.min(cv.width - x, bb.width + 2 * m), h = Math.min(cv.height - y, bb.height + 2 * m);
   if (w < 2 || h < 2) return;
-  crop.width = Math.round(w); crop.height = Math.round(h);
-  cx.drawImage(vid, x, y, w, h, 0, 0, crop.width, crop.height);
+  // scale small crops up so the stamp stays readable, then add a caption band (date/time + status)
+  const sc = Math.max(1, 240 / w), cw = Math.round(w * sc), ch = Math.round(h * sc);
+  const fs = Math.max(13, Math.round(cw / 16)), bh = fs * 2 + 14;
+  crop.width = cw; crop.height = ch + bh;
+  cx.drawImage(vid, x, y, w, h, 0, 0, cw, ch);
+  cx.fillStyle = '#000'; cx.fillRect(0, ch, cw, bh);
+  cx.fillStyle = '#fff'; cx.textBaseline = 'top'; cx.font = `600 ${fs}px "IBM Plex Sans Thai", sans-serif`;
+  const d = new Date();
+  cx.fillText(d.toLocaleDateString('th-TH') + ' ' + d.toLocaleTimeString('th-TH'), 6, ch + 5, cw - 12);
+  cx.fillStyle = '#ffd24a';
+  cx.fillText(status || ('พบใบหน้า ' + faces.length + ' คน'), 6, ch + 9 + fs, cw - 12);
   snaps.unshift({ url: crop.toDataURL('image/jpeg', 0.85), name: `${prefix}_${stamp()}_${snaps.length}.jpg` });
   snaps = snaps.slice(0, +$('snapMax').value);
   $('bSnapZip').textContent = 'รูปทั้งหมด (ZIP) · ' + snaps.length;
