@@ -435,10 +435,10 @@ async function exportSnaps() {
   st.addEventListener('pointerdown', e => { if (!drawZone) return; p0 = pos(e); zone = { x: p0.x, y: p0.y, w: 1, h: 1 }; st.setPointerCapture(e.pointerId); });
   st.addEventListener('pointermove', e => { if (!drawZone || !p0) return; const p = pos(e);
     zone = { x: Math.min(p0.x, p.x), y: Math.min(p0.y, p.y), w: Math.abs(p.x - p0.x), h: Math.abs(p.y - p0.y) }; });
-  st.addEventListener('pointerup', () => { if (!drawZone) return; p0 = null; drawZone = false; $('bZone').classList.remove('on'); $('bZone').textContent = '🧹 ล้างโซนเตือน';
-    if (zone && (zone.w < 10 || zone.h < 10)) { zone = null; $('bZone').textContent = '✏️ วาดโซนเตือน'; } msg(''); });
+  st.addEventListener('pointerup', () => { if (!drawZone) return; p0 = null; drawZone = false; $('bZone').classList.remove('on'); $('bZone').textContent = 'ล้างโซนเตือน';
+    if (zone && (zone.w < 10 || zone.h < 10)) { zone = null; $('bZone').textContent = 'วาดโซนเตือน'; } msg(''); });
   $('bZone').onclick = e => {
-    if (zone) { zone = null; zoneHit = false; e.currentTarget.textContent = '✏️ วาดโซนเตือน'; return; }
+    if (zone) { zone = null; zoneHit = false; e.currentTarget.textContent = 'วาดโซนเตือน'; return; }
     drawZone = true; e.currentTarget.classList.add('on'); msg('ลากเมาส์/นิ้วบนภาพเพื่อวาดโซน (ต้องเปิด "ใบหน้า" ถึงจะเตือน)');
   };
 })();
@@ -469,7 +469,7 @@ $('bHeat').onclick = e => { heatOn = !heatOn; e.currentTarget.classList.toggle('
 $('bReset').onclick = resetStats;
 $('bSwitch').onclick = () => {
   facing = facing === 'environment' ? 'user' : 'environment';
-  $('bSwitch').textContent = '🔄 สลับกล้อง (ตอนนี้: ' + (facing === 'environment' ? 'หลัง' : 'หน้า') + ')';
+  $('bSwitch').textContent = 'สลับกล้อง (ตอนนี้: ' + (facing === 'environment' ? 'หลัง' : 'หน้า') + ')';
   if (running && !isFile && !isScreen) start(false);
 };
 $('bFull').onclick = () => { const s = $('stage'); (s.requestFullscreen || s.webkitRequestFullscreen || (() => msg('เบราว์เซอร์นี้ไม่รองรับเต็มจอ'))).call(s); };
@@ -478,11 +478,9 @@ $('bEvCsv').onclick = exportEvents;
 $('bSnapZip').onclick = exportSnaps;
 $('bCsv').onclick = exportCsv;
 
-// light / dark theme (light by default)
-function setTheme(t) {
-  document.documentElement.dataset.theme = t;
-  $('bTheme').textContent = t === 'light' ? '🌙 โทนมืด' : '☀️ โทนสว่าง';
-  try { localStorage.setItem('tai-theme', t); } catch (e) {}
-}
-$('bTheme').onclick = () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
-try { setTheme(localStorage.getItem('tai-theme') || 'light'); } catch (e) { setTheme('light'); }
+// light / dark theme: same setting as the Hub (localStorage "hub-theme"; light = no attribute)
+$('bTheme').onclick = () => {
+  const root = document.documentElement, dark = root.getAttribute('data-theme') !== 'dark';
+  if (dark) root.setAttribute('data-theme', 'dark'); else root.removeAttribute('data-theme');
+  try { localStorage.setItem('hub-theme', dark ? 'dark' : 'light'); } catch (e) {}
+};
