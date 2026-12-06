@@ -36,7 +36,8 @@ function resetStats() {
 }
 resetStats();
 
-const msg = t => $('msg').textContent = t || '';
+let msgT = null;
+const msg = t => { $('msg').textContent = t || ''; clearTimeout(msgT); if (t && !t.includes('กำลัง')) msgT = setTimeout(() => $('msg').textContent = '', 7000); };
 const setSt = (t, live) => { $('st').textContent = t; $('st').classList.toggle('live', !!live); };
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 
@@ -306,6 +307,7 @@ function saveFaceCrop(bb, prefix) {
   cx.drawImage(vid, x, y, w, h, 0, 0, crop.width, crop.height);
   snaps.unshift({ url: crop.toDataURL('image/jpeg', 0.85), name: `${prefix}_${stamp()}_${snaps.length}.jpg` });
   snaps = snaps.slice(0, +$('snapMax').value);
+  $('bSnapZip').textContent = 'รูปทั้งหมด (ZIP) · ' + snaps.length;
   $('snapCount').textContent = '(เก็บไว้ ' + snaps.length + ' รูป · แสดง 24 รูปล่าสุด)';
   $('snaps').innerHTML = snaps.slice(0, 24).map(s => `<a href="${s.url}" download="${s.name}"><img src="${s.url}"></a>`).join('');
 }
@@ -418,13 +420,30 @@ function exportEvents() {
   if (!events.length) return msg('ยังไม่มีเหตุการณ์ผิดปกติ');
   download(csvBlob(['เวลา,เหตุการณ์,รายละเอียด', ...events.map(e => [e.time, e.type, e.text].join(','))]), 'events_' + stamp() + '.csv');
 }
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('load ' + src)); document.head.appendChild(s); }); }
 async function exportSnaps() {
-  if (!snaps.length) return msg('ยังไม่มีรูปที่จับได้');
-  if (typeof JSZip === 'undefined') return msg('โหลดตัวบีบไฟล์ ZIP ไม่ได้ (ต้องต่ออินเทอร์เน็ต)');
-  const zip = new JSZip();
-  for (const sn of snaps) zip.file(sn.name, await (await fetch(sn.url)).blob());
-  download(await zip.generateAsync({ type: 'blob' }), 'faces_' + stamp() + '.zip');
-  msg('ดาวน์โหลดแล้ว ' + snaps.length + ' รูป (ไฟล์ ZIP)');
+  if (!snaps.length) return msg('ยังไม่มีรูปที่จับได้ (เปิด "ใบหน้า" แล้วรอให้ตรวจเจอใบหน้าก่อน)');
+  try {
+    if (typeof JSZip === 'undefined') {
+      msg('กำลังโหลดตัวบีบไฟล์ ZIP...');
+      try { await loadScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'); }
+      catch (e) { await loadScript('https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'); }
+    }
+    msg('กำลังสร้าง ZIP ' + snaps.length + ' รูป...');
+    await new Promise(r => setTimeout(r, 30)); // let the message paint
+    const zip = new JSZip(), used = new Set();
+    for (const sn of snaps) {
+      let n = sn.name; for (let i = 2; used.has(n); i++) n = sn.name.replace('.jpg', '_' + i + '.jpg'); used.add(n);
+      zip.file(n, sn.url.slice(sn.url.indexOf(',') + 1), { base64: true });
+    }
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' }); // jpeg is already compressed
+    download(blob, 'faces_' + stamp() + '.zip');
+    msg('ดาวน์โหลด ZIP แล้ว ' + snaps.length + ' รูป (' + (blob.size / 1048576).toFixed(1) + ' MB) ดูที่โฟลเดอร์ Downloads');
+  } catch (e) {
+    // fallback: save pictures one by one
+    msg('สร้าง ZIP ไม่ได้ (' + e.message + ') กำลังโหลดทีละรูป ถ้าเบราว์เซอร์ถามให้กดอนุญาตดาวน์โหลดหลายไฟล์');
+    for (const sn of snaps) { const a = document.createElement('a'); a.href = sn.url; a.download = sn.name; a.click(); await new Promise(r => setTimeout(r, 250)); }
+  }
 }
 
 // ---------------- alert zone drawing ----------------
