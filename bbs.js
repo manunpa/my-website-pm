@@ -1,7 +1,7 @@
 import { requireLogin, fetchProtectedText, PRESENCE_URL, auth } from './firebase-guard.js?v=20261202-signal';
 import { readTemplate, buildReport, colName } from './bbs-xlsx.js?v=11';
 import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=31';
-import { readHourly, buildHourly, readPriorMatrix, baseCar, plainName } from './bbs-hourly.js?v=25';
+import { readHourly, buildHourly, readPriorMatrix, baseCar, plainName } from './bbs-hourly.js?v=26';
 import { readPrior } from './bbs-prior.js?v=4';
 import { readPlanShots, shotPlan } from './bbs-planshot.js?v=1';
 import { readImage, parseShot, readGps, inShift } from './bbs-ocr.js?v=3';
@@ -1498,7 +1498,8 @@ async function importPlans(files, ready) {
     }
     // ฟอร์ม RSC จับคู่ด้วยเบอร์ SC001 (ท้ายชื่อในฟอร์ม เช่น DTC ไม่นับ)
     // ฟอร์ม Atlas จับคู่ด้วยทะเบียนที่อยู่ในชื่อรถ ("SCC BPK 60-0702 SEMI")
-    const keyOfCar = (scc) => (template.matrix ? /\d{2}-\d{4}/.exec(scc)?.[0] || scc
+    // ฟอร์มตารางที่ชื่อรถไม่มีทะเบียน (เช่น Shell "SCC9723") จับคู่ด้วยเบอร์รถเหมือนฟอร์มทั่วไป
+    const keyOfCar = (scc) => (template.matrix ? /\d{2}-\d{4}/.exec(scc)?.[0] || vehicleNo(scc) || scc
         : template.rsc ? scc.replace(/^(SC\d{3})\s*(DTC|10W)$/i, '$1') : vehicleNo(scc));
     const nameOfCar = (key) => (template.rsc ? key : sccName(key));
     const inForm = new Set(template.vehicles.map((v) => keyOfCar(v.scc)));
@@ -1515,7 +1516,8 @@ async function importPlans(files, ready) {
         }
     }
     // ฟอร์ม Atlas ส่งออกได้เฉพาะรถที่มีแถวในฟอร์ม: คันอื่นแจ้งไว้ ไม่สร้างเพิ่ม
-    if (template.matrix) {
+    // (เฉพาะ Atlas) ฟอร์มอื่นเติมเบอร์รถจากแผนลงไปเลย
+    if (template.matrix && /atlas/i.test(template.name || '') && !/SHELL/i.test(template.name)) {
         const missing = [...vehicles.keys()].filter((no) => !mine.has(no));
         for (const no of missing) vehicles.delete(no);
         if (missing.length) notes.push('รถในแผนที่ไม่มีในฟอร์ม ไม่ได้ดึง: ' + missing.join(', '));

@@ -146,7 +146,9 @@ function findBlocks(book, doc, layout) {
         const follows = current && !car && rowNum(row) === rowNum(current.rows[current.rows.length - 1]) + 1;
         if (follows) current.rows.push(row);
         else if (label === WATCH) {
+            // แถวหัวตาราง ("ลำดับ | เลขรถ SCC | ...") ไม่ใช่แถวทะเบียนรถ ฟอร์มอื่น (เช่น Shell) ที่เลขรถว่างจะไม่ถูกอ่านเป็นฟอร์ม Atlas
             const top = !car && !head.length && previous && !LABEL.test(textOf(book, previous, layout.label)) &&
+                !/^ลำดับ/.test(textOf(book, previous, 'A')) && !/^เลขรถ/.test(textOf(book, previous, layout.car)) &&
                 textOf(book, previous, layout.car);
             current = top ? { plate: top.replace(/\s+/g, ' '), rows: [row], top: previous, section }
                 : head.length
