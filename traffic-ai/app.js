@@ -24,6 +24,13 @@ const GROUPS = {
   g_misc: { th: 'ของใช้อื่นๆ', c: '#64748b', cls: { book: 'หนังสือ', clock: 'นาฬิกา', vase: 'แจกัน', scissors: 'กรรไกร', 'teddy bear': 'ตุ๊กตาหมี', 'hair drier': 'ไดร์เป่าผม', toothbrush: 'แปรงสีฟัน' } },
 };
 const GKEYS = Object.keys(GROUPS);
+// เลือกชนิดที่จะสแนปภาพ (เปิด Full = สแนปทุกอย่าง)
+const SNAPK = [['vehicle', 'รถ'], ['person', 'คน'], ['bicycle', 'จักรยาน'], ['light', 'ไฟจราจร'], ['phone', 'มือถือ'], ['face', 'ใบหน้า'], ['event', 'เหตุการณ์ผิดปกติ'], ...GKEYS.map(k => [k, GROUPS[k].th])];
+let snapSel = { vehicle: 1, face: 1, event: 1 };
+try { const j = JSON.parse(localStorage.getItem('argus-snapsel') || 'null'); if (j) snapSel = j; } catch (e) {}
+const snapAllow = k => !!snapSel[k];
+function paintSnapSel() { document.querySelectorAll('#snapChips .chip').forEach(b => b.classList.toggle('on', !!snapSel[b.dataset.sk])); try { localStorage.setItem('argus-snapsel', JSON.stringify(snapSel)); } catch (e) {} }
+function setSnapAll(v) { snapSel = {}; if (v) SNAPK.forEach(([k]) => snapSel[k] = 1); paintSnapSel(); }
 for (const k in GROUPS) for (const c in GROUPS[k].cls) OTHER[c] = { k, th: GROUPS[k].cls[c], c: GROUPS[k].c };
 const FEATS = ['vehicle', 'person', 'bicycle', 'light', 'face', 'drowsy', 'yawn', 'lookaway', 'phone', 'scene', ...GKEYS];
 const on = { vehicle: true }; // enabled detections
@@ -32,7 +39,7 @@ const driverNeeded = () => on.drowsy || on.yawn || on.lookaway;
 
 let facing = 'environment', isScreen = false;
 let model = null, running = false, isFile = false, stream = null;
-let tracks = [], nextId = 1, heat = null, heatOn = true;
+let tracks = [], nextId = 1, heat = null, heatOn = false;
 let stats, records = [];
 let others = [], cur = { person: 0, bicycle: 0, light: 0, phone: 0 };
 let faces = [], faceAssign = [], ftracks = [], fnext = 1, pIn = 0, pOut = 0;
@@ -116,6 +123,7 @@ async function setFeat(k, val) {
 }
 document.querySelectorAll('[data-feat]').forEach(b => b.onclick = () => setFeat(b.dataset.feat, !on[b.dataset.feat]));
 $('bAll').onclick = async () => {
+  setSnapAll(true);
   let ok = true;
   for (const k of FEATS) ok = (await setFeat(k, true)) && ok;
   if (ok) msg('เปิดทุกฟังก์ชันแล้ว (อาจช้าลงเล็กน้อย)');
@@ -154,7 +162,7 @@ async function start(fromFile, screen) {
     if (!fromFile) { msg('กำลังโหลดโมเดล...'); await loadModel(); msg(''); }
     cv.width = vid.videoWidth; cv.height = vid.videoHeight; cvReady = true; fixFractions();
     heat = new Float32Array(Math.ceil(cv.width / 16) * Math.ceil(cv.height / 16));
-    tracks = []; running = true; setSt('กำลังตรวจจับ', true); keepAwake(true); lastCross = performance.now(); idleFired = false;
+    tracks = []; otracks = []; running = true; setSt('กำลังตรวจจับ', true); keepAwake(true); lastCross = performance.now(); idleFired = false;
     loop(); viewLoop();
     if (!fromFile && !screen && isMobile()) camFull(true);
   } catch (e) {
@@ -253,9 +261,9 @@ function track(dets, now) {
   const dist = +$('dist').value, lim = +$('lim').value;
   for (const t of tracks) {
     if (t.miss) continue;
-    if (!t.snapped && t.seen >= 3 && $('snapCar').value === 'all') { // seen a vehicle -> snapshot (speed added when measured)
+    if (!t.snapped && t.seen >= 3 && snapAllow('vehicle') && $('snapCar').value === 'all') { // seen a vehicle -> snapshot (speed added when measured)
       t.snapped = true; const [bx, by, bw, bh] = t.box;
-      saveFaceCrop({ originX: bx, originY: by, width: bw, height: bh }, 'car_seen', `พบ${VEH[t.cls] || t.cls} #${t.id}`);
+      saveFaceCrop({ originX: bx, originY: by, width: bw, height: bh }, 'car_seen', `พบ${VEH[t.cls] || t.cls} #${t.id}`, 'ยานพาหนะ/' + (VEH[t.cls] || t.cls));
     }
     const cross = l => crosses(l, t.prevCx, t.prevCy, t.cx, t.cy);
     const still = (rs > 0 || nz.length) ? stillUpdate(t, now) : false;
@@ -272,7 +280,7 @@ function track(dets, now) {
         const over = t.speed > lim;
         if (over) clipEvent('over', 'ขับเร็วเกินกำหนด ' + t.speed.toFixed(0) + ' กม./ชม.');
         { const sm = $('snapCar').value;
-          if (sm === 'all' || (sm === 'over' && over)) { const [bx, by, bw, bh] = t.box; saveFaceCrop({ originX: bx, originY: by, width: bw, height: bh }, over ? 'car_over' : 'car', `${VEH[t.cls] || t.cls} #${t.id} ${t.speed.toFixed(0)} กม./ชม.${over ? ' (เกิน)' : ''}`); } }
+          if (snapAllow('vehicle') && (sm === 'all' || (sm === 'over' && over))) { const [bx, by, bw, bh] = t.box; saveFaceCrop({ originX: bx, originY: by, width: bw, height: bh }, over ? 'car_over' : 'car', `${VEH[t.cls] || t.cls} #${t.id} ${t.speed.toFixed(0)} กม./ชม.${over ? ' (เกิน)' : ''}`, 'ยานพาหนะ/' + (VEH[t.cls] || t.cls)); } }
         stats.speeds.push(t.speed); if (over) stats.over++;
         { const b = hb(); b.sN++; b.sSum += t.speed; b.sMax = Math.max(b.sMax, t.speed); if (over) b.over++; }
         records.push({ time: new Date().toLocaleTimeString('th-TH'), id: t.id, type: t.cls, speed: t.speed.toFixed(1), over });
@@ -443,6 +451,7 @@ async function loop() {
     others = all.filter(d => OTHER[d.class] && on[OTHER[d.class].k]);
     cur = { person: 0, bicycle: 0, light: 0, phone: 0 };
     objNow = {}; for (const d of others) { const k = OTHER[d.class].k; cur[k] = (cur[k] || 0) + 1; objNow[d.class] = (objNow[d.class] || 0) + 1; }
+    snapOthers(others);
     if (on.g_animal) animalLogic(others, now);
     if (on.phone) phoneLogic(all, now);
     if (nz.length) nzLogic(now);
@@ -593,9 +602,9 @@ function addEvent(type, text, snapBox) {
   $('events').prepend(row);
   beep();
   clipEvent(type, EV[type] + (text ? ' ' + text : ''));
-  if (snapBox) saveFaceCrop(snapBox, 'event_' + type, EV[type] + (text ? ' ' + text : ''));
+  if (snapBox && snapAllow('event')) saveFaceCrop(snapBox, 'event_' + type, EV[type] + (text ? ' ' + text : ''), 'เหตุการณ์ผิดปกติ/' + EV[type]);
 }
-function saveFaceCrop(bb, prefix, status) {
+function saveFaceCrop(bb, prefix, status, cat) {
   if ($('noSnap').checked) return; // report-only mode: never keep pictures
   const crop = document.createElement('canvas'), cx = crop.getContext('2d');
   const m = Math.max(bb.width, bb.height) * 0.35;
@@ -617,11 +626,40 @@ function saveFaceCrop(bb, prefix, status) {
   cx.fillStyle = '#ffd24a';
   cx.fillText(status || ('พบใบหน้า ' + faces.length + ' คน'), 6, ch + 9 + fs, cw - 12);
   }
-  snaps.unshift({ url: crop.toDataURL('image/jpeg', 0.85), name: `${prefix}_${stamp()}_${snaps.length}.jpg` });
+  snaps.unshift({ url: crop.toDataURL('image/jpeg', 0.85), name: `${prefix}_${stamp()}_${snaps.length}.jpg`, cat: cat || 'อื่นๆ' });
   snaps = snaps.slice(0, +$('snapMax').value);
   $('bSnapZip').textContent = 'รูปทั้งหมด (ZIP) · ' + snaps.length;
-  $('snapCount').textContent = '(เก็บไว้ ' + snaps.length + ' รูป · แสดง 24 รูปล่าสุด)';
-  $('snaps').innerHTML = snaps.slice(0, 24).map(s => `<a href="${s.url}" download="${s.name}"><img src="${s.url}"></a>`).join('');
+  renderSnaps();
+}
+// แกลเลอรีแยกตามประเภท (กรองได้)
+function renderSnaps() {
+  const sel = $('snapFilter'), cnt = {}; snaps.forEach(s => { const c = s.cat.split('/')[0]; cnt[c] = (cnt[c] || 0) + 1; });
+  const cur0 = sel.value; sel.innerHTML = `<option value="">ทุกประเภท (${snaps.length})</option>` + Object.keys(cnt).map(c => `<option value="${c}">${c} (${cnt[c]})</option>`).join(''); sel.value = cnt[cur0] ? cur0 : '';
+  const list = sel.value ? snaps.filter(s => s.cat.split('/')[0] === sel.value) : snaps;
+  $('snapCount').textContent = '(เก็บไว้ ' + snaps.length + ' รูป · แสดง 24 รูปล่าสุด' + (sel.value ? ' ของ' + sel.value : '') + ')';
+  $('snaps').innerHTML = list.slice(0, 24).map(s => `<a href="${s.url}" download="${s.name}" title="${s.cat}"><img src="${s.url}"></a>`).join('');
+}
+// สแนปวัตถุที่ไม่ใช่รถ (คน จักรยาน สัตว์ ฯลฯ) ครั้งเดียวต่อวัตถุ แล้วแยกประเภท
+let otracks = [];
+function snapOthers(list) {
+  if ($('noSnap').checked) return;
+  for (const t of otracks) t.hit = false;
+  for (const d of list) {
+    let best = null, bi = 0.25;
+    for (const t of otracks) { if (t.hit || t.cls !== d.class) continue; const s = Math.max(iou(t.box, d.bbox), 0); if (s > bi) { bi = s; best = t; } }
+    if (!best) for (const t of otracks) { if (t.hit || t.cls !== d.class) continue; if (Math.hypot(t.box[0] + t.box[2] / 2 - d.bbox[0] - d.bbox[2] / 2, t.box[1] + t.box[3] / 2 - d.bbox[1] - d.bbox[3] / 2) < Math.max(t.box[2], 30) * 1.2) { best = t; break; } }
+    if (best) { best.hit = true; best.box = d.bbox; best.miss = 0; best.seen++; }
+    else { best = { cls: d.class, box: d.bbox, miss: 0, seen: 1, hit: true, snapped: false }; otracks.push(best); }
+    if (!best.snapped && best.seen >= 3) {
+      const o = OTHER[d.class], grp = Object.keys(GROUPS).find(k => GROUPS[k].cls[d.class]);
+      if (!snapAllow(grp || o.k)) continue;
+      best.snapped = true;
+      const cat = grp ? GROUPS[grp].th + '/' + o.th : o.th;
+      saveFaceCrop({ originX: d.bbox[0], originY: d.bbox[1], width: d.bbox[2], height: d.bbox[3] }, 'obj', 'พบ' + o.th, cat);
+    }
+  }
+  for (const t of otracks) if (!t.hit) t.miss++;
+  otracks = otracks.filter(t => t.miss < 10);
 }
 
 // ---------------- people logic: tracks, in/out, zone, snapshots, count log ----------------
@@ -651,9 +689,9 @@ function peopleLogic(now) {
     lastCount = faces.length;
     peopleLog.push({ time: new Date().toLocaleString('th-TH'), count: faces.length, zone: zoneHit });
   }
-  if (on.face && faces.length && tn - lastSnap > 5000) {
+  if (on.face && snapAllow('face') && faces.length && tn - lastSnap > 5000) {
     lastSnap = tn;
-    for (const f of faces.slice(0, 6)) saveFaceCrop(f.boundingBox, 'face');
+    for (const f of faces.slice(0, 6)) saveFaceCrop(f.boundingBox, 'face', null, 'ใบหน้า');
   }
 }
 
@@ -789,11 +827,11 @@ function addSnapsTo(zip, folder) {
   const used = new Set();
   for (const sn of snaps) {
     let n = sn.name; for (let i = 2; used.has(n); i++) n = sn.name.replace('.jpg', '_' + i + '.jpg'); used.add(n);
-    zip.file(folder + n, sn.url.slice(sn.url.indexOf(',') + 1), { base64: true });
+    zip.file(folder + sn.cat + '/' + n, sn.url.slice(sn.url.indexOf(',') + 1), { base64: true });
   }
 }
 async function exportSnaps() {
-  if (!snaps.length) return msg('ยังไม่มีรูปที่จับได้ (เปิด "ใบหน้า" แล้วรอให้ตรวจเจอใบหน้าก่อน)');
+  if (!snaps.length) return msg('ยังไม่มีรูปที่จับได้ (เปิดกล้องและเปิดฟังก์ชันตรวจจับ แล้วรอให้เจอวัตถุก่อน)');
   try {
     await ensureZip();
     msg('กำลังสร้าง ZIP ' + snaps.length + ' รูป...');
@@ -1164,6 +1202,10 @@ try { if (localStorage.getItem('argus-stamp') === '0') $('stampOn').checked = fa
 $('noSnap').onchange = () => { $('snapCount').textContent = $('noSnap').checked ? '(ปิดการเก็บรูป: เก็บรายงานอย่างเดียว)' : ''; try { localStorage.setItem('argus-nosnap', $('noSnap').checked ? '1' : '0'); } catch (e) {} };
 try { if (localStorage.getItem('argus-nosnap') === '1') { $('noSnap').checked = true; $('noSnap').onchange(); } } catch (e) {}
 $('bSnapZip').onclick = exportSnaps;
+$('snapFilter').onchange = renderSnaps;
+$('snapChips').innerHTML = SNAPK.map(([k, t]) => `<button class="chip" data-sk="${k}">${t}</button>`).join('');
+$('snapChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const k = b.dataset.sk; if (snapSel[k]) delete snapSel[k]; else snapSel[k] = 1; paintSnapSel(); });
+$('snapAllOn').onclick = () => setSnapAll(true); $('snapAllOff').onclick = () => setSnapAll(false); paintSnapSel();
 $('bCsv').onclick = exportCsv;
 $('bHourCsv').onclick = exportHourly;
 

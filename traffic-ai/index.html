@@ -184,7 +184,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
     <div class="grp">
       <h2><span class="n">3</span> การแสดงผล</h2>
       <div class="body">
-        <button class="chip on" id="bHeat">Heatmap ความหนาแน่น</button>
+        <button class="chip" id="bHeat">Heatmap ความหนาแน่น</button>
         <button id="bFull">ดูเต็มจอ</button>
         <div class="sub" style="flex-basis:100%">ปุ่มลัด: เว้นวรรค หยุด/เริ่มใหม่ · S บันทึกรายงาน · P เซฟภาพหน้าจอ · F เต็มจอ · H heatmap · T สลับสว่าง/มืด</div>
         <button id="bInstall" style="display:none">ติดตั้งเป็นแอป</button>
@@ -217,6 +217,9 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <div class="sub" style="flex-basis:100%" id="nInfo"></div>
         <label class="inl" style="flex-basis:100%"><input type="checkbox" id="blurFace">เบลอใบหน้าในรูป/คลิปที่เก็บ (ต้องเปิดตรวจจับใบหน้า)</label>
         <label>ความละเอียดตรวจหน้า<select id="faceGrid"><option value="1">ปกติ (เร็วสุด)</option><option value="2">ละเอียด 2×2</option><option value="3" selected>ละเอียดมาก 3×3</option></select></label>
+        <div class="sub" style="flex-basis:100%">สแนปภาพเมื่อตรวจเจอ (เลือกชนิดที่ต้องการ · ต้องเปิดการตรวจจับของชนิดนั้นด้วย)</div>
+        <button class="p" id="snapAllOn" type="button">สแนปทุกอย่าง (Full)</button><button id="snapAllOff" type="button">ปิดสแนปทั้งหมด</button>
+        <div id="snapChips" style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px"></div>
         <label>เก็บรูปรถ<select id="snapCar"><option value="all" selected>ทุกคันที่เจอ (ใส่ความเร็วเมื่อวัดได้)</option><option value="over">เฉพาะคันที่เกินกำหนด</option><option value="off">ไม่เก็บ</option></select></label>
         <label class="inl" style="flex-basis:100%"><input type="checkbox" id="noSnap">ไม่เก็บรูป (เก็บข้อมูลรายงานอย่างเดียว)</label>
         <label class="inl" style="flex-basis:100%"><input type="checkbox" id="stampOn" checked>ใส่วันที่-เวลา-สถานะลงในรูป</label>
@@ -342,7 +345,8 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
       <h3>คลิปเหตุการณ์ <span id="clipCount" style="font-weight:400"></span></h3>
       <div id="clips" style="font-size:13px"></div>
 
-      <h3>ภาพใบหน้าที่จับได้ <span id="snapCount" style="font-weight:400"></span></h3>
+      <h3>ภาพที่สแนปไว้ (แยกประเภท) <span id="snapCount" style="font-weight:400"></span></h3>
+      <select id="snapFilter" style="width:100%;margin-bottom:6px"><option value="">ทุกประเภท</option></select>
       <div id="snaps"></div>
 
       <h3>บันทึกความเร็วรถ</h3>
