@@ -252,6 +252,8 @@ function track(dets, now) {
         t.speed = dist / dt * 3.6;
         const over = t.speed > lim;
         if (over) clipEvent('over', 'ขับเร็วเกินกำหนด ' + t.speed.toFixed(0) + ' กม./ชม.');
+        { const sm = $('snapCar').value;
+          if (sm === 'all' || (sm === 'over' && over)) { const [bx, by, bw, bh] = t.box; saveFaceCrop({ originX: bx, originY: by, width: bw, height: bh }, over ? 'car_over' : 'car', `${VEH[t.cls] || t.cls} #${t.id} ${t.speed.toFixed(0)} กม./ชม.${over ? ' (เกิน)' : ''}`); } }
         stats.speeds.push(t.speed); if (over) stats.over++;
         { const b = hb(); b.sN++; b.sSum += t.speed; b.sMax = Math.max(b.sMax, t.speed); if (over) b.over++; }
         records.push({ time: new Date().toLocaleTimeString('th-TH'), id: t.id, type: t.cls, speed: t.speed.toFixed(1), over });
