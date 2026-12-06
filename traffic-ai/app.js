@@ -9,7 +9,7 @@ const OTHER = {
   bicycle: { k: 'bicycle', th: 'จักรยาน', c: '#0d9488' },
   'traffic light': { k: 'light', th: 'ไฟจราจร', c: '#ca8a04' },
   'cell phone': { k: 'phone', th: 'มือถือ', c: '#9333ea' },
-};
+};
 // all other COCO-SSD classes, grouped (each group is one toggle button)
 const GROUPS = {
   g_animal: { th: 'สัตว์', c: '#b45309', cls: { bird: 'นก', cat: 'แมว', dog: 'หมา', horse: 'ม้า', sheep: 'แกะ', cow: 'วัว', elephant: 'ช้าง', bear: 'หมี', zebra: 'ม้าลาย', giraffe: 'ยีราฟ' } },
@@ -148,7 +148,7 @@ async function start(fromFile, screen) {
     cv.width = vid.videoWidth; cv.height = vid.videoHeight; cvReady = true; fixFractions();
     heat = new Float32Array(Math.ceil(cv.width / 16) * Math.ceil(cv.height / 16));
     tracks = []; running = true; setSt('กำลังตรวจจับ', true); keepAwake(true); lastCross = performance.now(); idleFired = false;
-    loop();
+    loop(); viewLoop();
   } catch (e) {
     msg('เริ่มไม่ได้: ' + e.message + (location.protocol === 'http:' && location.hostname !== 'localhost' ? ' (กล้องต้องใช้ HTTPS)' : ''));
     setSt('ผิดพลาด', false);
@@ -405,7 +405,14 @@ function label(text, x, y, color, fs) {
   ctx.fillStyle = color; ctx.fillRect(x, y - fs - 4, w, fs + 4);
   ctx.fillStyle = '#fff'; ctx.fillText(text, x + 4, y - 5);
 }
+let lastDrawT = 0;
+function viewLoop() { // smooth display: redraw live video between (slow) detection ticks
+  if (!running) return;
+  if (performance.now() - lastDrawT > 30 && SRC && !(isFile && vid.paused)) { try { draw(); } catch (e) {} }
+  requestAnimationFrame(viewLoop);
+}
 function draw() {
+  lastDrawT = performance.now();
   ctx.drawImage(SRC, 0, 0, cv.width, cv.height);
   if ($('blurFace').checked) for (const f of faces) { const b = f.boundingBox, pd = b.width * 0.2; pixelate(ctx, b.originX - pd, b.originY - pd, b.width + 2 * pd, b.height + 2 * pd); }
   if (heatOn && heat && on.vehicle) {
