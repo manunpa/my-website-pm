@@ -123,7 +123,7 @@ async function loop() {
     const all = await model.detect(vid, 20, 0.45);
     const dets = all.filter(d => CLASSES[d.class]);
     track(dets, now);
-    faces = faceOn && faceDet ? faceDet.detect(vid).detections : [];
+    faces = faceOn && faceDet ? detectFaces(vid, cv.width, cv.height) : [];
     if (faceOn) peopleLogic(now);
     for (const t of tracks) if (!t.miss) {
       const gx = Math.floor((t.box[0] + t.box[2] / 2) / 16), gy = Math.floor((t.box[1] + t.box[3]) / 16);
@@ -172,6 +172,32 @@ function draw() {
 }
 
 // Face detection (boxes + count only, no identification) - MediaPipe, free
+// Tiled detection: small faces (CCTV / screen capture) are missed by the short-range model on the full frame,
+// so we also scan zoomed-in overlapping tiles and merge duplicates.
+const tileCv = document.createElement('canvas'), tileCtx = tileCv.getContext('2d', { willReadFrequently: false });
+function detectFaces(src, W, H) {
+  const g = +$('faceGrid').value, out = [];
+  if (g <= 1) return faceDet.detect(src).detections;
+  const tw = W / g * 1.3, th = H / g * 1.3; // 30% overlap
+  tileCv.width = Math.round(tw); tileCv.height = Math.round(th);
+  for (let r = 0; r < g; r++) for (let c = 0; c < g; c++) {
+    const x0 = Math.min(Math.max(0, (c + 0.5) * W / g - tw / 2), W - tw), y0 = Math.min(Math.max(0, (r + 0.5) * H / g - th / 2), H - th);
+    tileCtx.drawImage(src, x0, y0, tw, th, 0, 0, tileCv.width, tileCv.height);
+    for (const d of faceDet.detect(tileCv).detections) {
+      const b = d.boundingBox; out.push({ score: d.categories[0].score, boundingBox: { originX: b.originX + x0, originY: b.originY + y0, width: b.width, height: b.height } });
+    }
+  }
+  out.sort((a, b) => b.score - a.score);
+  const keep = [];
+  for (const d of out) if (!keep.some(k => iouB(k.boundingBox, d.boundingBox) > 0.3)) keep.push(d);
+  return keep;
+}
+const iouB = (a, b) => {
+  const x1 = Math.max(a.originX, b.originX), y1 = Math.max(a.originY, b.originY);
+  const x2 = Math.min(a.originX + a.width, b.originX + b.width), y2 = Math.min(a.originY + a.height, b.originY + b.height);
+  const i = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  return i / (a.width * a.height + b.width * b.height - i || 1);
+};
 async function toggleFaces(btn) {
   if (faceOn) { faceOn = false; btn.classList.remove('on'); return; }
   try {
@@ -182,7 +208,7 @@ async function toggleFaces(btn) {
       const fs = await m.FilesetResolver.forVisionTasks(V + '/wasm');
       faceDet = await m.FaceDetector.createFromOptions(fs, {
         baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite' },
-        runningMode: 'IMAGE', minDetectionConfidence: 0.5 });
+        runningMode: 'IMAGE', minDetectionConfidence: 0.35 });
       msg('');
     }
     faceOn = true; btn.classList.add('on');
