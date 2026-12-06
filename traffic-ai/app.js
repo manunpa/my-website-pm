@@ -41,7 +41,7 @@ function stopAll() {
 
 async function start(fromFile, screen) {
   try {
-    stopAll(); msg(''); await loadModel();
+    stopAll(); msg('');
     isFile = fromFile; isScreen = !!screen;
     if (screen) {
       stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
@@ -51,7 +51,9 @@ async function start(fromFile, screen) {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 } }, audio: false });
       vid.srcObject = stream;
     }
+    if (fromFile) { msg('กำลังโหลดโมเดล...'); await loadModel(); msg(''); }
     await vid.play();
+    if (!fromFile) { msg('กำลังโหลดโมเดล...'); await loadModel(); msg(''); }
     cv.width = vid.videoWidth; cv.height = vid.videoHeight;
     heat = new Float32Array(Math.ceil(cv.width / 16) * Math.ceil(cv.height / 16));
     tracks = []; running = true; setSt('กำลังตรวจจับ', true);
