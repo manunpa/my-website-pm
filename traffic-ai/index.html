@@ -116,6 +116,8 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <button class="chip" data-feat="g_furn">เฟอร์นิเจอร์</button>
         <button class="chip" data-feat="g_elec">อิเล็กทรอนิกส์ (ทีวี แล็ปท็อป ฯลฯ)</button>
         <button class="chip" data-feat="g_misc">ของใช้อื่นๆ</button>
+        <div class="sub">ภาพรวม</div>
+        <button class="chip" data-feat="scene">ทายภาพรวม/ฉาก (MobileNet)</button>
         <div class="sub">คนและใบหน้า</div>
         <button class="chip" data-feat="face">ใบหน้า + นับคนเข้า/ออก</button>
         <div class="sub">พฤติกรรมคนขับ (ต้องเห็นใบหน้าในภาพ)</div>
@@ -131,6 +133,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
       <div class="body">
         <button class="chip on" id="bHeat">Heatmap ความหนาแน่น</button>
         <button id="bFull">ดูเต็มจอ</button>
+        <div class="sub" style="flex-basis:100%">ปุ่มลัด: เว้นวรรค หยุด/เริ่มใหม่ · S บันทึกรายงาน · P เซฟภาพหน้าจอ · F เต็มจอ · H heatmap · T สลับสว่าง/มืด</div>
         <button id="bInstall" style="display:none">ติดตั้งเป็นแอป</button>
       </div>
     </div>
@@ -145,6 +148,9 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <button id="bCalib">ปรับระยะ A–B ด้วยการลากบนภาพ</button>
         <button id="bLineReset">รีเซ็ตเส้น A/B เป็นแนวนอน</button>
         <div class="sub" style="flex-basis:100%">ลากปลายเส้นบนภาพเพื่อทำเส้นเฉียง ลากกลางเส้นเพื่อเลื่อนทั้งเส้น</div>
+        <label class="inl" style="flex-basis:100%"><input type="checkbox" id="motionGate">โหมดประหยัดเครื่อง: พักตรวจจับเมื่อภาพนิ่ง (กล้อง/จอเท่านั้น)</label>
+        <label>ความไวการเคลื่อนไหว<select id="motionSens"><option value="0.2">ไวมาก</option><option value="0.6" selected>ปกติ</option><option value="2">ต่ำ</option></select></label>
+        <div class="sub" style="flex-basis:100%" id="motionInfo"></div>
         <label class="inl" style="flex-basis:100%"><input type="checkbox" id="night">โหมดกลางคืน (เพิ่มความสว่าง/คอนทราสต์ก่อนตรวจจับ)</label>
         <label>ความสว่าง (%)<input type="range" id="nBright" min="100" max="350" value="160"></label>
         <label>คอนทราสต์ (%)<input type="range" id="nContrast" min="100" max="250" value="120"></label>
@@ -165,6 +171,8 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <button id="bZone">วาดโซนเตือน</button>
         <button id="bLane">เพิ่มช่องจราจร</button>
         <button id="bLaneClear">ล้างช่องจราจร</button>
+        <button id="bNz">เพิ่มโซนห้ามจอด/ห้ามเข้า</button>
+        <div id="nzList" style="flex-basis:100%"></div>
         <div class="sub" style="flex-basis:100%">ช่องจราจร: ลากกรอบครอบถนนทีละช่อง ระบบนับรถที่ผ่านช่องแยกขาเข้า (ลง/ขวา) กับขาออก (ขึ้น/ซ้าย) กรอบสูงนับแนวตั้ง กรอบกว้างนับแนวนอน</div>
         <label class="inl"><input type="checkbox" id="zoneSound" checked>เสียงเตือน (โซน/เหตุการณ์ผิดปกติ)</label>
       </div>
@@ -181,6 +189,8 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <button id="bSnapZip">รูปทั้งหมด (ZIP) · 0</button>
         <button id="bClipZip">คลิปทั้งหมด (ZIP) · 0</button>
         <button id="bReport">ดูรายงานย้อนหลัง (กราฟจาก CSV)</button>
+        <button id="bDaily">สรุปรายวัน (พิมพ์/บันทึก PDF ได้)</button>
+        <button id="bShare">แชร์ดูสด (WebRTC)</button>
         <button id="bReset" class="danger">รีเซ็ตสถิติ</button>
       </div>
     </div>
@@ -237,6 +247,8 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
       <h3>แยกประเภทรถ</h3>
       <div class="grid" id="types"></div>
 
+      <h3>ภาพรวม (MobileNet)</h3>
+      <div id="scene" style="font-size:13px;color:var(--mut)">ยังไม่ได้เปิด (กลุ่ม 2 > ภาพรวม)</div>
       <h3>วัตถุอื่นๆ ที่ตรวจจับ</h3>
       <div id="objs"></div>
 
@@ -247,7 +259,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <select id="hMetric" style="font-weight:400;margin-left:6px"><option value="count">รถข้ามเส้น A</option><option value="avg">ความเร็วเฉลี่ย</option><option value="over">เกินกำหนด</option><option value="pin">คนเข้า</option><option value="ev">เหตุการณ์ผิดปกติ</option></select></h3>
       <canvas id="hChart" width="520" height="170" style="width:100%;height:auto;background:var(--in);border:1px solid var(--line);border-radius:10px"></canvas>
 
-      <label class="inl" style="margin-top:6px;font-size:13px"><input type="checkbox" id="hCompare">เทียบกับเมื่อวาน (แท่ง = วันนี้, เส้น = เมื่อวาน)</label>
+      <label class="inl" style="margin-top:6px;font-size:13px">เทียบ (แท่ง = วันนี้) <select id="hCompare" style="margin-left:6px"><option value="">ไม่เทียบ</option><option value="1">เมื่อวาน</option><option value="7">สัปดาห์ก่อน (วันเดียวกัน)</option></select></label>
 
       <h3>คนและใบหน้า</h3>
       <div class="grid">
@@ -263,6 +275,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <div class="k bad"><small>ถือมือถือ</small><b id="ePhone">0</b></div>
         <div class="k bad"><small>รถจอดนาน</small><b id="ePark">0</b></div>
         <div class="k bad"><small>พบสัตว์</small><b id="eAnimal">0</b></div>
+        <div class="k bad"><small>ละเมิดโซนห้าม</small><b id="eZone">0</b></div>
       </div>
       <div id="events" style="margin-top:8px"></div>
 
@@ -277,6 +290,28 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
     </div>
   </aside>
 </main>
+<div id="daily" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:16px">
+  <div class="card" style="width:min(900px,100%);height:min(92vh,1000px);display:flex;flex-direction:column">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
+      <h3 style="margin:0;flex:1">สรุปรายวัน</h3><select id="dDay"></select><button class="p" id="dPrint">พิมพ์ / บันทึก PDF</button><button id="dClose">ปิด</button>
+    </div>
+    <iframe id="dFrame" style="flex:1;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe>
+  </div>
+</div>
+<div id="share" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:16px">
+  <div class="card" style="width:min(760px,100%);max-height:94vh;overflow:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">แชร์ดูสด (ตรงจากเครื่องนี้ไปอีกเครื่อง ไม่ผ่านเซิร์ฟเวอร์กลาง)</h3><button id="shClose">ปิด</button></div>
+    <div class="sub" style="margin:8px 0">ต้นทาง (เครื่องที่ตรวจจับ): กด "สร้างรหัส" ส่งรหัสให้ผู้ชม (LINE/อีเมล) แล้ววางรหัสตอบกลับ ผู้ชม: กด "เป็นผู้ชม" วางรหัสต้นทาง แล้วส่งรหัสตอบกลับ ต้องเปิดหน้านี้ที่ต้นทางทิ้งไว้</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"><button class="p" id="shHost">ต้นทาง: สร้างรหัส</button><button id="shView">ผู้ชม: วางรหัสต้นทาง</button><button id="shStop">ตัดการเชื่อมต่อ</button></div>
+    <label class="sub" id="shL1">รหัสของฉัน (คัดลอกส่งให้อีกฝั่ง)</label>
+    <textarea id="shMine" rows="4" style="width:100%;font-size:12px" readonly></textarea>
+    <label class="sub" id="shL2">รหัสจากอีกฝั่ง (วางที่นี่)</label>
+    <textarea id="shTheirs" rows="4" style="width:100%;font-size:12px"></textarea>
+    <div style="display:flex;gap:8px;margin:8px 0"><button id="shCopy">คัดลอกรหัสของฉัน</button><button class="p" id="shGo">เชื่อมต่อ</button><span id="shInfo" class="sub"></span></div>
+    <video id="shVideo" autoplay muted playsinline style="width:100%;background:#000;border-radius:8px;display:none"></video>
+    <div id="shStats" style="margin-top:8px;font-size:14px"></div>
+  </div>
+</div>
 <input type="file" id="repFile" accept=".csv,text/csv" multiple hidden>
 <div id="rep" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:16px">
   <div class="card" style="width:min(960px,100%);max-height:94vh;overflow:auto">

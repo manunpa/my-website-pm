@@ -25,7 +25,7 @@ const GROUPS = {
 };
 const GKEYS = Object.keys(GROUPS);
 for (const k in GROUPS) for (const c in GROUPS[k].cls) OTHER[c] = { k, th: GROUPS[k].cls[c], c: GROUPS[k].c };
-const FEATS = ['vehicle', 'person', 'bicycle', 'light', 'face', 'drowsy', 'yawn', 'lookaway', 'phone', ...GKEYS];
+const FEATS = ['vehicle', 'person', 'bicycle', 'light', 'face', 'drowsy', 'yawn', 'lookaway', 'phone', 'scene', ...GKEYS];
 const on = { vehicle: true }; // enabled detections
 const faceNeeded = () => on.face || on.drowsy || on.yawn || on.lookaway;
 const driverNeeded = () => on.drowsy || on.yawn || on.lookaway;
@@ -38,13 +38,15 @@ let others = [], cur = { person: 0, bicycle: 0, light: 0, phone: 0 };
 let faces = [], faceAssign = [], ftracks = [], fnext = 1, pIn = 0, pOut = 0;
 let zone = null, drawZone = false, zoneHit = false;
 let peopleLog = [], lastCount = -1, snaps = [], lastSnap = 0, lastBeep = 0;
-let events = [], evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0, park: 0, animal: 0 }, lastPhoneEv = -99, lastLm = 0;
+let events = [], evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0, park: 0, animal: 0, zone: 0 }, lastPhoneEv = -99, lastLm = 0;
 let sessionStart = Date.now(), maxFaces = 0;
 let lastT = 0, frames = 0, fpsT = performance.now();
 let hours = {}, lanes = [], laneSeq = 1, drawMode = null, drawTmp = null;
 let lastSig = '', lastLaneHtml = '', lastChartT = 0;
 let LN = { A: { x1: 0, y1: 0.4, x2: 1, y2: 0.4 }, B: { x1: 0, y1: 0.7, x2: 1, y2: 0.7 } }, cvReady = false, SRC = vid, calTmp = null, gain = 1, lastGainT = 0;
-let objNow = {}, animalLast = {}, lastObjHtml = '';
+let objNow = {}, animalLast = {}, lastObjHtml = '', nz = [], nzSeq = 1, lastSrc = null, mobilenetM = null, sceneBusy = false, lastScene = 0, sceneRes = null;
+let mvPrev = null, mvScore = 0, idleSince = 0, lastHeavy = 0, idleMode = false;
+let shPc = null, shDc = null, shTimer = null, shRole = '';
 let clips = [], recs = [null, null], lastClipT = -99999, lastCross = performance.now(), idleFired = false, ruleFired = {}, dragLine = null;
 const LANE_COL = ['#06b6d4', '#84cc16', '#f43f5e', '#a855f7', '#eab308', '#14b8a6'];
 function hourKey(d) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:00`; }
@@ -53,7 +55,7 @@ function hb() { const k = hourKey(new Date()); return hours[k] || (hours[k] = { 
 function resetStats(keepHours) {
   stats = { count: 0, over: 0, speeds: [], types: {} };
   records = []; $('log').innerHTML = ''; $('events').innerHTML = ''; events = [];
-  evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0, park: 0, animal: 0 };
+  evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0, park: 0, animal: 0, zone: 0 };
   tracks = []; nextId = 1; heat = null; sessionStart = Date.now(); maxFaces = 0;
   ftracks = []; pIn = pOut = 0; peopleLog = []; lastCount = -1;
   if (!keepHours) hours = {}; lanes.forEach(l => { l.in = 0; l.out = 0; }); lastSig = '';
@@ -105,6 +107,7 @@ async function setFeat(k, val) {
     try {
       if (k === 'face' || k === 'drowsy' || k === 'yawn' || k === 'lookaway') { msg('กำลังโหลดโมเดลใบหน้า...'); await ensureFace(); }
       if (k === 'drowsy' || k === 'yawn' || k === 'lookaway') await ensureLandmarker();
+      if (k === 'scene') { msg('กำลังโหลดโมเดลภาพรวม (MobileNet)...'); await ensureScene(); }
       msg('');
     } catch (e) { msg('โหลดโมเดลไม่ได้: ' + e.message); return false; }
   }
@@ -130,7 +133,7 @@ function stopAll() {
 async function start(fromFile, screen) {
   try {
     stopAll(); msg('');
-    isFile = fromFile; isScreen = !!screen;
+    isFile = fromFile; isScreen = !!screen; lastSrc = { fromFile, screen: !!screen };
     if (screen) {
       stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
       stream.getVideoTracks()[0].addEventListener('ended', stopAll);
@@ -170,7 +173,7 @@ function setMid(id) {
 $('ya').addEventListener('input', () => setMid('A')); $('yb').addEventListener('input', () => setMid('B'));
 function fixFractions() {
   const f = o => { if (o && o.fr) { o.x *= cv.width; o.w *= cv.width; o.y *= cv.height; o.h *= cv.height; delete o.fr; } };
-  lanes.forEach(f); f(zone);
+  lanes.forEach(f); nz.forEach(f); f(zone);
 }
 
 // ---------------- night mode (enhanced source for detection + display) ----------------
@@ -236,7 +239,8 @@ function track(dets, now) {
   for (const t of tracks) {
     if (t.miss) continue;
     const cross = l => crosses(l, t.prevCx, t.prevCy, t.cx, t.cy);
-    if (rs > 0) parkCheck(t, now, rs);
+    const still = (rs > 0 || nz.length) ? stillUpdate(t, now) : false;
+    if (rs > 0 && still) parkCheck(t, now, rs);
     if (cross(lA) && t.tA === null) {
       t.tA = now;
       if (!t.counted) { t.counted = true; lastCross = performance.now(); idleFired = false; stats.count++; stats.types[t.cls] = (stats.types[t.cls] || 0) + 1; const b = hb(); b.count++; b.types[t.cls] = (b.types[t.cls] || 0) + 1; }
@@ -266,13 +270,77 @@ function animalLogic(list, now) {
     addEvent('animal', '(' + GROUPS.g_animal.cls[d.class] + ')', { originX: d.bbox[0], originY: d.bbox[1], width: d.bbox[2], height: d.bbox[3] });
   }
 }
+function stillUpdate(t, now) {
+  const mx = t.box[0] + t.box[2] / 2, my = t.box[1] + t.box[3] / 2;
+  if (!t.ref || Math.hypot(mx - t.ref.x, my - t.ref.y) > cv.width * 0.02) { t.ref = { x: mx, y: my }; t.still = now; return false; }
+  return true;
+}
 function parkCheck(t, now, rs) {
   const mx = t.box[0] + t.box[2] / 2, my = t.box[1] + t.box[3] / 2;
-  if (!t.ref || Math.hypot(mx - t.ref.x, my - t.ref.y) > cv.width * 0.02) { t.ref = { x: mx, y: my }; t.still = now; return; }
   if (t.parked || t.seen < 5 || now - t.still < rs) return;
   if (zone && $('stopZone').checked && !(mx > zone.x && mx < zone.x + zone.w && my > zone.y && my < zone.y + zone.h)) return;
   t.parked = true;
   addEvent('park', `(#${t.id} ${VEH[t.cls] || t.cls} จอดนิ่ง ${rs} วินาที)`, { originX: t.box[0], originY: t.box[1], width: t.box[2], height: t.box[3] });
+}
+
+// ---------------- restricted zones (no parking / no entry, with schedule) ----------------
+const hhmm = t => { const [h, m] = (t || '0:0').split(':').map(Number); return h * 60 + m; };
+function nzActive(z) { const d = new Date(), n = d.getHours() * 60 + d.getMinutes(), a = hhmm(z.from), b = hhmm(z.to); return a <= b ? n >= a && n <= b : n >= a || n <= b; }
+function nzLogic(now) {
+  for (const z of nz) {
+    z.hit = false; if (!nzActive(z)) continue;
+    const inside = (x, y) => x > z.x && x < z.x + z.w && y > z.y && y < z.y + z.h;
+    const fire = (txt, bb) => addEvent('zone', `(${z.name}: ${txt})`, { originX: bb[0], originY: bb[1], width: bb[2], height: bb[3] });
+    for (const t of tracks) {
+      if (t.miss || !inside(t.box[0] + t.box[2] / 2, t.box[1] + t.box[3])) continue;
+      z.hit = true; t.nz = t.nz || {}; if (t.nz[z.id]) continue;
+      if (z.mode === 'enter') { t.nz[z.id] = 1; fire(`${VEH[t.cls] || t.cls} #${t.id} เข้าโซน`, t.box); }
+      else if (t.seen >= 5 && t.still != null && now - t.still >= z.sec) { t.nz[z.id] = 1; fire(`${VEH[t.cls] || t.cls} #${t.id} จอดเกิน ${z.sec} วินาที`, t.box); }
+    }
+    if (z.mode === 'enter') for (const d of others) if (d.class === 'person' && inside(d.bbox[0] + d.bbox[2] / 2, d.bbox[1] + d.bbox[3])) {
+      z.hit = true; if (now - (z.lastP ?? -99) > 10) { z.lastP = now; fire('มีคนเข้าโซน', d.bbox); }
+    }
+  }
+}
+function renderNz() {
+  $('nzList').innerHTML = nz.map(z => `<div style="border:1px solid var(--line);border-radius:8px;padding:6px;margin:6px 0;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><b>${z.name}</b>
+    <select data-nz="${z.id}" data-f="mode"><option value="park"${z.mode === 'park' ? ' selected' : ''}>ห้ามจอด</option><option value="enter"${z.mode === 'enter' ? ' selected' : ''}>ห้ามเข้า</option></select>
+    <input type="time" data-nz="${z.id}" data-f="from" value="${z.from}"> – <input type="time" data-nz="${z.id}" data-f="to" value="${z.to}">
+    ${z.mode === 'park' ? `จอดเกิน <input type="number" data-nz="${z.id}" data-f="sec" value="${z.sec}" min="5" style="width:64px"> วินาที` : ''}
+    <button data-nzdel="${z.id}">ลบ</button></div>`).join('');
+}
+$('nzList').addEventListener('change', e => { const z = nz.find(q => q.id == e.target.dataset.nz), f = e.target.dataset.f; if (!z || !f) return; z[f] = f === 'sec' ? Math.max(5, +e.target.value || 60) : e.target.value; if (f === 'mode') renderNz(); });
+$('nzList').addEventListener('click', e => { const id = e.target.dataset.nzdel; if (id) { nz = nz.filter(q => q.id != id); renderNz(); } });
+
+// ---------------- motion gate (low-power idle) ----------------
+const mvCv = document.createElement('canvas'); mvCv.width = 64; mvCv.height = 48; const mvCtx = mvCv.getContext('2d', { willReadFrequently: true });
+function motionStep() {
+  mvCtx.drawImage(vid, 0, 0, 64, 48); const d = mvCtx.getImageData(0, 0, 64, 48).data, g = new Uint8Array(3072);
+  for (let i = 0; i < 3072; i++) g[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+  let ch = 0; if (mvPrev) for (let i = 0; i < 3072; i++) if (Math.abs(g[i] - mvPrev[i]) > 25) ch++;
+  mvPrev = g; return ch / 3072 * 100;
+}
+function gateSkip() {
+  const gate = $('motionGate').checked && !isFile && !(+$('ruleStop').value > 0) && !nz.some(z => z.mode === 'park');
+  if (!gate) { idleMode = false; idleSince = 0; mvPrev = null; if ($('motionInfo').textContent) $('motionInfo').textContent = ''; return false; }
+  const t = performance.now(); mvScore = motionStep();
+  if (mvScore >= +$('motionSens').value) idleSince = 0; else if (!idleSince) idleSince = t;
+  idleMode = !!idleSince && t - idleSince > 3000;
+  $('motionInfo').textContent = idleMode ? `ภาพนิ่ง (ขยับ ${mvScore.toFixed(2)}%) พักตรวจจับ ตรวจเช็คทุก 0.8 วินาที` : `มีการเคลื่อนไหว ${mvScore.toFixed(2)}% ตรวจจับเต็มที่`;
+  if (idleMode && t - lastHeavy < 800) return true;
+  lastHeavy = t; return false;
+}
+
+// ---------------- scene classification (MobileNet) ----------------
+async function ensureScene() {
+  if (mobilenetM) return;
+  if (typeof mobilenet === 'undefined') await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js');
+  mobilenetM = await mobilenet.load({ version: 2, alpha: 0.5 });
+}
+function sceneStep() {
+  const t = performance.now(); if (!on.scene || !mobilenetM || sceneBusy || t - lastScene < 2000) return;
+  sceneBusy = true; lastScene = t;
+  mobilenetM.classify(SRC, 3).then(r => { sceneRes = r; }).catch(() => {}).finally(() => { sceneBusy = false; });
 }
 
 // ---------------- main loop ----------------
@@ -282,6 +350,7 @@ async function loop() {
   const now = isFile ? vid.currentTime : performance.now() / 1000;
   if (now !== lastT || !isFile) {
     lastT = now; prepSrc();
+    if (gateSkip()) { draw(); frames++; if (performance.now() - fpsT > 1000) { $('fps').textContent = frames + ' FPS'; frames = 0; fpsT = performance.now(); } render(); requestAnimationFrame(loop); return; }
     const needCoco = on.vehicle || on.person || on.bicycle || on.light || on.phone || GKEYS.some(k => on[k]);
     let all = [];
     if (needCoco && model) all = await model.detect(SRC, 40, 0.4);
@@ -292,6 +361,8 @@ async function loop() {
     objNow = {}; for (const d of others) { const k = OTHER[d.class].k; cur[k] = (cur[k] || 0) + 1; objNow[d.class] = (objNow[d.class] || 0) + 1; }
     if (on.g_animal) animalLogic(others, now);
     if (on.phone) phoneLogic(all, now);
+    if (nz.length) nzLogic(now);
+    sceneStep();
 
     faces = faceNeeded() && faceDet ? detectFaces(SRC, cv.width, cv.height) : [];
     if (faceNeeded()) peopleLogic(now); else { faceAssign = []; zoneHit = false; }
@@ -358,6 +429,12 @@ function draw() {
     ctx.fillStyle = zoneHit ? 'rgba(239,68,68,.25)' : 'rgba(232,121,249,.10)';
     ctx.fillRect(zone.x, zone.y, zone.w, zone.h); ctx.strokeRect(zone.x, zone.y, zone.w, zone.h); ctx.restore();
   }
+  nz.forEach(z => {
+    const act = nzActive(z); ctx.save(); ctx.lineWidth = lw * 1.5; ctx.setLineDash([12, 6]); ctx.strokeStyle = act ? '#dc2626' : '#9ca3af';
+    ctx.fillStyle = z.hit ? 'rgba(220,38,38,.35)' : act ? 'rgba(220,38,38,.12)' : 'rgba(156,163,175,.10)';
+    ctx.fillRect(z.x, z.y, z.w, z.h); ctx.strokeRect(z.x, z.y, z.w, z.h); ctx.restore();
+    label(`${z.name} ${z.mode === 'park' ? 'ห้ามจอด' : 'ห้ามเข้า'}${act ? '' : ' (นอกเวลา)'}`, z.x, z.y + fs + 4, act ? '#dc2626' : '#6b7280', fs);
+  });
   lanes.forEach(L => {
     ctx.save(); ctx.lineWidth = lw * 1.5; ctx.strokeStyle = L.c; ctx.fillStyle = L.c + '22';
     ctx.fillRect(L.x, L.y, L.w, L.h); ctx.strokeRect(L.x, L.y, L.w, L.h); ctx.restore();
@@ -416,7 +493,7 @@ function beep() {
   try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
     o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = 0.15; o.start(); o.stop(a.currentTime + 0.25); } catch (e) {}
 }
-const EV = { drowsy: 'ง่วง/ตาปิดนาน', yawn: 'หาว', away: 'หันหน้าออก/ก้มหน้า', phone: 'ถือมือถือ', park: 'รถจอดนาน', animal: 'พบสัตว์' };
+const EV = { drowsy: 'ง่วง/ตาปิดนาน', yawn: 'หาว', away: 'หันหน้าออก/ก้มหน้า', phone: 'ถือมือถือ', park: 'รถจอดนาน', animal: 'พบสัตว์', zone: 'ละเมิดโซนห้าม' };
 function addEvent(type, text, snapBox) {
   evCount[type]++; hb().ev++;
   events.push({ time: new Date().toLocaleString('th-TH'), type: EV[type], text });
@@ -588,7 +665,7 @@ function rowsSummary() {
     'คนเข้า,' + pIn, 'คนออก,' + pOut,
     '',
     'เหตุการณ์ง่วง/ตาปิด,' + evCount.drowsy, 'เหตุการณ์หาว,' + evCount.yawn,
-    'เหตุการณ์หันหน้าออก/ก้มหน้า,' + evCount.away, 'เหตุการณ์ถือมือถือ,' + evCount.phone, 'เหตุการณ์รถจอดนาน,' + evCount.park, 'เหตุการณ์พบสัตว์,' + evCount.animal,
+    'เหตุการณ์หันหน้าออก/ก้มหน้า,' + evCount.away, 'เหตุการณ์ถือมือถือ,' + evCount.phone, 'เหตุการณ์รถจอดนาน,' + evCount.park, 'เหตุการณ์พบสัตว์,' + evCount.animal, 'เหตุการณ์ละเมิดโซนห้าม,' + evCount.zone,
     '',
     'โหมดเก็บรูป,' + ($('noSnap').checked ? 'ไม่เก็บรูป (รายงานอย่างเดียว)' : 'เก็บรูป ' + snaps.length + ' รูป'),
   ];
@@ -656,6 +733,7 @@ async function saveReport(manual) {
     { name: `argus_${tag}_summary.csv`, blob: csvBlob(rowsSummary()) },
     { name: `argus_${tag}_hourly.csv`, blob: csvBlob(rowsHourly()) },
   ];
+  { const day = hourKey(new Date()).slice(0, 10); if (Object.keys(hours).some(k => k.startsWith(day))) files.push({ name: `argus_${tag}_daily.html`, blob: new Blob([buildDaily(day)], { type: 'text/html' }) }); }
   if (records.length) files.push({ name: `argus_${tag}_speed.csv`, blob: csvBlob(rowsSpeed()) });
   if (peopleLog.length) files.push({ name: `argus_${tag}_people.csv`, blob: csvBlob(rowsPeople()) });
   if (events.length) files.push({ name: `argus_${tag}_events.csv`, blob: csvBlob(rowsEvents()) });
@@ -874,7 +952,7 @@ $('rLocal').onclick = () => {
   st.addEventListener('pointerup', () => {
     if (dragLine) { dragLine = null; return; }
     if (!drawMode || !p0) return; p0 = null; const mode = drawMode; drawMode = null;
-    $('bZone').classList.remove('on'); $('bLane').classList.remove('on'); $('bCalib').classList.remove('on'); msg('');
+    $('bZone').classList.remove('on'); $('bLane').classList.remove('on'); $('bCalib').classList.remove('on'); $('bNz').classList.remove('on'); msg('');
     if (mode === 'calib') {
       const c = calTmp; calTmp = null; const len = c ? Math.hypot(c.x2 - c.x1, c.y2 - c.y1) : 0;
       if (len < 20) return msg('เส้นอ้างอิงสั้นเกินไป ลองลากใหม่');
@@ -887,6 +965,9 @@ $('rLocal').onclick = () => {
     if (mode === 'zone') {
       $('bZone').textContent = 'ล้างโซนเตือน';
       if (zone && (zone.w < 10 || zone.h < 10)) { zone = null; $('bZone').textContent = 'วาดโซนเตือน'; }
+    } else if (mode === 'nz') {
+      if (drawTmp && drawTmp.w >= 20 && drawTmp.h >= 20) { const id = nzSeq++; nz.push({ id, name: 'โซนห้าม ' + id, ...drawTmp, mode: 'park', from: '00:00', to: '23:59', sec: 60 }); renderNz(); }
+      drawTmp = null;
     } else {
       if (drawTmp && drawTmp.w >= 20 && drawTmp.h >= 20) { const id = laneSeq++; lanes.push({ id, name: 'ช่อง ' + id, c: LANE_COL[(id - 1) % LANE_COL.length], ...drawTmp, in: 0, out: 0 }); }
       drawTmp = null;
@@ -896,6 +977,7 @@ $('rLocal').onclick = () => {
     if (zone) { zone = null; zoneHit = false; e.currentTarget.textContent = 'วาดโซนเตือน'; return; }
     drawMode = 'zone'; e.currentTarget.classList.add('on'); msg('ลากเมาส์/นิ้วบนภาพเพื่อวาดโซน (ต้องเปิด "ใบหน้า" ถึงจะเตือน)');
   };
+  $('bNz').onclick = e => { drawMode = 'nz'; e.currentTarget.classList.add('on'); msg('ลากกรอบครอบพื้นที่ห้ามจอด/ห้ามเข้า แล้วตั้งชนิดและเวลาในรายการด้านล่างปุ่ม'); };
   $('bLane').onclick = e => { drawMode = 'lane'; e.currentTarget.classList.add('on'); msg('ลากกรอบครอบช่องจราจรหนึ่งช่อง (ทำซ้ำเพื่อเพิ่มช่องถัดไป)'); };
   $('bLaneClear').onclick = () => { lanes = []; laneSeq = 1; tracks.forEach(t => t.lane = {}); render(); };
   $('bCalib').onclick = e => { drawMode = 'calib'; e.currentTarget.classList.add('on'); msg('ลากเส้นตามทิศทางรถ ระหว่างเส้น A กับ B ตรงช่วงที่รู้ระยะจริง เช่น ช่วงเส้นประบนถนน'); };
@@ -904,6 +986,7 @@ $('rLocal').onclick = () => {
 
 // ---------------- other COCO objects panel ----------------
 function renderObjs() {
+  $('scene').innerHTML = !on.scene ? 'ยังไม่ได้เปิด (กลุ่ม 2 > ภาพรวม)' : sceneRes ? sceneRes.map(x => `${x.className.split(',')[0]} <b>${(x.probability * 100).toFixed(0)}%</b>`).join('<br>') : 'กำลังวิเคราะห์...';
   const act = GKEYS.filter(k => on[k]);
   const h = !act.length ? '<span style="color:var(--mut)">ยังไม่ได้เปิดกลุ่มวัตถุ (กลุ่ม 2)</span>' :
     '<div class="grid">' + act.map(k => `<div class="k"><small>${GROUPS[k].th}</small><b>${cur[k] || 0}</b></div>`).join('') + '</div>' +
@@ -918,12 +1001,12 @@ function renderExtras() {
     : 'ยังไม่มีช่องจราจร (กลุ่ม 5)';
   if (lh !== lastLaneHtml) { lastLaneHtml = lh; $('lanes').innerHTML = lh; }
   if (performance.now() - lastChartT < 1000) return; lastChartT = performance.now();
-  const m = $('hMetric').value, cmp = $('hCompare').checked;
+  const m = $('hMetric').value, cmp = +$('hCompare').value;
   const valOf = b => !b ? 0 : m === 'avg' ? (b.sN ? b.sSum / b.sN : 0) : m === 'pin' ? b.pin : b[m];
   const col = m === 'over' || m === 'ev' ? '#dc2626' : '#0284c7';
   if (cmp) {
-    const t = hourKey(new Date()).slice(0, 10), y = hourKey(new Date(Date.now() - 864e5)).slice(0, 10), hs = [...Array(24).keys()].map(h => String(h).padStart(2, '0'));
-    drawBars($('hChart'), hs, hs.map(h => valOf(hours[`${t} ${h}:00`])), { color: col, ref: hs.map(h => valOf(hours[`${y} ${h}:00`])), int: m !== 'avg' });
+    const t = hourKey(new Date()).slice(0, 10), y = hourKey(new Date(Date.now() - cmp * 864e5)).slice(0, 10), hs = [...Array(24).keys()].map(h => String(h).padStart(2, '0'));
+    drawBars($('hChart'), hs, hs.map(h => valOf(hours[`${t} ${h}:00`])), { color: col, ref: hs.map(h => valOf(hours[`${y} ${h}:00`])), int: m !== 'avg', refLabel: 'เส้น = ' + (cmp === 1 ? 'เมื่อวาน' : 'สัปดาห์ก่อน') });
   } else {
     const keys = Object.keys(hours).sort().slice(-24);
     drawBars($('hChart'), keys.map(k => k.slice(11, 13)), keys.map(k => valOf(hours[k])), { color: col, int: m !== 'avg', empty: 'ยังไม่มีข้อมูล (เริ่มตรวจจับแล้วจะสะสมเป็นรายชั่วโมง)' });
@@ -931,8 +1014,8 @@ function renderExtras() {
 }
 function drawBars(c, labels, vals, o) {
   const g = c.getContext('2d'), W = c.width, H = c.height;
-  const css = getComputedStyle(document.documentElement), mut = css.getPropertyValue('--mut').trim() || '#888', tx = css.getPropertyValue('--tx').trim() || '#000';
-  g.clearRect(0, 0, W, H); g.font = `${Math.round(W / 45)}px "IBM Plex Sans Thai", sans-serif`; g.textAlign = 'center';
+  const css = getComputedStyle(document.documentElement), mut = o.mut || css.getPropertyValue('--mut').trim() || '#888', tx = o.tx || css.getPropertyValue('--tx').trim() || '#000';
+  g.clearRect(0, 0, W, H); if (o.bg) { g.fillStyle = o.bg; g.fillRect(0, 0, W, H); } g.font = `${Math.round(W / 45)}px "IBM Plex Sans Thai", sans-serif`; g.textAlign = 'center';
   if (!vals.length) { g.fillStyle = mut; g.fillText(o.empty || 'ไม่มีข้อมูล', W / 2, H / 2); return; }
   const ref = o.ref || [], mx = Math.max(1, ...vals, ...ref), n = vals.length, bw = (W - 20) / n, base = H - 22, top = 18, fmt = v => o.int ? Math.round(v) : v.toFixed(0);
   vals.forEach((v, i) => {
@@ -946,6 +1029,7 @@ function drawBars(c, labels, vals, o) {
     ref.forEach((v, i) => { const x = 10 + i * bw + bw / 2, y = base - v / mx * (base - top); i ? g.lineTo(x, y) : g.moveTo(x, y); });
     g.stroke();
     ref.forEach((v, i) => { const x = 10 + i * bw + bw / 2, y = base - v / mx * (base - top); g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); });
+    if (o.refLabel) { g.fillStyle = mut; g.textAlign = 'right'; g.fillText(o.refLabel, W - 8, 12); g.textAlign = 'center'; }
   }
 }
 $('hMetric').onchange = $('hCompare').onchange = () => { lastChartT = 0; renderExtras(); };
@@ -960,7 +1044,7 @@ function render() {
   const s = stats.speeds; $('kAvg').textContent = s.length ? (s.reduce((a, b) => a + b, 0) / s.length).toFixed(1) : '–';
   $('kPerson').textContent = on.person ? cur.person : '–'; $('kBike').textContent = on.bicycle ? cur.bicycle : '–';
   $('kLight').textContent = on.light ? cur.light : '–'; $('kPhone').textContent = on.phone ? cur.phone : '–';
-  $('eDrowsy').textContent = evCount.drowsy; $('eYawn').textContent = evCount.yawn; $('eAway').textContent = evCount.away; $('ePhone').textContent = evCount.phone; $('ePark').textContent = evCount.park; $('eAnimal').textContent = evCount.animal;
+  $('eDrowsy').textContent = evCount.drowsy; $('eYawn').textContent = evCount.yawn; $('eAway').textContent = evCount.away; $('ePhone').textContent = evCount.phone; $('ePark').textContent = evCount.park; $('eAnimal').textContent = evCount.animal; $('eZone').textContent = evCount.zone;
   renderExtras(); renderObjs();
   $('types').innerHTML = Object.keys(VEH).map(k => `<div class="k"><small>${VEH[k]}</small><b>${stats.types[k] || 0}</b></div>`).join('');
 }
@@ -992,14 +1076,105 @@ $('bSnapZip').onclick = exportSnaps;
 $('bCsv').onclick = exportCsv;
 $('bHourCsv').onclick = exportHourly;
 
+// ---------------- daily summary page ----------------
+function buildDaily(day) {
+  const ks = Object.keys(hours).filter(k => k.startsWith(day)).sort();
+  const sum = (f) => ks.reduce((a, k) => a + f(hours[k]), 0);
+  const total = sum(b => b.count), over = sum(b => b.over), sN = sum(b => b.sN), sSum = sum(b => b.sSum), sMax = Math.max(0, ...ks.map(k => hours[k].sMax));
+  const pin = sum(b => b.pin), pout = sum(b => b.pout), ev = sum(b => b.ev), mf = Math.max(0, ...ks.map(k => hours[k].maxFaces));
+  const types = Object.keys(VEH).map(t => [VEH[t], sum(b => b.types[t] || 0)]);
+  const laneTot = {}; ks.forEach(k => Object.entries(hours[k].lane).forEach(([n, v]) => { const l = laneTot[n] || (laneTot[n] = { in: 0, out: 0 }); l.in += v.in; l.out += v.out; }));
+  let pk = ks.length ? ks.reduce((a, k) => hours[k].count > hours[a].count ? k : a, ks[0]) : null;
+  const prev = hourKey(new Date(new Date(day + 'T12:00:00').getTime() - 864e5)).slice(0, 10), pt = Object.keys(hours).filter(k => k.startsWith(prev)).reduce((a, k) => a + hours[k].count, 0);
+  const cmp = pt ? `${total >= pt ? 'มากกว่า' : 'น้อยกว่า'}วันก่อนหน้า ${Math.abs(Math.round((total - pt) / pt * 100))}% (${pt} คัน)` : 'ไม่มีข้อมูลวันก่อนหน้าเทียบ';
+  const hs = [...Array(24).keys()].map(h => String(h).padStart(2, '0')), c = document.createElement('canvas'); c.width = 900; c.height = 260;
+  drawBars(c, hs, hs.map(h => (hours[`${day} ${h}:00`] || { count: 0 }).count), { color: '#0284c7', int: true, bg: '#ffffff', tx: '#1a1a1a', mut: '#666666' });
+  const row = (a, b) => `<tr><td>${a}</td><td style="text-align:right"><b>${b}</b></td></tr>`;
+  return `<!doctype html><meta charset="utf-8"><title>สรุปรายวัน ${day}</title><style>body{font-family:'IBM Plex Sans Thai',Tahoma,sans-serif;color:#1a1a1a;margin:24px;max-width:820px}h1{margin:0 0 4px}h2{margin:18px 0 6px;font-size:16px;border-bottom:1px solid #ccc;padding-bottom:3px}table{width:100%;border-collapse:collapse}td{padding:4px 6px;border-bottom:1px solid #eee}.sm{color:#666;font-size:12px}img{width:100%}</style>
+<h1>Argus สรุปรายวัน</h1><div class="sm">วันที่ ${day} · สร้างเมื่อ ${new Date().toLocaleString('th-TH')}</div>
+<h2>จราจร</h2><table>${row('รถข้ามเส้น A ทั้งหมด (คัน)', total)}${types.map(t => row('&nbsp;&nbsp;' + t[0], t[1])).join('')}${row('ความเร็วเฉลี่ย (กม./ชม.)', sN ? (sSum / sN).toFixed(1) : '-')}${row('ความเร็วสูงสุด (กม./ชม.)', sN ? sMax.toFixed(1) : '-')}${row('เกินกำหนดความเร็ว (คัน)', over)}${row('ชั่วโมงที่รถมากสุด', pk ? pk.slice(11) + ' (' + hours[pk].count + ' คัน)' : '-')}${row('เทียบวันก่อนหน้า', cmp)}</table>
+<h2>จำนวนรถรายชั่วโมง</h2><img src="${c.toDataURL('image/png')}">
+${Object.keys(laneTot).length ? '<h2>ช่องจราจร</h2><table><tr class="sm"><td>ช่อง</td><td style="text-align:right">เข้า / ออก</td></tr>' + Object.entries(laneTot).map(([n, v]) => row(n, v.in + ' / ' + v.out)).join('') + '</table>' : ''}
+<h2>คนและเหตุการณ์</h2><table>${row('คนเข้า / ออก', pin + ' / ' + pout)}${row('ใบหน้าสูงสุดพร้อมกัน', mf)}${row('เหตุการณ์ผิดปกติ (ครั้ง)', ev)}</table>
+<p class="sm">ข้อมูลมาจากสถิติรายชั่วโมงที่สะสมในเบราว์เซอร์ ตัวเลขเป็นผลการตรวจจับอัตโนมัติ อาจคลาดเคลื่อน</p>`;
+}
+function openDaily() {
+  const days = [...new Set(Object.keys(hours).map(k => k.slice(0, 10)))].sort().reverse();
+  if (!days.length) return msg('ยังไม่มีข้อมูลรายชั่วโมง เริ่มตรวจจับก่อน');
+  $('dDay').innerHTML = days.map(d => `<option>${d}</option>`).join(''); $('daily').style.display = 'flex'; $('dFrame').srcdoc = buildDaily(days[0]);
+}
+$('bDaily').onclick = openDaily;
+$('dDay').onchange = () => { $('dFrame').srcdoc = buildDaily($('dDay').value); };
+$('dClose').onclick = () => { $('daily').style.display = 'none'; };
+$('dPrint').onclick = () => { try { $('dFrame').contentWindow.focus(); $('dFrame').contentWindow.print(); } catch (e) { msg('พิมพ์ไม่ได้: ' + e.message); } };
+
+// ---------------- live share (WebRTC, copy/paste codes, no server) ----------------
+const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+const u8b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(t); };
+async function packCode(o) {
+  const j = JSON.stringify(o);
+  if (window.CompressionStream) return 'G' + u8b64(new Uint8Array(await new Response(new Blob([j]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()));
+  return 'R' + btoa(unescape(encodeURIComponent(j)));
+}
+async function unpackCode(t) {
+  t = t.replace(/\s+/g, '');
+  if (t[0] === 'G') return JSON.parse(await new Response(new Blob([Uint8Array.from(atob(t.slice(1)), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  return JSON.parse(decodeURIComponent(escape(atob(t.slice(1)))));
+}
+const waitIce = pc => new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok(); const f = () => { if (pc.iceGatheringState === 'complete') { pc.removeEventListener('icegatheringstatechange', f); ok(); } }; pc.addEventListener('icegatheringstatechange', f); setTimeout(ok, 4000); });
+const statsPayload = () => ({ now: tracks.filter(t => !t.miss).length, cnt: stats.count, over: stats.over, avg: stats.speeds.length ? stats.speeds.reduce((a, b) => a + b, 0) / stats.speeds.length : 0, faces: faces.length, pin: pIn, pout: pOut, ev: Object.values(evCount).reduce((a, b) => a + b, 0), t: new Date().toLocaleTimeString('th-TH') });
+function showStats(o) { $('shStats').innerHTML = `อัปเดต ${o.t} · รถในภาพ <b>${o.now}</b> · ข้ามเส้น A <b>${o.cnt}</b> · เฉลี่ย <b>${o.avg.toFixed(1)}</b> กม./ชม. · เกินกำหนด <b>${o.over}</b> · ใบหน้า <b>${o.faces}</b> · คนเข้า/ออก <b>${o.pin}/${o.pout}</b> · เหตุการณ์ <b>${o.ev}</b>`; }
+function shClose() { clearInterval(shTimer); shTimer = null; if (shPc) { try { shPc.close(); } catch (e) {} shPc = null; } shDc = null; $('shVideo').style.display = 'none'; $('shVideo').srcObject = null; }
+function shWatch(pc) { pc.onconnectionstatechange = () => { $('shInfo').textContent = 'สถานะ: ' + pc.connectionState; }; }
+$('bShare').onclick = () => { $('share').style.display = 'flex'; };
+$('shClose').onclick = () => { $('share').style.display = 'none'; };
+$('shStop').onclick = () => { shClose(); $('shInfo').textContent = 'ตัดการเชื่อมต่อแล้ว'; };
+$('shCopy').onclick = async () => { try { await navigator.clipboard.writeText($('shMine').value); msg('คัดลอกรหัสแล้ว'); } catch (e) { $('shMine').select(); document.execCommand('copy'); } };
+$('shHost').onclick = async () => {
+  if (!cv.width || !running) return msg('เริ่มตรวจจับก่อน (เปิดกล้อง/วิดีโอ/จับจอ) แล้วค่อยสร้างรหัสแชร์');
+  shClose(); shRole = 'host'; const pc = shPc = new RTCPeerConnection(ICE); shWatch(pc);
+  const cs = cv.captureStream(15); cs.getTracks().forEach(t => pc.addTrack(t, cs));
+  const dc = shDc = pc.createDataChannel('stats'); dc.onopen = () => { shTimer = setInterval(() => { try { dc.send(JSON.stringify(statsPayload())); } catch (e) {} }, 2000); };
+  await pc.setLocalDescription(await pc.createOffer()); await waitIce(pc);
+  $('shMine').value = await packCode(pc.localDescription); $('shInfo').textContent = 'ส่งรหัสนี้ให้ผู้ชม แล้ววางรหัสตอบกลับด้านล่าง กด "เชื่อมต่อ"';
+};
+$('shView').onclick = () => { shClose(); shRole = 'view'; $('shMine').value = ''; $('shInfo').textContent = 'วางรหัสต้นทางด้านล่าง แล้วกด "เชื่อมต่อ" จะได้รหัสตอบกลับให้ส่งไปให้ต้นทาง'; };
+$('shGo').onclick = async () => {
+  try {
+    const d = await unpackCode($('shTheirs').value);
+    if (shRole === 'host') { if (!shPc) return; await shPc.setRemoteDescription(d); $('shInfo').textContent = 'กำลังเชื่อมต่อ...'; return; }
+    if (shRole !== 'view') return msg('เลือก "ต้นทาง" หรือ "ผู้ชม" ก่อน');
+    shClose(); const pc = shPc = new RTCPeerConnection(ICE); shWatch(pc);
+    pc.ontrack = e => { const v = $('shVideo'); v.srcObject = e.streams[0]; v.style.display = 'block'; v.play().catch(() => {}); };
+    pc.ondatachannel = e => { e.channel.onmessage = m => { try { showStats(JSON.parse(m.data)); } catch (x) {} }; };
+    await pc.setRemoteDescription(d); await pc.setLocalDescription(await pc.createAnswer()); await waitIce(pc);
+    $('shMine').value = await packCode(pc.localDescription); $('shInfo').textContent = 'คัดลอกรหัสของฉันส่งกลับให้ต้นทาง';
+  } catch (e) { msg('รหัสไม่ถูกต้อง: ' + e.message); }
+};
+
+// ---------------- hotkeys ----------------
+function snapshotPng() { if (!cv.width) return msg('ยังไม่มีภาพ'); cv.toBlob(b => { download(b, 'argus_frame_' + stamp() + '.png'); msg('เซฟภาพหน้าจอแล้ว'); }); }
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === ' ') { e.preventDefault(); if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+    if (running) stopAll(); else if (lastSrc && !lastSrc.fromFile) start(false, lastSrc.screen); else msg('ยังไม่มีแหล่งภาพให้เริ่มใหม่'); }
+  else if (k === 's') saveReport(true);
+  else if (k === 'p') snapshotPng();
+  else if (k === 'f') $('bFull').click();
+  else if (k === 'h') $('bHeat').click();
+  else if (k === 't') $('bTheme').click();
+  else if (k === '?') msg('ปุ่มลัด: เว้นวรรค หยุด/เริ่มใหม่ · S บันทึกรายงาน · P เซฟภาพ · F เต็มจอ · H heatmap · T สลับสว่าง/มืด');
+});
+
 // ---------------- profiles ----------------
-const PROF_VALS = ['ya', 'yb', 'dist', 'lim', 'faceGrid', 'snapMax', 'ruleHour', 'ruleOver', 'ruleIdle', 'ruleStop', 'nBright', 'nContrast', 'autoEvery'];
-const PROF_CHK = ['noSnap', 'stampOn', 'clipOn', 'zoneSound', 'autoReset', 'night', 'nAuto', 'blurFace', 'stopZone'];
+const PROF_VALS = ['ya', 'yb', 'dist', 'lim', 'faceGrid', 'snapMax', 'ruleHour', 'ruleOver', 'ruleIdle', 'ruleStop', 'nBright', 'nContrast', 'autoEvery', 'motionSens'];
+const PROF_CHK = ['noSnap', 'stampOn', 'clipOn', 'zoneSound', 'autoReset', 'night', 'nAuto', 'blurFace', 'stopZone', 'motionGate'];
 const getProfs = () => { try { return JSON.parse(localStorage.getItem('argus-profiles') || '{}'); } catch (e) { return {}; } };
 const frac = o => o ? (o.fr ? { x: o.x, y: o.y, w: o.w, h: o.h } : { x: o.x / cv.width, y: o.y / cv.height, w: o.w / cv.width, h: o.h / cv.height }) : null;
 function collectProfile() {
   return { v: 1, vals: Object.fromEntries(PROF_VALS.map(i => [i, $(i).value])), chk: Object.fromEntries(PROF_CHK.map(i => [i, $(i).checked])),
-    on: { ...on }, ln: JSON.parse(JSON.stringify(LN)), lanes: lanes.map(l => ({ ...frac(l), name: l.name, c: l.c })), zone: frac(zone) };
+    on: { ...on }, ln: JSON.parse(JSON.stringify(LN)), nz: nz.map(z => ({ ...frac(z), id: z.id, name: z.name, mode: z.mode, from: z.from, to: z.to, sec: z.sec })), lanes: lanes.map(l => ({ ...frac(l), name: l.name, c: l.c })), zone: frac(zone) };
 }
 async function applyProfile(p) {
   PROF_VALS.forEach(i => { if (p.vals && p.vals[i] !== undefined) $(i).value = p.vals[i]; });
@@ -1007,6 +1182,7 @@ async function applyProfile(p) {
   ['noSnap', 'clipOn', 'autoEvery', 'ruleHour'].forEach(i => $(i).onchange && $(i).onchange());
   if (p.ln) { LN = p.ln; syncSlider('A'); syncSlider('B'); }
   lanes = (p.lanes || []).map((l, i) => ({ ...l, id: i + 1, in: 0, out: 0, fr: true })); laneSeq = lanes.length + 1;
+  nz = (p.nz || []).map(z => ({ ...z, fr: true })); nzSeq = nz.reduce((m, z) => Math.max(m, z.id), 0) + 1; renderNz();
   zone = p.zone ? { ...p.zone, fr: true } : null; zoneHit = false; $('bZone').textContent = zone ? 'ล้างโซนเตือน' : 'วาดโซนเตือน';
   if (cvReady) fixFractions();
   for (const k of FEATS) if (p.on && p.on[k] !== undefined) await setFeat(k, !!p.on[k]);
