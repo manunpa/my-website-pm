@@ -4,6 +4,9 @@ const vid = $('v'), cv = $('c'), ctx = cv.getContext('2d');
 const CLASSES = { car: 'รถยนต์', motorcycle: 'มอเตอร์ไซค์', bus: 'รถบัส', truck: 'รถบรรทุก' };
 
 let faceDet = null, faceOn = false, faces = [];
+let facing = 'environment';
+let ftracks = [], fnext = 1, pIn = 0, pOut = 0, zone = null, drawZone = false, zoneHit = false;
+let peopleLog = [], lastCount = -1, snaps = [], lastSnap = 0, lastBeep = 0;
 let model = null, running = false, isFile = false, stream = null;
 let tracks = [], nextId = 1, heat = null, heatOn = true;
 let stats, records = [];
@@ -13,6 +16,7 @@ function resetStats() {
   stats = { count: 0, over: 0, speeds: [], types: {} };
   records = []; $('log').innerHTML = '';
   tracks = []; nextId = 1; heat = null;
+  ftracks = []; pIn = pOut = 0; peopleLog = []; lastCount = -1;
   render();
 }
 resetStats();
@@ -40,7 +44,7 @@ async function start(fromFile) {
     stopAll(); msg(''); await loadModel();
     isFile = fromFile;
     if (!fromFile) {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 } }, audio: false });
       vid.srcObject = stream;
     }
     await vid.play();
@@ -114,6 +118,7 @@ async function loop() {
     const dets = all.filter(d => CLASSES[d.class]);
     track(dets, now);
     faces = faceOn && faceDet ? faceDet.detect(vid).detections : [];
+    if (faceOn) peopleLogic(now);
     for (const t of tracks) if (!t.miss) {
       const gx = Math.floor((t.box[0] + t.box[2] / 2) / 16), gy = Math.floor((t.box[1] + t.box[3]) / 16);
       const W = Math.ceil(cv.width / 16); if (heat[gy * W + gx] !== undefined) heat[gy * W + gx] += 1;
@@ -143,6 +148,11 @@ function draw() {
   });
   ctx.strokeStyle = '#e879f9';
   for (const f of faces) { const b = f.boundingBox; ctx.strokeRect(b.originX, b.originY, b.width, b.height); }
+  if (zone) {
+    ctx.save(); ctx.lineWidth = lw * 1.5; ctx.strokeStyle = zoneHit ? '#ef4444' : '#e879f9'; ctx.setLineDash([10, 6]);
+    ctx.fillStyle = zoneHit ? 'rgba(239,68,68,.25)' : 'rgba(232,121,249,.10)';
+    ctx.fillRect(zone.x, zone.y, zone.w, zone.h); ctx.strokeRect(zone.x, zone.y, zone.w, zone.h); ctx.restore();
+  }
   for (const t of tracks) {
     if (t.miss) continue;
     const over = t.speed !== null && t.speed > lim;
@@ -173,7 +183,69 @@ async function toggleFaces(btn) {
   } catch (e) { msg('โหลดโมเดลใบหน้าไม่ได้: ' + e.message); }
 }
 
+// ---- people logic: in/out counting, zone alert, snapshots, count log ----
+function beep() {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+    o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = 0.15; o.start(); o.stop(a.currentTime + 0.25); } catch (e) {}
+}
+function peopleLogic(now) {
+  const yA = $('ya').value / 100 * cv.height, maxD = cv.width * 0.12;
+  const pts = faces.map(f => { const b = f.boundingBox; return { x: b.originX + b.width / 2, y: b.originY + b.height / 2 }; });
+  const used = new Set();
+  for (const t of ftracks) {
+    let bi = -1, bd = maxD;
+    pts.forEach((p, i) => { if (used.has(i)) return; const d = Math.hypot(p.x - t.x, p.y - t.y); if (d < bd) { bd = d; bi = i; } });
+    if (bi >= 0) {
+      used.add(bi); const p = pts[bi];
+      if ((t.y - yA) * (p.y - yA) < 0) { p.y > t.y ? pIn++ : pOut++; }
+      t.x = p.x; t.y = p.y; t.miss = 0;
+    } else t.miss++;
+  }
+  pts.forEach((p, i) => { if (!used.has(i)) ftracks.push({ id: fnext++, x: p.x, y: p.y, miss: 0 }); });
+  ftracks = ftracks.filter(t => t.miss < 10);
+
+  zoneHit = !!zone && pts.some(p => p.x > zone.x && p.x < zone.x + zone.w && p.y > zone.y && p.y < zone.y + zone.h);
+  const t = performance.now();
+  if (zoneHit && $('zoneSound').checked && t - lastBeep > 1500) { lastBeep = t; beep(); }
+
+  if (faces.length !== lastCount) {
+    lastCount = faces.length;
+    peopleLog.push({ time: new Date().toLocaleString('th-TH'), count: faces.length, zone: zoneHit });
+  }
+  if (faces.length && t - lastSnap > 5000) {
+    lastSnap = t;
+    const url = cv.toDataURL('image/jpeg', 0.7);
+    snaps.unshift({ url, name: 'face_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.jpg' });
+    snaps = snaps.slice(0, 12);
+    $('snaps').innerHTML = snaps.map(s => `<a href="${s.url}" download="${s.name}"><img src="${s.url}"></a>`).join('');
+  }
+}
+function exportPeople() {
+  if (!peopleLog.length) return msg('ยังไม่มีข้อมูลคน (เปิด "ตรวจใบหน้า" ก่อน)');
+  const rows = ['เวลา,จำนวนใบหน้า,อยู่ในโซนเตือน', ...peopleLog.map(r => [r.time, r.count, r.zone ? 'ใช่' : 'ไม่'].join(','))];
+  rows.push('', `เข้า,${pIn}`, `ออก,${pOut}`);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'people_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv'; a.click();
+}
+// draw alert zone by dragging on the video
+(function () {
+  const st = $('stage'); let p0 = null;
+  const pos = e => { const r = cv.getBoundingClientRect(), k = Math.min(r.width / cv.width, r.height / cv.height);
+    return { x: (e.clientX - r.left - (r.width - cv.width * k) / 2) / k, y: (e.clientY - r.top - (r.height - cv.height * k) / 2) / k }; };
+  st.addEventListener('pointerdown', e => { if (!drawZone) return; p0 = pos(e); zone = { x: p0.x, y: p0.y, w: 1, h: 1 }; st.setPointerCapture(e.pointerId); });
+  st.addEventListener('pointermove', e => { if (!drawZone || !p0) return; const p = pos(e);
+    zone = { x: Math.min(p0.x, p.x), y: Math.min(p0.y, p.y), w: Math.abs(p.x - p0.x), h: Math.abs(p.y - p0.y) }; });
+  st.addEventListener('pointerup', () => { if (!drawZone) return; p0 = null; drawZone = false; $('bZone').classList.remove('on'); $('bZone').textContent = 'ล้างโซนเตือน';
+    if (zone && (zone.w < 10 || zone.h < 10)) { zone = null; $('bZone').textContent = 'วาดโซนเตือน'; } msg(''); });
+  $('bZone').onclick = e => {
+    if (zone) { zone = null; zoneHit = false; e.currentTarget.textContent = 'วาดโซนเตือน'; return; }
+    drawZone = true; e.currentTarget.classList.add('on'); msg('ลากเมาส์/นิ้วบนภาพเพื่อวาดโซน');
+  };
+})();
+
 function render() {
+  $('kIn').textContent = faceOn ? pIn : '–'; $('kOut').textContent = faceOn ? pOut : '–';
   $('kFaces').textContent = faceOn ? faces.length : '–';
   $('kNow').textContent = tracks.filter(t => !t.miss).length;
   $('kCnt').textContent = stats.count;
@@ -196,5 +268,7 @@ $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; stopAll
 $('bStop').onclick = stopAll;
 $('bHeat').onclick = e => { heatOn = !heatOn; e.target.classList.toggle('on', heatOn); };
 $('bReset').onclick = resetStats;
+$('bSwitch').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; $('bSwitch').textContent = facing === 'environment' ? 'สลับกล้อง (ตอนนี้: หลัง)' : 'สลับกล้อง (ตอนนี้: หน้า)'; if (running && !isFile) start(false); };
+$('bPeopleCsv').onclick = exportPeople;
 $('bFace').onclick = e => toggleFaces(e.currentTarget);
 $('bCsv').onclick = exportCsv;

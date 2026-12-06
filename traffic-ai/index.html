@@ -32,6 +32,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:600}
 #log{max-height:240px;overflow:auto;font-size:12px;border-top:1px solid var(--line)}
 #log div{padding:5px 2px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
 #log .bad{color:var(--bad)}
+#snaps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#snaps img{width:100%;border-radius:6px;display:block}
 #msg{font-size:12px;color:var(--warn);margin-top:8px;min-height:16px}
 </style>
 </head>
@@ -54,7 +55,10 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:600}
       <input type="file" id="file" accept="video/*" hidden>
       <button id="bStop">หยุด</button>
       <button id="bHeat" class="on">Heatmap</button>
+      <button id="bSwitch">สลับกล้อง (ตอนนี้: หลัง)</button>
       <button id="bFace">ตรวจใบหน้า</button>
+      <button id="bZone">วาดโซนเตือน</button>
+      <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="zoneSound" checked style="width:auto">เสียงเตือน</label>
       <button id="bReset">รีเซ็ตสถิติ</button>
     </div>
     <div class="row">
@@ -72,9 +76,13 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:600}
       <div class="k"><small>ความเร็วเฉลี่ย กม./ชม.</small><b id="kAvg">–</b></div>
       <div class="k bad"><small>เกินกำหนด</small><b id="kOver">0</b></div>
       <div class="k"><small>ใบหน้าในภาพ</small><b id="kFaces">–</b></div>
+      <div class="k"><small>คนเข้า / ออก (ข้ามเส้น A)</small><b><span id="kIn">–</span> / <span id="kOut">–</span></b></div>
     </div>
     <h3>แยกประเภท</h3>
     <div class="grid" id="types"></div>
+    <h3>ภาพที่จับได้ (เจอใบหน้า)</h3>
+    <div class="row" style="margin:0 0 6px"><button id="bPeopleCsv">ส่งออก CSV จำนวนคน</button></div>
+    <div id="snaps"></div>
     <h3>บันทึกความเร็ว</h3>
     <div class="row" style="margin:0 0 6px"><button id="bCsv">ส่งออก CSV</button></div>
     <div id="log"></div>
