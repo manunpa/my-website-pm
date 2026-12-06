@@ -4,7 +4,7 @@ const vid = $('v'), cv = $('c'), ctx = cv.getContext('2d');
 const CLASSES = { car: 'รถยนต์', motorcycle: 'มอเตอร์ไซค์', bus: 'รถบัส', truck: 'รถบรรทุก' };
 
 let faceDet = null, faceOn = false, faces = [];
-let facing = 'environment';
+let facing = 'environment', isScreen = false;
 let ftracks = [], fnext = 1, pIn = 0, pOut = 0, zone = null, drawZone = false, zoneHit = false;
 let peopleLog = [], lastCount = -1, snaps = [], lastSnap = 0, lastBeep = 0;
 let model = null, running = false, isFile = false, stream = null;
@@ -39,11 +39,15 @@ function stopAll() {
   setSt('หยุด', false);
 }
 
-async function start(fromFile) {
+async function start(fromFile, screen) {
   try {
     stopAll(); msg(''); await loadModel();
-    isFile = fromFile;
-    if (!fromFile) {
+    isFile = fromFile; isScreen = !!screen;
+    if (screen) {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+      stream.getVideoTracks()[0].addEventListener('ended', stopAll);
+      vid.srcObject = stream;
+    } else if (!fromFile) {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 } }, audio: false });
       vid.srcObject = stream;
     }
@@ -263,12 +267,16 @@ function exportCsv() {
 }
 
 $('bCam').onclick = () => start(false);
+$('bScreen').onclick = () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return msg('เบราว์เซอร์นี้ไม่รองรับการจับหน้าจอ (ใช้ได้บนคอม Chrome/Edge)');
+  start(false, true);
+};
 $('bFile').onclick = () => $('file').click();
 $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; stopAll(); vid.src = URL.createObjectURL(f); vid.loop = false; start(true); };
 $('bStop').onclick = stopAll;
 $('bHeat').onclick = e => { heatOn = !heatOn; e.target.classList.toggle('on', heatOn); };
 $('bReset').onclick = resetStats;
-$('bSwitch').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; $('bSwitch').textContent = facing === 'environment' ? 'สลับกล้อง (ตอนนี้: หลัง)' : 'สลับกล้อง (ตอนนี้: หน้า)'; if (running && !isFile) start(false); };
+$('bSwitch').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; $('bSwitch').textContent = facing === 'environment' ? 'สลับกล้อง (ตอนนี้: หลัง)' : 'สลับกล้อง (ตอนนี้: หน้า)'; if (running && !isFile && !isScreen) start(false); };
 $('bPeopleCsv').onclick = exportPeople;
 $('bFace').onclick = e => toggleFaces(e.currentTarget);
 $('bCsv').onclick = exportCsv;
