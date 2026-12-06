@@ -260,6 +260,16 @@ function peopleLogic(now) {
     $('snaps').innerHTML = snaps.map(s => `<a href="${s.url}" download="${s.name}"><img src="${s.url}"></a>`).join('');
   }
 }
+async function exportSnaps() {
+  if (!snaps.length) return msg('ยังไม่มีรูปที่จับได้');
+  if (typeof JSZip === 'undefined') return msg('โหลดตัวบีบไฟล์ ZIP ไม่ได้ (ต้องต่ออินเทอร์เน็ต)');
+  const zip = new JSZip();
+  for (const sn of snaps) zip.file(sn.name, await (await fetch(sn.url)).blob());
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
+  a.download = 'faces_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.zip'; a.click();
+  msg('ดาวน์โหลดแล้ว ' + snaps.length + ' รูป (ไฟล์ ZIP)');
+}
 function exportPeople() {
   if (!peopleLog.length) return msg('ยังไม่มีข้อมูลคน (เปิด "ตรวจใบหน้า" ก่อน)');
   const rows = ['เวลา,จำนวนใบหน้า,อยู่ในโซนเตือน', ...peopleLog.map(r => [r.time, r.count, r.zone ? 'ใช่' : 'ไม่'].join(','))];
@@ -314,5 +324,6 @@ $('bHeat').onclick = e => { heatOn = !heatOn; e.target.classList.toggle('on', he
 $('bReset').onclick = resetStats;
 $('bSwitch').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; $('bSwitch').textContent = facing === 'environment' ? 'สลับกล้อง (ตอนนี้: หลัง)' : 'สลับกล้อง (ตอนนี้: หน้า)'; if (running && !isFile && !isScreen) start(false); };
 $('bPeopleCsv').onclick = exportPeople;
+$('bSnapZip').onclick = exportSnaps;
 $('bFace').onclick = e => toggleFaces(e.currentTarget);
 $('bCsv').onclick = exportCsv;
