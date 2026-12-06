@@ -246,9 +246,17 @@ function peopleLogic(now) {
   }
   if (faces.length && t - lastSnap > 5000) {
     lastSnap = t;
-    const url = cv.toDataURL('image/jpeg', 0.7);
-    snaps.unshift({ url, name: 'face_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.jpg' });
-    snaps = snaps.slice(0, 12);
+    // save each face as its own cropped picture (with a margin), cropped from the clean video frame
+    const crop = document.createElement('canvas'), cx = crop.getContext('2d');
+    for (const f of faces.slice(0, 6)) {
+      const bb = f.boundingBox, m = Math.max(bb.width, bb.height) * 0.35;
+      const x = Math.max(0, bb.originX - m), y = Math.max(0, bb.originY - m);
+      const w = Math.min(cv.width - x, bb.width + 2 * m), h = Math.min(cv.height - y, bb.height + 2 * m);
+      crop.width = Math.round(w); crop.height = Math.round(h);
+      cx.drawImage(vid, x, y, w, h, 0, 0, crop.width, crop.height);
+      snaps.unshift({ url: crop.toDataURL('image/jpeg', 0.85), name: 'face_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '_' + snaps.length + '.jpg' });
+    }
+    snaps = snaps.slice(0, 24);
     $('snaps').innerHTML = snaps.map(s => `<a href="${s.url}" download="${s.name}"><img src="${s.url}"></a>`).join('');
   }
 }
