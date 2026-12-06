@@ -357,6 +357,7 @@ function sceneStep() {
 }
 
 const dsCv = document.createElement('canvas'), dsCtx = dsCv.getContext('2d');
+const tdCv = document.createElement('canvas'), tdCtx = tdCv.getContext('2d');
 // ---------------- main loop ----------------
 async function loop() {
   if (!running) return;
@@ -375,6 +376,18 @@ async function loop() {
         all = await model.detect(dsCv, 40, 0.4);
         for (const d of all) d.bbox = d.bbox.map(v => v / k);
       } else all = await model.detect(SRC, 40, 0.4);
+      const g = +$('tiles').value; // small/far objects (high-angle shots): zoomed overlapping tiles
+      if (g > 1) {
+        const W = SRC.width, H = SRC.height, tw = W / g * 1.25, th = H / g * 1.25, tk = Math.min(1, 640 / tw);
+        tdCv.width = Math.round(tw * tk); tdCv.height = Math.round(th * tk);
+        for (let r = 0; r < g; r++) for (let c = 0; c < g; c++) {
+          const x0 = Math.min(Math.max(0, (c + 0.5) * W / g - tw / 2), W - tw), y0 = Math.min(Math.max(0, (r + 0.5) * H / g - th / 2), H - th);
+          tdCtx.drawImage(SRC, x0, y0, tw, th, 0, 0, tdCv.width, tdCv.height);
+          for (const d of await model.detect(tdCv, 40, 0.35)) all.push({ class: d.class, score: d.score, bbox: [d.bbox[0] / tk + x0, d.bbox[1] / tk + y0, d.bbox[2] / tk, d.bbox[3] / tk] });
+        }
+        all.sort((a, b) => b.score - a.score);
+        all = all.filter((d, i) => { for (let j = 0; j < i; j++) if (all[j] && all[j].class === d.class && iou(all[j].bbox, d.bbox) > 0.45) return false; return true; });
+      }
     }
     track(on.vehicle ? all.filter(d => VEH[d.class]) : [], now);
     if (lanes.length) laneLogic();
