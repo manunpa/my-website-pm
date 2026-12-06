@@ -219,9 +219,16 @@ function track(dets, now) {
   const used = new Set();
   for (const t of tracks) {
     let best = null, bi = 0.2;
-    dets.forEach((d, i) => { if (used.has(i)) return; const s = iou(t.box, d.bbox); if (s > bi) { bi = s; best = i; } });
+    // fast cars: also match against the box predicted from last velocity, plus nearest-centre fallback
+    const vx = t.vx || 0, vy = t.vy || 0, pr = [t.box[0] + vx * (t.miss + 1), t.box[1] + vy * (t.miss + 1), t.box[2], t.box[3]];
+    dets.forEach((d, i) => { if (used.has(i)) return; const s = Math.max(iou(t.box, d.bbox), iou(pr, d.bbox)); if (s > bi) { bi = s; best = i; } });
+    if (best === null && t.seen >= 2) {
+      let bd = t.box[2] * 1.6;
+      dets.forEach((d, i) => { if (used.has(i) || d.class !== t.cls) return; const dx = d.bbox[0] + d.bbox[2] / 2 - (pr[0] + pr[2] / 2), dy = d.bbox[1] + d.bbox[3] / 2 - (pr[1] + pr[3] / 2), dd = Math.hypot(dx, dy); if (dd < bd) { bd = dd; best = i; } });
+    }
     if (best !== null) {
       used.add(best); const d = dets[best];
+      t.vx = d.bbox[0] - t.box[0]; t.vy = d.bbox[1] - t.box[1]; t.vx /= (t.miss + 1); t.vy /= (t.miss + 1);
       t.prevCy = t.cy; t.prevCx = t.cx; t.box = d.bbox; t.cy = d.bbox[1] + d.bbox[3]; t.cx = d.bbox[0] + d.bbox[2] / 2; // bottom edge = road contact
       t.cls = d.class; t.miss = 0; t.seen++;
     } else t.miss++;
