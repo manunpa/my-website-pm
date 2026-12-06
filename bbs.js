@@ -885,7 +885,7 @@ function carLabel(v) {
 
 // ===== หน้ารวม: รถละกล่อง หัว (รถ/คนขับ) → ปลายทาง → รอบที่ตรวจ =====
 function vehicleRow(v) {
-    return el('button', { type: 'button', className: 'row' + (v.rounds.length ? '' : ' none'), onclick: () => openVehicle(v.scc) },
+    return el('button', { type: 'button', className: 'row' + (v.rounds.length ? '' : ' none') + (v.driver ? '' : ' nodriver'), onclick: () => openVehicle(v.scc) },
         el('span', { className: 'car' },
             el('b', { textContent: v.scc }),
             v.plate ? el('span', { className: 'plate', textContent: v.plate }) : null,
@@ -998,7 +998,7 @@ function routeLine(v) {
 }
 
 function hourlyRow(v) {
-    return el('div', { className: 'row plain' + (v.rounds.length ? '' : ' none') + (tint(v) ? ' g-' + tint(v) : '') },
+    return el('div', { className: 'row plain' + (v.rounds.length ? '' : ' none') + (v.driver ? '' : ' nodriver') + (tint(v) ? ' g-' + tint(v) : '') },
         el('button', { type: 'button', className: 'car', onclick: () => openVehicle(v.scc) },
             el('b', { textContent: v.scc }),
             who(v.driver),

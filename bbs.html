@@ -66,6 +66,9 @@ section p{margin:0 0 8px}
 .row{border:1px solid var(--line);border-radius:10px;margin-bottom:14px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .row:hover{border-color:var(--ink)}
 .row.none{border-left:6px solid var(--no)}
+.row.row.nodriver{border-color:var(--no);background:color-mix(in srgb,var(--no) 10%,var(--panel))}
+.row.row.nodriver .car{background:color-mix(in srgb,var(--no) 22%,var(--panel))}
+.row.row.nodriver .who{color:var(--no);font-weight:600}
 .entry{border:0;border-bottom:1px solid var(--line)}
 .car{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;background:var(--head);padding:8px 12px}
 .car b{font-size:17px}
@@ -401,6 +404,6 @@ dialog em{font-style:normal;color:var(--no)}
   });
 })();
 </script>
-<script type="module" src="./bbs.js?v=108"></script>
+<script type="module" src="./bbs.js?v=109"></script>
 </body>
 </html>
