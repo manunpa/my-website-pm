@@ -358,30 +358,41 @@ function sceneStep() {
 
 // ---------------- optional Python (YOLO) engine on this PC ----------------
 const pyCv = document.createElement('canvas'), pyCtx = pyCv.getContext('2d');
-let pyBusyFail = 0, pyLastMsg = '';
+let pyBusyFail = 0, pyLastMsg = '', pyDownUntil = 0;
 function pySay(t, bad) { const e = $('pyStat'); if (e && t !== pyLastMsg) { e.textContent = t; e.style.color = bad ? '#dc2626' : '#16a34a'; pyLastMsg = t; } }
+function engSay(mode) { // header pill: which detector is really in use right now
+  const e = $('eng'); if (!e) return;
+  const m = { py: ['ตัวตรวจ: Python YOLO', '#16a34a'], fb: ['ตัวตรวจ: เบราว์เซอร์ (สำรอง · Python ไม่ตอบ)', '#dc2626'], br: ['ตัวตรวจ: เบราว์เซอร์ (COCO-SSD)', ''] }[mode];
+  e.textContent = m[0]; e.style.color = m[1]; e.style.borderColor = m[1] || '';
+}
 const pyBase = () => ($('pyUrl').value.trim() || 'http://localhost:8080').replace(/\/+$/, '');
 async function pyDetect() {
+  if (performance.now() < pyDownUntil) { engSay('fb'); return null; } // Python was down: use browser model, retry every few seconds
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), pyBusyFail ? 1500 : 4000);
   try {
     const mw = Math.min(+$('pyRes').value || 1280, SRC.width), k = SRC.width > mw ? mw / SRC.width : 1;
     pyCv.width = Math.round(SRC.width * k); pyCv.height = Math.round(SRC.height * k);
     pyCtx.drawImage(SRC, 0, 0, pyCv.width, pyCv.height);
     const blob = await new Promise(r => pyCv.toBlob(r, 'image/jpeg', 0.75));
     const t0 = performance.now();
-    const r = await fetch(`${pyBase()}/detect?tiles=${$('tiles').value}`, { method: 'POST', body: blob });
+    const r = await fetch(`${pyBase()}/detect?tiles=${$('tiles').value}`, { method: 'POST', body: blob, signal: ac.signal });
     const j = await r.json();
     if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status);
-    pyBusyFail = 0; pySay('ต่อ Python แล้ว · ' + Math.round(performance.now() - t0) + ' ms/เฟรม', false);
+    if (pyBusyFail) msg('Python กลับมาแล้ว — ใช้ YOLO ต่อ');
+    pyBusyFail = 0; pyDownUntil = 0; pySay('ต่อ Python แล้ว · ' + Math.round(performance.now() - t0) + ' ms/เฟรม', false); engSay('py');
     for (const d of j) d.bbox = d.bbox.map(v => v / k);
     return j;
   } catch (e) {
-    if (++pyBusyFail === 1 || pyBusyFail % 20 === 0) pySay('ต่อ Python ไม่ได้ (' + e.message + ') ใช้ตัวตรวจในเบราว์เซอร์แทน', true);
+    if (!pyBusyFail) msg('Python ไม่ตอบ — สลับไปใช้ตัวตรวจในเบราว์เซอร์อัตโนมัติ');
+    pyBusyFail++; pyDownUntil = performance.now() + 4000;
+    pySay('ต่อ Python ไม่ได้ (' + (e.name === 'AbortError' ? 'ไม่ตอบ' : e.message) + ') ใช้ตัวตรวจในเบราว์เซอร์แทน และจะลองต่อใหม่ทุก 4 วินาที', true); engSay('fb');
     return null;
-  }
+  } finally { clearTimeout(to); }
 }
+$('pyOn').onchange = () => { pyBusyFail = 0; pyDownUntil = 0; engSay($('pyOn').checked ? 'fb' : 'br'); if ($('pyOn').checked) $('pyTest').click(); };
 $('pyTest').onclick = async () => {
-  try { const j = await (await fetch(pyBase() + '/ping')).json(); pySay(j.ok ? 'ต่อ Python ได้ ✓ (พร้อมใช้งาน)' : 'ต่อได้ แต่ Python ยังโหลดโมเดลอยู่ รอสักครู่', !j.ok); }
-  catch (e) { pySay('ต่อไม่ได้ — เปิดโปรแกรม Python (start-engine.bat) แล้วหรือยัง', true); }
+  try { const j = await (await fetch(pyBase() + '/ping')).json(); pySay(j.ok ? 'ต่อ Python ได้ ✓ (พร้อมใช้งาน)' : 'ต่อได้ แต่ Python ยังโหลดโมเดลอยู่ รอสักครู่', !j.ok); if (j.ok) { engSay('py'); pyDownUntil = 0; pyBusyFail = 0; } }
+  catch (e) { pySay('ต่อไม่ได้ — เปิดโปรแกรม Python (start-engine.bat) แล้วหรือยัง เว็บจะใช้ตัวตรวจในเบราว์เซอร์แทน', true); engSay($('pyOn').checked ? 'fb' : 'br'); }
 };
 const dsCv = document.createElement('canvas'), dsCtx = dsCv.getContext('2d');
 const tdCv = document.createElement('canvas'), tdCtx = tdCv.getContext('2d');
