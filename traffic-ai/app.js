@@ -9,8 +9,23 @@ const OTHER = {
   bicycle: { k: 'bicycle', th: 'จักรยาน', c: '#0d9488' },
   'traffic light': { k: 'light', th: 'ไฟจราจร', c: '#ca8a04' },
   'cell phone': { k: 'phone', th: 'มือถือ', c: '#9333ea' },
+};
+// all other COCO-SSD classes, grouped (each group is one toggle button)
+const GROUPS = {
+  g_animal: { th: 'สัตว์', c: '#b45309', cls: { bird: 'นก', cat: 'แมว', dog: 'หมา', horse: 'ม้า', sheep: 'แกะ', cow: 'วัว', elephant: 'ช้าง', bear: 'หมี', zebra: 'ม้าลาย', giraffe: 'ยีราฟ' } },
+  g_vehicle2: { th: 'ยานพาหนะอื่น', c: '#0369a1', cls: { airplane: 'เครื่องบิน', train: 'รถไฟ', boat: 'เรือ' } },
+  g_road: { th: 'ป้าย/ของริมถนน', c: '#be123c', cls: { 'stop sign': 'ป้ายหยุด', 'fire hydrant': 'หัวจ่ายน้ำดับเพลิง', 'parking meter': 'เครื่องเก็บค่าจอด', bench: 'ม้านั่ง' } },
+  g_carry: { th: 'ของพกพา', c: '#7c3aed', cls: { backpack: 'เป้', umbrella: 'ร่ม', handbag: 'กระเป๋าถือ', tie: 'เนคไท', suitcase: 'กระเป๋าเดินทาง' } },
+  g_sport: { th: 'กีฬา', c: '#15803d', cls: { frisbee: 'จานร่อน', skis: 'สกี', snowboard: 'สโนว์บอร์ด', 'sports ball': 'ลูกบอล', kite: 'ว่าว', 'baseball bat': 'ไม้เบสบอล', 'baseball glove': 'ถุงมือเบสบอล', skateboard: 'สเกตบอร์ด', surfboard: 'กระดานโต้คลื่น', 'tennis racket': 'ไม้เทนนิส' } },
+  g_kitchen: { th: 'ของใช้ในครัว', c: '#0f766e', cls: { bottle: 'ขวด', 'wine glass': 'แก้วไวน์', cup: 'ถ้วย/แก้ว', fork: 'ส้อม', knife: 'มีด', spoon: 'ช้อน', bowl: 'ชาม' } },
+  g_food: { th: 'อาหาร', c: '#c2410c', cls: { banana: 'กล้วย', apple: 'แอปเปิล', sandwich: 'แซนด์วิช', orange: 'ส้ม', broccoli: 'บรอกโคลี', carrot: 'แครอท', 'hot dog': 'ฮอตดอก', pizza: 'พิซซ่า', donut: 'โดนัท', cake: 'เค้ก' } },
+  g_furn: { th: 'เฟอร์นิเจอร์', c: '#a16207', cls: { chair: 'เก้าอี้', couch: 'โซฟา', 'potted plant': 'ต้นไม้กระถาง', bed: 'เตียง', 'dining table': 'โต๊ะ', toilet: 'โถส้วม' } },
+  g_elec: { th: 'อิเล็กทรอนิกส์', c: '#4338ca', cls: { tv: 'ทีวี', laptop: 'แล็ปท็อป', mouse: 'เมาส์', remote: 'รีโมต', keyboard: 'คีย์บอร์ด', microwave: 'ไมโครเวฟ', oven: 'เตาอบ', toaster: 'เครื่องปิ้งขนมปัง', refrigerator: 'ตู้เย็น' } },
+  g_misc: { th: 'ของใช้อื่นๆ', c: '#64748b', cls: { book: 'หนังสือ', clock: 'นาฬิกา', vase: 'แจกัน', scissors: 'กรรไกร', 'teddy bear': 'ตุ๊กตาหมี', 'hair drier': 'ไดร์เป่าผม', toothbrush: 'แปรงสีฟัน' } },
 };
-const FEATS = ['vehicle', 'person', 'bicycle', 'light', 'face', 'drowsy', 'yawn', 'lookaway', 'phone'];
+const GKEYS = Object.keys(GROUPS);
+for (const k in GROUPS) for (const c in GROUPS[k].cls) OTHER[c] = { k, th: GROUPS[k].cls[c], c: GROUPS[k].c };
+const FEATS = ['vehicle', 'person', 'bicycle', 'light', 'face', 'drowsy', 'yawn', 'lookaway', 'phone', ...GKEYS];
 const on = { vehicle: true }; // enabled detections
 const faceNeeded = () => on.face || on.drowsy || on.yawn || on.lookaway;
 const driverNeeded = () => on.drowsy || on.yawn || on.lookaway;
@@ -23,12 +38,13 @@ let others = [], cur = { person: 0, bicycle: 0, light: 0, phone: 0 };
 let faces = [], faceAssign = [], ftracks = [], fnext = 1, pIn = 0, pOut = 0;
 let zone = null, drawZone = false, zoneHit = false;
 let peopleLog = [], lastCount = -1, snaps = [], lastSnap = 0, lastBeep = 0;
-let events = [], evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0, park: 0 }, lastPhoneEv = -99, lastLm = 0;
+let events = [], evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0, park: 0, animal: 0 }, lastPhoneEv = -99, lastLm = 0;
 let sessionStart = Date.now(), maxFaces = 0;
 let lastT = 0, frames = 0, fpsT = performance.now();
 let hours = {}, lanes = [], laneSeq = 1, drawMode = null, drawTmp = null;
 let lastSig = '', lastLaneHtml = '', lastChartT = 0;
 let LN = { A: { x1: 0, y1: 0.4, x2: 1, y2: 0.4 }, B: { x1: 0, y1: 0.7, x2: 1, y2: 0.7 } }, cvReady = false, SRC = vid, calTmp = null, gain = 1, lastGainT = 0;
+let objNow = {}, animalLast = {}, lastObjHtml = '';
 let clips = [], recs = [null, null], lastClipT = -99999, lastCross = performance.now(), idleFired = false, ruleFired = {}, dragLine = null;
 const LANE_COL = ['#06b6d4', '#84cc16', '#f43f5e', '#a855f7', '#eab308', '#14b8a6'];
 function hourKey(d) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:00`; }
@@ -37,7 +53,7 @@ function hb() { const k = hourKey(new Date()); return hours[k] || (hours[k] = { 
 function resetStats(keepHours) {
   stats = { count: 0, over: 0, speeds: [], types: {} };
   records = []; $('log').innerHTML = ''; $('events').innerHTML = ''; events = [];
-  evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0, park: 0 };
+  evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0, park: 0, animal: 0 };
   tracks = []; nextId = 1; heat = null; sessionStart = Date.now(); maxFaces = 0;
   ftracks = []; pIn = pOut = 0; peopleLog = []; lastCount = -1;
   if (!keepHours) hours = {}; lanes.forEach(l => { l.in = 0; l.out = 0; }); lastSig = '';
@@ -243,6 +259,13 @@ function track(dets, now) {
   }
 }
 
+function animalLogic(list, now) {
+  for (const d of list) {
+    if (!GROUPS.g_animal.cls[d.class] || now - (animalLast[d.class] ?? -99) < 10) continue;
+    animalLast[d.class] = now;
+    addEvent('animal', '(' + GROUPS.g_animal.cls[d.class] + ')', { originX: d.bbox[0], originY: d.bbox[1], width: d.bbox[2], height: d.bbox[3] });
+  }
+}
 function parkCheck(t, now, rs) {
   const mx = t.box[0] + t.box[2] / 2, my = t.box[1] + t.box[3] / 2;
   if (!t.ref || Math.hypot(mx - t.ref.x, my - t.ref.y) > cv.width * 0.02) { t.ref = { x: mx, y: my }; t.still = now; return; }
@@ -259,14 +282,15 @@ async function loop() {
   const now = isFile ? vid.currentTime : performance.now() / 1000;
   if (now !== lastT || !isFile) {
     lastT = now; prepSrc();
-    const needCoco = on.vehicle || on.person || on.bicycle || on.light || on.phone;
+    const needCoco = on.vehicle || on.person || on.bicycle || on.light || on.phone || GKEYS.some(k => on[k]);
     let all = [];
-    if (needCoco && model) all = await model.detect(SRC, 25, 0.4);
+    if (needCoco && model) all = await model.detect(SRC, 40, 0.4);
     track(on.vehicle ? all.filter(d => VEH[d.class]) : [], now);
     if (lanes.length) laneLogic();
     others = all.filter(d => OTHER[d.class] && on[OTHER[d.class].k]);
     cur = { person: 0, bicycle: 0, light: 0, phone: 0 };
-    for (const d of others) cur[OTHER[d.class].k]++;
+    objNow = {}; for (const d of others) { const k = OTHER[d.class].k; cur[k] = (cur[k] || 0) + 1; objNow[d.class] = (objNow[d.class] || 0) + 1; }
+    if (on.g_animal) animalLogic(others, now);
     if (on.phone) phoneLogic(all, now);
 
     faces = faceNeeded() && faceDet ? detectFaces(SRC, cv.width, cv.height) : [];
@@ -392,7 +416,7 @@ function beep() {
   try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
     o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = 0.15; o.start(); o.stop(a.currentTime + 0.25); } catch (e) {}
 }
-const EV = { drowsy: 'ง่วง/ตาปิดนาน', yawn: 'หาว', away: 'หันหน้าออก/ก้มหน้า', phone: 'ถือมือถือ', park: 'รถจอดนาน' };
+const EV = { drowsy: 'ง่วง/ตาปิดนาน', yawn: 'หาว', away: 'หันหน้าออก/ก้มหน้า', phone: 'ถือมือถือ', park: 'รถจอดนาน', animal: 'พบสัตว์' };
 function addEvent(type, text, snapBox) {
   evCount[type]++; hb().ev++;
   events.push({ time: new Date().toLocaleString('th-TH'), type: EV[type], text });
@@ -564,7 +588,7 @@ function rowsSummary() {
     'คนเข้า,' + pIn, 'คนออก,' + pOut,
     '',
     'เหตุการณ์ง่วง/ตาปิด,' + evCount.drowsy, 'เหตุการณ์หาว,' + evCount.yawn,
-    'เหตุการณ์หันหน้าออก/ก้มหน้า,' + evCount.away, 'เหตุการณ์ถือมือถือ,' + evCount.phone, 'เหตุการณ์รถจอดนาน,' + evCount.park,
+    'เหตุการณ์หันหน้าออก/ก้มหน้า,' + evCount.away, 'เหตุการณ์ถือมือถือ,' + evCount.phone, 'เหตุการณ์รถจอดนาน,' + evCount.park, 'เหตุการณ์พบสัตว์,' + evCount.animal,
     '',
     'โหมดเก็บรูป,' + ($('noSnap').checked ? 'ไม่เก็บรูป (รายงานอย่างเดียว)' : 'เก็บรูป ' + snaps.length + ' รูป'),
   ];
@@ -878,6 +902,15 @@ $('rLocal').onclick = () => {
   $('bLineReset').onclick = () => { LN = { A: { x1: 0, y1: 0.4, x2: 1, y2: 0.4 }, B: { x1: 0, y1: 0.7, x2: 1, y2: 0.7 } }; $('ya').value = 40; $('yb').value = 70; };
 })();
 
+// ---------------- other COCO objects panel ----------------
+function renderObjs() {
+  const act = GKEYS.filter(k => on[k]);
+  const h = !act.length ? '<span style="color:var(--mut)">ยังไม่ได้เปิดกลุ่มวัตถุ (กลุ่ม 2)</span>' :
+    '<div class="grid">' + act.map(k => `<div class="k"><small>${GROUPS[k].th}</small><b>${cur[k] || 0}</b></div>`).join('') + '</div>' +
+    '<div style="margin-top:6px;font-size:13px">ที่เห็นตอนนี้: ' + (Object.keys(objNow).length ? Object.keys(objNow).filter(c => on[OTHER[c].k]).map(c => `${OTHER[c].th} ×${objNow[c]}`).join(', ') : '-') + '</div>';
+  if (h !== lastObjHtml) { lastObjHtml = h; $('objs').innerHTML = h; }
+}
+
 // ---------------- lane table + hourly chart ----------------
 function renderExtras() {
   const lh = lanes.length ? `<table style="width:100%;font-size:13px;border-collapse:collapse"><tr style="color:var(--mut);text-align:left"><th>ช่อง</th><th>เข้า</th><th>ออก</th><th>รวม</th></tr>` +
@@ -927,8 +960,8 @@ function render() {
   const s = stats.speeds; $('kAvg').textContent = s.length ? (s.reduce((a, b) => a + b, 0) / s.length).toFixed(1) : '–';
   $('kPerson').textContent = on.person ? cur.person : '–'; $('kBike').textContent = on.bicycle ? cur.bicycle : '–';
   $('kLight').textContent = on.light ? cur.light : '–'; $('kPhone').textContent = on.phone ? cur.phone : '–';
-  $('eDrowsy').textContent = evCount.drowsy; $('eYawn').textContent = evCount.yawn; $('eAway').textContent = evCount.away; $('ePhone').textContent = evCount.phone; $('ePark').textContent = evCount.park;
-  renderExtras();
+  $('eDrowsy').textContent = evCount.drowsy; $('eYawn').textContent = evCount.yawn; $('eAway').textContent = evCount.away; $('ePhone').textContent = evCount.phone; $('ePark').textContent = evCount.park; $('eAnimal').textContent = evCount.animal;
+  renderExtras(); renderObjs();
   $('types').innerHTML = Object.keys(VEH).map(k => `<div class="k"><small>${VEH[k]}</small><b>${stats.types[k] || 0}</b></div>`).join('');
 }
 

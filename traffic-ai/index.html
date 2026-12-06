@@ -105,6 +105,17 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <button class="chip" data-feat="person">คนเดิน/คน (ทั้งตัว)</button>
         <button class="chip" data-feat="bicycle">จักรยาน</button>
         <button class="chip" data-feat="light">ไฟจราจร</button>
+        <div class="sub">วัตถุอื่นๆ (COCO ครบ 80 ประเภท แบ่งเป็นกลุ่ม)</div>
+        <button class="chip" data-feat="g_animal">สัตว์ (นก แมว หมา ม้า วัว ช้าง ฯลฯ)</button>
+        <button class="chip" data-feat="g_vehicle2">เครื่องบิน / รถไฟ / เรือ</button>
+        <button class="chip" data-feat="g_road">ป้ายหยุด / หัวจ่ายน้ำ / ม้านั่ง</button>
+        <button class="chip" data-feat="g_carry">ของพกพา (เป้ ร่ม กระเป๋า)</button>
+        <button class="chip" data-feat="g_sport">กีฬา (ลูกบอล สเกตบอร์ด ฯลฯ)</button>
+        <button class="chip" data-feat="g_kitchen">ของใช้ในครัว (ขวด แก้ว มีด ฯลฯ)</button>
+        <button class="chip" data-feat="g_food">อาหาร</button>
+        <button class="chip" data-feat="g_furn">เฟอร์นิเจอร์</button>
+        <button class="chip" data-feat="g_elec">อิเล็กทรอนิกส์ (ทีวี แล็ปท็อป ฯลฯ)</button>
+        <button class="chip" data-feat="g_misc">ของใช้อื่นๆ</button>
         <div class="sub">คนและใบหน้า</div>
         <button class="chip" data-feat="face">ใบหน้า + นับคนเข้า/ออก</button>
         <div class="sub">พฤติกรรมคนขับ (ต้องเห็นใบหน้าในภาพ)</div>
@@ -226,6 +237,9 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
       <h3>แยกประเภทรถ</h3>
       <div class="grid" id="types"></div>
 
+      <h3>วัตถุอื่นๆ ที่ตรวจจับ</h3>
+      <div id="objs"></div>
+
       <h3>นับตามช่องจราจร</h3>
       <div id="lanes" class="sub">ยังไม่มีช่องจราจร (กลุ่ม 5)</div>
 
@@ -248,6 +262,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <div class="k bad"><small>หันหน้าออก/ก้ม</small><b id="eAway">0</b></div>
         <div class="k bad"><small>ถือมือถือ</small><b id="ePhone">0</b></div>
         <div class="k bad"><small>รถจอดนาน</small><b id="ePark">0</b></div>
+        <div class="k bad"><small>พบสัตว์</small><b id="eAnimal">0</b></div>
       </div>
       <div id="events" style="margin-top:8px"></div>
 
