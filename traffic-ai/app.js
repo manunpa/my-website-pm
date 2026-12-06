@@ -238,6 +238,10 @@ function track(dets, now) {
   const dist = +$('dist').value, lim = +$('lim').value;
   for (const t of tracks) {
     if (t.miss) continue;
+    if (!t.snapped && t.seen >= 3 && $('snapCar').value === 'all') { // seen a vehicle -> snapshot (speed added when measured)
+      t.snapped = true; const [bx, by, bw, bh] = t.box;
+      saveFaceCrop({ originX: bx, originY: by, width: bw, height: bh }, 'car_seen', `พบ${VEH[t.cls] || t.cls} #${t.id}`);
+    }
     const cross = l => crosses(l, t.prevCx, t.prevCy, t.cx, t.cy);
     const still = (rs > 0 || nz.length) ? stillUpdate(t, now) : false;
     if (rs > 0 && still) parkCheck(t, now, rs);
