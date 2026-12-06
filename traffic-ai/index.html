@@ -133,6 +133,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <label>ความละเอียดตรวจหน้า<select id="faceGrid"><option value="1">ปกติ (เร็วสุด)</option><option value="2">ละเอียด 2×2</option><option value="3" selected>ละเอียดมาก 3×3</option></select></label>
         <label class="inl" style="flex-basis:100%"><input type="checkbox" id="noSnap">ไม่เก็บรูป (เก็บข้อมูลรายงานอย่างเดียว)</label>
         <label class="inl" style="flex-basis:100%"><input type="checkbox" id="stampOn" checked>ใส่วันที่-เวลา-สถานะลงในรูป</label>
+        <label class="inl" style="flex-basis:100%"><input type="checkbox" id="clipOn">บันทึกคลิปวิดีโอสั้นรอบเหตุการณ์ (ก่อน-หลังประมาณ 10 วินาที)</label>
         <label>เก็บรูปสูงสุด<select id="snapMax"><option value="24">24 รูป</option><option value="100">100 รูป</option><option value="500" selected>500 รูป</option><option value="2000">2000 รูป</option></select></label>
       </div>
     </div>
@@ -157,6 +158,8 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <button id="bPeopleCsv">CSV จำนวนคน</button>
         <button id="bEvCsv">CSV เหตุการณ์ผิดปกติ</button>
         <button id="bSnapZip">รูปทั้งหมด (ZIP) · 0</button>
+        <button id="bClipZip">คลิปทั้งหมด (ZIP) · 0</button>
+        <button id="bReport">ดูรายงานย้อนหลัง (กราฟจาก CSV)</button>
         <button id="bReset" class="danger">รีเซ็ตสถิติ</button>
       </div>
     </div>
@@ -169,6 +172,16 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <label class="inl" style="flex-basis:100%"><input type="checkbox" id="autoReset">เริ่มนับใหม่หลังบันทึกแต่ละรอบ</label>
         <button id="bSaveNow">บันทึกตอนนี้</button>
         <div class="sub" style="flex-basis:100%" id="autoInfo">ถ้าไม่เลือกโฟลเดอร์ จะดาวน์โหลดเป็นไฟล์ ZIP เข้า Downloads (ต้องเปิดหน้านี้ทิ้งไว้)</div>
+      </div>
+    </div>
+
+    <div class="grp">
+      <h2><span class="n">8</span> เกณฑ์เตือน <span style="font-weight:400;color:var(--mut);font-size:12px">(0 = ปิด)</span></h2>
+      <div class="body">
+        <label>รถข้ามเส้น A เกิน (คัน/ชั่วโมง)<input type="number" id="ruleHour" value="0" min="0"></label>
+        <label>รถเกินกำหนดความเร็วเกิน (คัน/ชั่วโมง)<input type="number" id="ruleOver" value="0" min="0"></label>
+        <label>ไม่มีรถข้ามเส้น A นาน (นาที)<input type="number" id="ruleIdle" value="0" min="0"></label>
+        <div class="sub" style="flex-basis:100%">เมื่อถึงเกณฑ์ ระบบเตือนด้วยเสียงและบันทึกลงรายการเหตุการณ์</div>
       </div>
     </div>
   </section>
@@ -196,6 +209,8 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <select id="hMetric" style="font-weight:400;margin-left:6px"><option value="count">รถข้ามเส้น A</option><option value="avg">ความเร็วเฉลี่ย</option><option value="over">เกินกำหนด</option><option value="pin">คนเข้า</option><option value="ev">เหตุการณ์ผิดปกติ</option></select></h3>
       <canvas id="hChart" width="520" height="170" style="width:100%;height:auto;background:var(--in);border:1px solid var(--line);border-radius:10px"></canvas>
 
+      <label class="inl" style="margin-top:6px;font-size:13px"><input type="checkbox" id="hCompare">เทียบกับเมื่อวาน (แท่ง = วันนี้, เส้น = เมื่อวาน)</label>
+
       <h3>คนและใบหน้า</h3>
       <div class="grid">
         <div class="k"><small>ใบหน้าในภาพ</small><b id="kFaces">–</b></div>
@@ -211,6 +226,9 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
       </div>
       <div id="events" style="margin-top:8px"></div>
 
+      <h3>คลิปเหตุการณ์ <span id="clipCount" style="font-weight:400"></span></h3>
+      <div id="clips" style="font-size:13px"></div>
+
       <h3>ภาพใบหน้าที่จับได้ <span id="snapCount" style="font-weight:400"></span></h3>
       <div id="snaps"></div>
 
@@ -219,6 +237,20 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
     </div>
   </aside>
 </main>
+<input type="file" id="repFile" accept=".csv,text/csv" multiple hidden>
+<div id="rep" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:16px">
+  <div class="card" style="width:min(960px,100%);max-height:94vh;overflow:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">รายงานย้อนหลัง</h3><button id="rClose">ปิด</button></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center">
+      <button class="p" id="rOpen">เปิดไฟล์ CSV รายชั่วโมง (เลือกได้หลายไฟล์)</button>
+      <button id="rLocal">ใช้ข้อมูลที่สะสมในเบราว์เซอร์นี้</button>
+      <select id="rMetric"><option value="count">รถข้ามเส้น A</option><option value="avg">ความเร็วเฉลี่ย</option><option value="over">เกินกำหนด</option><option value="pin">คนเข้า</option><option value="pout">คนออก</option><option value="ev">เหตุการณ์ผิดปกติ</option></select>
+      <select id="rDay"></select>
+    </div>
+    <div id="rSum" class="sub">เปิดไฟล์ CSV รายชั่วโมง (ชื่อ ..._hourly.csv จากการบันทึกอัตโนมัติ) แล้วกราฟจะแสดงที่นี่</div>
+    <canvas id="rChart" width="900" height="320" style="width:100%;height:auto;background:var(--in);border:1px solid var(--line);border-radius:10px;margin-top:8px"></canvas>
+  </div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>

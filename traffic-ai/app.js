@@ -28,20 +28,22 @@ let sessionStart = Date.now(), maxFaces = 0;
 let lastT = 0, frames = 0, fpsT = performance.now();
 let hours = {}, lanes = [], laneSeq = 1, drawMode = null, drawTmp = null;
 let lastSig = '', lastLaneHtml = '', lastChartT = 0;
+let clips = [], recs = [null, null], lastClipT = -99999, lastCross = performance.now(), idleFired = false, ruleFired = {}, dragLine = null;
 const LANE_COL = ['#06b6d4', '#84cc16', '#f43f5e', '#a855f7', '#eab308', '#14b8a6'];
 function hourKey(d) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:00`; }
 function hb() { const k = hourKey(new Date()); return hours[k] || (hours[k] = { count: 0, types: {}, sN: 0, sSum: 0, sMax: 0, over: 0, pin: 0, pout: 0, maxFaces: 0, ev: 0, lane: {} }); }
 
-function resetStats() {
+function resetStats(keepHours) {
   stats = { count: 0, over: 0, speeds: [], types: {} };
   records = []; $('log').innerHTML = ''; $('events').innerHTML = ''; events = [];
   evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0 };
   tracks = []; nextId = 1; heat = null; sessionStart = Date.now(); maxFaces = 0;
   ftracks = []; pIn = pOut = 0; peopleLog = []; lastCount = -1;
-  hours = {}; lanes.forEach(l => { l.in = 0; l.out = 0; }); lastSig = '';
+  if (!keepHours) hours = {}; lanes.forEach(l => { l.in = 0; l.out = 0; }); lastSig = '';
   render();
 }
 resetStats();
+try { const h = JSON.parse(localStorage.getItem('argus-hours') || 'null'); if (h && typeof h === 'object') hours = h; } catch (e) {}
 
 let msgT = null;
 const msg = t => { $('msg').textContent = t || ''; clearTimeout(msgT); if (t && !t.includes('กำลัง')) msgT = setTimeout(() => $('msg').textContent = '', 7000); };
@@ -125,7 +127,7 @@ async function start(fromFile, screen) {
     if (!fromFile) { msg('กำลังโหลดโมเดล...'); await loadModel(); msg(''); }
     cv.width = vid.videoWidth; cv.height = vid.videoHeight;
     heat = new Float32Array(Math.ceil(cv.width / 16) * Math.ceil(cv.height / 16));
-    tracks = []; running = true; setSt('กำลังตรวจจับ', true); keepAwake(true);
+    tracks = []; running = true; setSt('กำลังตรวจจับ', true); keepAwake(true); lastCross = performance.now(); idleFired = false;
     loop();
   } catch (e) {
     msg('เริ่มไม่ได้: ' + e.message + (location.protocol === 'http:' && location.hostname !== 'localhost' ? ' (กล้องต้องใช้ HTTPS)' : ''));
@@ -166,7 +168,7 @@ function track(dets, now) {
     const cross = y => (t.prevCy - y) * (t.cy - y) < 0;
     if (cross(yA) && t.tA === null) {
       t.tA = now;
-      if (!t.counted) { t.counted = true; stats.count++; stats.types[t.cls] = (stats.types[t.cls] || 0) + 1; const b = hb(); b.count++; b.types[t.cls] = (b.types[t.cls] || 0) + 1; }
+      if (!t.counted) { t.counted = true; lastCross = performance.now(); idleFired = false; stats.count++; stats.types[t.cls] = (stats.types[t.cls] || 0) + 1; const b = hb(); b.count++; b.types[t.cls] = (b.types[t.cls] || 0) + 1; }
     }
     if (cross(yB) && t.tB === null) t.tB = now;
     if (t.tA !== null && t.tB !== null && t.speed === null) {
@@ -174,6 +176,7 @@ function track(dets, now) {
       if (dt > 0.05) {
         t.speed = dist / dt * 3.6;
         const over = t.speed > lim;
+        if (over) clipEvent('over', 'ขับเร็วเกินกำหนด ' + t.speed.toFixed(0) + ' กม./ชม.');
         stats.speeds.push(t.speed); if (over) stats.over++;
         { const b = hb(); b.sN++; b.sSum += t.speed; b.sMax = Math.max(b.sMax, t.speed); if (over) b.over++; }
         records.push({ time: new Date().toLocaleTimeString('th-TH'), id: t.id, type: t.cls, speed: t.speed.toFixed(1), over });
@@ -286,6 +289,7 @@ function draw() {
     ctx.strokeRect(b.originX, b.originY, b.width, b.height);
     if (warn) label(warn, b.originX, b.originY + b.height + fs + 4, '#dc2626', fs);
   });
+  if ($('clipOn').checked) label(new Date().toLocaleString('th-TH'), 8, cv.height - 8, 'rgba(0,0,0,.65)', fs);
 }
 
 // ---------------- faces: tiled detection ----------------
@@ -329,6 +333,7 @@ function addEvent(type, text, snapBox) {
   row.innerHTML = `<span>${EV[type]}${text ? ' ' + text : ''}</span><span>${new Date().toLocaleTimeString('th-TH')}</span>`;
   $('events').prepend(row);
   beep();
+  clipEvent(type, EV[type] + (text ? ' ' + text : ''));
   if (snapBox) saveFaceCrop(snapBox, 'event_' + type, EV[type] + (text ? ' ' + text : ''));
 }
 function saveFaceCrop(bb, prefix, status) {
@@ -549,7 +554,7 @@ let dirHandle = null, lastAuto = Date.now(), lastDay = new Date().toDateString()
 const idbOpen = () => new Promise((ok, no) => { const r = indexedDB.open('argus', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const idbGet = async k => { try { const d = await idbOpen(); return await new Promise(ok => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); } catch (e) { return null; } };
 const idbSet = async (k, v) => { try { const d = await idbOpen(); await new Promise(ok => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = ok; }); } catch (e) {} };
-const hasData = () => Object.keys(hours).length || records.length || events.length || snaps.length || peopleLog.length;
+const hasData = () => Object.keys(hours).length || clips.length || records.length || events.length || snaps.length || peopleLog.length;
 const dataSig = () => [stats.count, stats.over, records.length, events.length, snaps.length, pIn, pOut, peopleLog.length, Object.keys(hours).length, lanes.reduce((a, l) => a + l.in + l.out, 0)].join('|');
 const setInfo = t => { $('autoInfo').textContent = t; };
 async function saveReport(manual) {
@@ -562,9 +567,10 @@ async function saveReport(manual) {
   if (records.length) files.push({ name: `argus_${tag}_speed.csv`, blob: csvBlob(rowsSpeed()) });
   if (peopleLog.length) files.push({ name: `argus_${tag}_people.csv`, blob: csvBlob(rowsPeople()) });
   if (events.length) files.push({ name: `argus_${tag}_events.csv`, blob: csvBlob(rowsEvents()) });
-  let zipImgs = null, where = '';
+  let zipImgs = null, where = '', clipZip = null;
   try {
     if (snaps.length && !$('noSnap').checked) { await ensureZip(); msg(''); zipImgs = new JSZip(); addSnapsTo(zipImgs, ''); }
+    if (clips.length && !$('noSnap').checked) { await ensureZip(); clipZip = new JSZip(); addClipsTo(clipZip, ''); }
     let ok = false;
     if (dirHandle) {
       try {
@@ -572,6 +578,7 @@ async function saveReport(manual) {
         if (perm !== 'granted' && manual) perm = await dirHandle.requestPermission({ mode: 'readwrite' });
         if (perm === 'granted') {
           if (zipImgs) files.push({ name: `argus_${tag}_images.zip`, blob: await zipImgs.generateAsync({ type: 'blob', compression: 'STORE' }) });
+          if (clipZip) files.push({ name: `argus_${tag}_clips.zip`, blob: await clipZip.generateAsync({ type: 'blob', compression: 'STORE' }) });
           for (const f of files) { const h = await dirHandle.getFileHandle(f.name, { create: true }), w = await h.createWritable(); await w.write(f.blob); await w.close(); }
           ok = true; where = 'โฟลเดอร์ ' + dirHandle.name;
         } else setInfo('ต้องอนุญาตโฟลเดอร์อีกครั้ง: กด "บันทึกตอนนี้" แล้วเลือกอนุญาต (รอบนี้ดาวน์โหลดเป็น ZIP แทน)');
@@ -579,14 +586,14 @@ async function saveReport(manual) {
     }
     if (!ok) {
       await ensureZip(); msg('');
-      const z = new JSZip(); files.forEach(f => z.file(f.name, f.blob)); if (zipImgs) addSnapsTo(z, 'images/');
+      const z = new JSZip(); files.forEach(f => z.file(f.name, f.blob)); if (zipImgs) addSnapsTo(z, 'images/'); if (clipZip) addClipsTo(z, 'clips/');
       download(await z.generateAsync({ type: 'blob', compression: 'DEFLATE' }), `argus_report_${tag}.zip`); where = 'Downloads (ZIP)';
     }
     lastSig = sig; lastAuto = Date.now();
     const t = new Date().toLocaleString('th-TH');
     $('autoInfo').dataset.last = `บันทึกล่าสุด ${t} → ${where}`; setInfo($('autoInfo').dataset.last);
     if (manual) msg('บันทึกรายงานแล้ว → ' + where);
-    if ($('autoReset').checked) resetStats();
+    if ($('autoReset').checked) resetStats(true);
   } catch (e) { msg('บันทึกรายงานไม่ได้: ' + e.message); }
 }
 function autoTick() {
@@ -610,15 +617,148 @@ async function keepAwake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) keepAwake(true); });
 
+// ---------------- persist hourly history ----------------
+function persistHours() {
+  try {
+    const ks = Object.keys(hours).sort(); if (ks.length > 336) ks.slice(0, ks.length - 336).forEach(k => delete hours[k]); // keep 14 days
+    localStorage.setItem('argus-hours', JSON.stringify(hours));
+  } catch (e) {}
+}
+setInterval(persistHours, 30000);
+addEventListener('pagehide', persistHours);
+
+// ---------------- threshold alert rules ----------------
+function ruleAlert(text) {
+  events.push({ time: new Date().toLocaleString('th-TH'), type: 'เกณฑ์เตือน', text });
+  const row = document.createElement('div'); row.className = 'bad';
+  row.innerHTML = `<span>เกณฑ์เตือน: ${text}</span><span>${new Date().toLocaleTimeString('th-TH')}</span>`;
+  $('events').prepend(row); hb().ev++; beep(); msg('เกณฑ์เตือน: ' + text);
+}
+function ruleTick() {
+  if (!running) return;
+  const k = hourKey(new Date()), b = hours[k] || { count: 0, over: 0 };
+  const rh = +$('ruleHour').value, ro = +$('ruleOver').value, ri = +$('ruleIdle').value;
+  if (rh > 0 && b.count >= rh && !ruleFired[k + 'h']) { ruleFired[k + 'h'] = 1; ruleAlert(`รถข้ามเส้น A ถึง ${b.count} คันในชั่วโมงนี้ (เกณฑ์ ${rh})`); }
+  if (ro > 0 && b.over >= ro && !ruleFired[k + 'o']) { ruleFired[k + 'o'] = 1; ruleAlert(`รถเกินกำหนดความเร็ว ${b.over} คันในชั่วโมงนี้ (เกณฑ์ ${ro})`); }
+  if (ri > 0 && on.vehicle && !idleFired && (performance.now() - lastCross) / 60000 >= ri) { idleFired = true; ruleAlert(`ไม่มีรถข้ามเส้น A มานาน ${ri} นาที`); }
+}
+setInterval(ruleTick, 5000);
+['ruleHour', 'ruleOver', 'ruleIdle'].forEach(id => { $(id).onchange = () => { try { localStorage.setItem('argus-rules', JSON.stringify(['ruleHour', 'ruleOver', 'ruleIdle'].map(i => $(i).value))); } catch (e) {} }; });
+try { const r = JSON.parse(localStorage.getItem('argus-rules') || 'null'); if (r) ['ruleHour', 'ruleOver', 'ruleIdle'].forEach((id, i) => { $(id).value = r[i]; }); } catch (e) {}
+
+// ---------------- event video clips (rolling recorder, ~8 s before + 6 s after) ----------------
+const CLIP_LEN = 14000, CLIP_POST = 6000;
+const clipMime = () => window.MediaRecorder ? ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) : null;
+function startRec(i) {
+  const mt = clipMime(); if (!mt) return;
+  try {
+    const mr = new MediaRecorder(cv.captureStream(15), { mimeType: mt, videoBitsPerSecond: 1500000 });
+    const r = { mr, chunks: [], start: performance.now(), hold: false, mt };
+    mr.ondataavailable = e => { if (e.data.size) r.chunks.push(e.data); };
+    mr.start(1000); recs[i] = r;
+  } catch (e) { recs[i] = null; }
+}
+function stopRecs() { recs.forEach((r, i) => { if (r && !r.hold) { try { r.mr.stop(); } catch (e) {} recs[i] = null; } }); }
+function recTick() {
+  if (!running || !$('clipOn').checked || $('noSnap').checked) { stopRecs(); return; }
+  const now = performance.now();
+  for (let i = 0; i < 2; i++) {
+    const r = recs[i];
+    if (!r) { if (i === 0 || (recs[0] && now - recs[0].start > CLIP_LEN / 2)) startRec(i); }
+    else if (!r.hold && now - r.start >= CLIP_LEN) { try { r.mr.stop(); } catch (e) {} recs[i] = null; }
+  }
+}
+setInterval(recTick, 1000);
+function clipEvent(key, th) {
+  if (!$('clipOn').checked || $('noSnap').checked || !running) return;
+  const now = performance.now(); if (now - lastClipT < 10000) return;
+  let best = null, bi = -1;
+  recs.forEach((r, i) => { if (r && !r.hold && now - r.start >= 3000 && (!best || r.start < best.start)) { best = r; bi = i; } });
+  if (!best) return;
+  lastClipT = now; best.hold = true; const tag = stamp(), d = new Date();
+  setTimeout(() => {
+    best.mr.onstop = () => {
+      recs[bi] = null;
+      if (!best.chunks.length) return;
+      addClip(new Blob(best.chunks, { type: best.mt.split(';')[0] }), `clip_${key}_${tag}.${best.mt.includes('mp4') ? 'mp4' : 'webm'}`, th, d);
+    };
+    try { best.mr.stop(); } catch (e) { recs[bi] = null; }
+  }, CLIP_POST);
+}
+function addClip(blob, name, th, d) {
+  clips.unshift({ blob, name, th, time: d.toLocaleString('th-TH'), url: URL.createObjectURL(blob) });
+  while (clips.length > 30) URL.revokeObjectURL(clips.pop().url);
+  $('bClipZip').textContent = 'คลิปทั้งหมด (ZIP) · ' + clips.length;
+  $('clipCount').textContent = '(เก็บไว้ ' + clips.length + ' คลิป สูงสุด 30)';
+  $('clips').innerHTML = clips.map(c => `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)"><span>${c.th}<br><small style="color:var(--mut)">${c.time}</small></span><span><a href="${c.url}" target="_blank">เปิดดู</a> · <a href="${c.url}" download="${c.name}">โหลด</a></span></div>`).join('');
+}
+function addClipsTo(zip, folder) { clips.forEach(c => zip.file(folder + c.name, c.blob)); }
+$('bClipZip').onclick = async () => {
+  if (!clips.length) return msg('ยังไม่มีคลิป (ติ๊ก "บันทึกคลิปวิดีโอสั้นรอบเหตุการณ์" ในกลุ่ม 4 แล้วรอให้เกิดเหตุการณ์)');
+  try { await ensureZip(); const z = new JSZip(); addClipsTo(z, ''); download(await z.generateAsync({ type: 'blob', compression: 'STORE' }), 'clips_' + stamp() + '.zip'); msg('ดาวน์โหลดคลิป ' + clips.length + ' ไฟล์แล้ว'); }
+  catch (e) { msg('สร้าง ZIP ไม่ได้: ' + e.message); }
+};
+$('clipOn').onchange = () => { try { localStorage.setItem('argus-clip', $('clipOn').checked ? '1' : '0'); } catch (e) {} if (!$('clipOn').checked) stopRecs(); else if (!clipMime()) { $('clipOn').checked = false; msg('เบราว์เซอร์นี้บันทึกคลิปไม่ได้ (ใช้ Chrome/Edge)'); } };
+try { if (localStorage.getItem('argus-clip') === '1' && clipMime()) $('clipOn').checked = true; } catch (e) {}
+
+// ---------------- report viewer (from saved hourly CSVs) ----------------
+let repData = {};
+function parseHourly(text) {
+  const out = {};
+  text.replace(/^﻿/, '').split(/\r?\n/).slice(1).forEach(ln => {
+    const c = ln.split(',');
+    if (/^\d{4}-\d\d-\d\d \d\d:00$/.test(c[0])) out[c[0]] = { count: +c[1] || 0, avg: +c[6] || 0, over: +c[8] || 0, pin: +c[9] || 0, pout: +c[10] || 0, ev: +c[12] || 0 };
+  });
+  return out;
+}
+function openReport() { $('rep').style.display = 'flex'; renderReport(); }
+function renderReport() {
+  const days = [...new Set(Object.keys(repData).map(k => k.slice(0, 10)))].sort(), cur = $('rDay').value;
+  $('rDay').innerHTML = '<option value="">ทุกวัน (สรุปรายวัน)</option>' + days.map(d => `<option value="${d}"${d === cur ? ' selected' : ''}>${d}</option>`).join('');
+  const day = $('rDay').value, m = $('rMetric').value;
+  const agg = list => { // list of hourly buckets -> metric value
+    if (m === 'avg') { const n = list.reduce((a, b) => a + b.count, 0); return n ? list.reduce((a, b) => a + b.avg * b.count, 0) / n : 0; }
+    return list.reduce((a, b) => a + b[m], 0);
+  };
+  let labels, vals;
+  if (day) { labels = [...Array(24).keys()].map(h => String(h).padStart(2, '0')); vals = labels.map(h => agg(repData[`${day} ${h}:00`] ? [repData[`${day} ${h}:00`]] : [])); }
+  else { labels = days.map(d => d.slice(5)); vals = days.map(d => agg(Object.keys(repData).filter(k => k.startsWith(d)).map(k => repData[k]))); }
+  drawBars($('rChart'), labels, vals, { color: m === 'over' || m === 'ev' ? '#dc2626' : '#0284c7', int: m !== 'avg', empty: 'ยังไม่มีข้อมูล เปิดไฟล์ CSV รายชั่วโมงก่อน' });
+  if (!days.length) { $('rSum').textContent = 'เปิดไฟล์ CSV รายชั่วโมง (ชื่อ ..._hourly.csv จากการบันทึกอัตโนมัติ) แล้วกราฟจะแสดงที่นี่'; return; }
+  const all = Object.keys(repData).filter(k => !day || k.startsWith(day)).map(k => repData[k]), pk = vals.indexOf(Math.max(...vals));
+  $('rSum').textContent = `${days.length} วัน · ${Object.keys(repData).length} ชั่วโมง · ` + (m === 'avg' ? `เฉลี่ย ${agg(all).toFixed(1)} กม./ชม.` : `รวม ${agg(all)}`) + ` · สูงสุดที่ ${labels[pk]} (${m === 'avg' ? vals[pk].toFixed(0) : vals[pk]})`;
+}
+$('bReport').onclick = openReport;
+$('rClose').onclick = () => { $('rep').style.display = 'none'; };
+$('rOpen').onclick = () => $('repFile').click();
+$('rMetric').onchange = $('rDay').onchange = renderReport;
+$('repFile').onchange = async e => {
+  const fs = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name)); // later files override earlier ones for the same hour
+  for (const f of fs) Object.assign(repData, parseHourly(await f.text()));
+  e.target.value = ''; renderReport();
+};
+$('rLocal').onclick = () => {
+  Object.keys(hours).forEach(k => { const b = hours[k]; repData[k] = { count: b.count, avg: b.sN ? b.sSum / b.sN : 0, over: b.over, pin: b.pin, pout: b.pout, ev: b.ev }; });
+  renderReport();
+};
+
 // ---------------- alert zone + lane drawing ----------------
 (function () {
   const st = $('stage'); let p0 = null;
   const pos = e => { const r = cv.getBoundingClientRect(), k = Math.min(r.width / cv.width, r.height / cv.height);
     return { x: (e.clientX - r.left - (r.width - cv.width * k) / 2) / k, y: (e.clientY - r.top - (r.height - cv.height * k) / 2) / k }; };
   const rectOf = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
-  st.addEventListener('pointerdown', e => { if (!drawMode) return; p0 = pos(e); const r = { x: p0.x, y: p0.y, w: 1, h: 1 }; if (drawMode === 'zone') zone = r; else drawTmp = r; st.setPointerCapture(e.pointerId); });
-  st.addEventListener('pointermove', e => { if (!drawMode || !p0) return; const r = rectOf(p0, pos(e)); if (drawMode === 'zone') zone = r; else drawTmp = r; });
+  const kk = () => { const r = cv.getBoundingClientRect(); return Math.min(r.width / cv.width, r.height / cv.height) || 1; };
+  const lineAt = p => { const tol = 16 / kk(); let best = null, bd = tol;
+    [['ya', on.vehicle || faceNeeded()], ['yb', on.vehicle]].forEach(([id, vis]) => { if (!vis) return; const d = Math.abs(p.y - $(id).value / 100 * cv.height); if (d < bd) { bd = d; best = id; } });
+    return best; };
+  st.addEventListener('pointerdown', e => { if (!drawMode) { const id = lineAt(pos(e)); if (id) { dragLine = id; st.setPointerCapture(e.pointerId); } return; } p0 = pos(e); const r = { x: p0.x, y: p0.y, w: 1, h: 1 }; if (drawMode === 'zone') zone = r; else drawTmp = r; st.setPointerCapture(e.pointerId); });
+  st.addEventListener('pointermove', e => {
+    if (dragLine) { $(dragLine).value = Math.max(5, Math.min(95, Math.round(pos(e).y / cv.height * 100))); return; }
+    if (!drawMode) { st.style.cursor = lineAt(pos(e)) ? 'ns-resize' : ''; return; }
+    if (!p0) return; const r = rectOf(p0, pos(e)); if (drawMode === 'zone') zone = r; else drawTmp = r; });
   st.addEventListener('pointerup', () => {
+    if (dragLine) { dragLine = null; return; }
     if (!drawMode || !p0) return; p0 = null; const mode = drawMode; drawMode = null;
     $('bZone').classList.remove('on'); $('bLane').classList.remove('on'); msg('');
     if (mode === 'zone') {
@@ -644,21 +784,37 @@ function renderExtras() {
     : 'ยังไม่มีช่องจราจร (กลุ่ม 5)';
   if (lh !== lastLaneHtml) { lastLaneHtml = lh; $('lanes').innerHTML = lh; }
   if (performance.now() - lastChartT < 1000) return; lastChartT = performance.now();
-  const c = $('hChart'), g = c.getContext('2d'), W = c.width, H = c.height, m = $('hMetric').value;
-  const css = getComputedStyle(document.documentElement), mut = css.getPropertyValue('--mut').trim() || '#888', tx = css.getPropertyValue('--tx').trim() || '#000';
-  g.clearRect(0, 0, W, H); g.font = '12px "IBM Plex Sans Thai", sans-serif'; g.textAlign = 'center';
-  const keys = Object.keys(hours).sort().slice(-24);
-  if (!keys.length) { g.fillStyle = mut; g.fillText('ยังไม่มีข้อมูล (เริ่มตรวจจับแล้วจะสะสมเป็นรายชั่วโมง)', W / 2, H / 2); return; }
-  const val = k => { const b = hours[k]; return m === 'avg' ? (b.sN ? b.sSum / b.sN : 0) : m === 'pin' ? b.pin : b[m]; };
-  const vals = keys.map(val), mx = Math.max(1, ...vals), bw = (W - 20) / keys.length, base = H - 22, top = 18;
-  keys.forEach((k, i) => {
-    const h = vals[i] / mx * (base - top), x = 10 + i * bw;
-    g.fillStyle = m === 'over' || m === 'ev' ? '#dc2626' : '#0284c7'; g.fillRect(x + bw * 0.15, base - h, bw * 0.7, h);
-    g.fillStyle = tx; g.fillText(m === 'avg' ? vals[i].toFixed(0) : vals[i], x + bw / 2, base - h - 4);
-    g.fillStyle = mut; g.fillText(k.slice(11, 13), x + bw / 2, H - 6);
-  });
+  const m = $('hMetric').value, cmp = $('hCompare').checked;
+  const valOf = b => !b ? 0 : m === 'avg' ? (b.sN ? b.sSum / b.sN : 0) : m === 'pin' ? b.pin : b[m];
+  const col = m === 'over' || m === 'ev' ? '#dc2626' : '#0284c7';
+  if (cmp) {
+    const t = hourKey(new Date()).slice(0, 10), y = hourKey(new Date(Date.now() - 864e5)).slice(0, 10), hs = [...Array(24).keys()].map(h => String(h).padStart(2, '0'));
+    drawBars($('hChart'), hs, hs.map(h => valOf(hours[`${t} ${h}:00`])), { color: col, ref: hs.map(h => valOf(hours[`${y} ${h}:00`])), int: m !== 'avg' });
+  } else {
+    const keys = Object.keys(hours).sort().slice(-24);
+    drawBars($('hChart'), keys.map(k => k.slice(11, 13)), keys.map(k => valOf(hours[k])), { color: col, int: m !== 'avg', empty: 'ยังไม่มีข้อมูล (เริ่มตรวจจับแล้วจะสะสมเป็นรายชั่วโมง)' });
+  }
 }
-$('hMetric').onchange = () => { lastChartT = 0; renderExtras(); };
+function drawBars(c, labels, vals, o) {
+  const g = c.getContext('2d'), W = c.width, H = c.height;
+  const css = getComputedStyle(document.documentElement), mut = css.getPropertyValue('--mut').trim() || '#888', tx = css.getPropertyValue('--tx').trim() || '#000';
+  g.clearRect(0, 0, W, H); g.font = `${Math.round(W / 45)}px "IBM Plex Sans Thai", sans-serif`; g.textAlign = 'center';
+  if (!vals.length) { g.fillStyle = mut; g.fillText(o.empty || 'ไม่มีข้อมูล', W / 2, H / 2); return; }
+  const ref = o.ref || [], mx = Math.max(1, ...vals, ...ref), n = vals.length, bw = (W - 20) / n, base = H - 22, top = 18, fmt = v => o.int ? Math.round(v) : v.toFixed(0);
+  vals.forEach((v, i) => {
+    const h = v / mx * (base - top), x = 10 + i * bw;
+    g.fillStyle = o.color; g.fillRect(x + bw * 0.15, base - h, bw * 0.7, h);
+    if (v > 0 && n <= 31) { g.fillStyle = tx; g.fillText(fmt(v), x + bw / 2, base - h - 4); }
+    if (n <= 24 || i % 2 === 0) { g.fillStyle = mut; g.fillText(labels[i], x + bw / 2, H - 6); }
+  });
+  if (ref.length) {
+    g.strokeStyle = '#f59e0b'; g.lineWidth = 2; g.fillStyle = '#f59e0b'; g.beginPath();
+    ref.forEach((v, i) => { const x = 10 + i * bw + bw / 2, y = base - v / mx * (base - top); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+    ref.forEach((v, i) => { const x = 10 + i * bw + bw / 2, y = base - v / mx * (base - top); g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); });
+  }
+}
+$('hMetric').onchange = $('hCompare').onchange = () => { lastChartT = 0; renderExtras(); };
 
 // ---------------- UI ----------------
 function render() {
@@ -684,7 +840,7 @@ $('bFile').onclick = () => $('file').click();
 $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; stopAll(); vid.src = URL.createObjectURL(f); vid.loop = false; start(true); };
 $('bStop').onclick = stopAll;
 $('bHeat').onclick = e => { heatOn = !heatOn; e.currentTarget.classList.toggle('on', heatOn); };
-$('bReset').onclick = resetStats;
+$('bReset').onclick = () => { if (confirm('รีเซ็ตสถิติทั้งหมด รวมสถิติรายชั่วโมงที่สะสมไว้ด้วย ใช่ไหม?')) { resetStats(false); persistHours(); } };
 $('bSwitch').onclick = () => {
   facing = facing === 'environment' ? 'user' : 'environment';
   $('bSwitch').textContent = 'สลับกล้อง (ตอนนี้: ' + (facing === 'environment' ? 'หลัง' : 'หน้า') + ')';
