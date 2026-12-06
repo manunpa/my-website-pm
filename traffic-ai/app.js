@@ -123,7 +123,14 @@ $('bAll').onclick = async () => {
 $('bNone').onclick = () => { FEATS.forEach(k => { on[k] = false; paintFeat(k); }); faces = []; others = []; render(); };
 
 // ---------------- sources ----------------
+// มือถือ: เปิดกล้องแล้วแสดงเต็มจอแบบแอปกล้อง (กด "ย่อ" เพื่อกลับไปหน้าตั้งค่า)
+const isMobile = () => window.matchMedia('(max-width:700px)').matches;
+function camFull(on) { $('stage').classList.toggle('camfull', on); document.body.classList.toggle('camon', on); }
+$('cbShrink').onclick = () => camFull(false);
+$('cbStop').onclick = () => $('bStop').click();
+$('cbSwitch').onclick = () => $('bSwitch').click();
 function stopAll() {
+  camFull(false);
   running = false; keepAwake(false);
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   vid.pause(); vid.removeAttribute('src'); vid.srcObject = null;
@@ -149,6 +156,7 @@ async function start(fromFile, screen) {
     heat = new Float32Array(Math.ceil(cv.width / 16) * Math.ceil(cv.height / 16));
     tracks = []; running = true; setSt('กำลังตรวจจับ', true); keepAwake(true); lastCross = performance.now(); idleFired = false;
     loop(); viewLoop();
+    if (!fromFile && !screen && isMobile()) camFull(true);
   } catch (e) {
     msg('เริ่มไม่ได้: ' + e.message + (location.protocol === 'http:' && location.hostname !== 'localhost' ? ' (กล้องต้องใช้ HTTPS)' : ''));
     setSt('ผิดพลาด', false);
