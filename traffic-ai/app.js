@@ -24,13 +24,14 @@ let faces = [], faceAssign = [], ftracks = [], fnext = 1, pIn = 0, pOut = 0;
 let zone = null, drawZone = false, zoneHit = false;
 let peopleLog = [], lastCount = -1, snaps = [], lastSnap = 0, lastBeep = 0;
 let events = [], evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0 }, lastPhoneEv = -99, lastLm = 0;
+let sessionStart = Date.now(), maxFaces = 0;
 let lastT = 0, frames = 0, fpsT = performance.now();
 
 function resetStats() {
   stats = { count: 0, over: 0, speeds: [], types: {} };
   records = []; $('log').innerHTML = ''; $('events').innerHTML = ''; events = [];
   evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0 };
-  tracks = []; nextId = 1; heat = null;
+  tracks = []; nextId = 1; heat = null; sessionStart = Date.now(); maxFaces = 0;
   ftracks = []; pIn = pOut = 0; peopleLog = []; lastCount = -1;
   render();
 }
@@ -298,6 +299,7 @@ function addEvent(type, text, snapBox) {
   if (snapBox) saveFaceCrop(snapBox, 'event_' + type);
 }
 function saveFaceCrop(bb, prefix) {
+  if ($('noSnap').checked) return; // report-only mode: never keep pictures
   const crop = document.createElement('canvas'), cx = crop.getContext('2d');
   const m = Math.max(bb.width, bb.height) * 0.35;
   const x = Math.max(0, bb.originX - m), y = Math.max(0, bb.originY - m);
@@ -333,6 +335,7 @@ function peopleLogic(now) {
   const tn = performance.now();
   if (zoneHit && tn - lastBeep > 1500) { lastBeep = tn; beep(); }
 
+  if (faces.length > maxFaces) maxFaces = faces.length;
   if (faces.length !== lastCount) {
     lastCount = faces.length;
     peopleLog.push({ time: new Date().toLocaleString('th-TH'), count: faces.length, zone: zoneHit });
@@ -416,6 +419,32 @@ function exportPeople() {
   if (!peopleLog.length) return msg('ยังไม่มีข้อมูลคน (เปิด "ใบหน้า" ก่อน)');
   download(csvBlob(['เวลา,จำนวนใบหน้า,อยู่ในโซนเตือน', ...peopleLog.map(r => [r.time, r.count, r.zone ? 'ใช่' : 'ไม่'].join(',')), '', `เข้า,${pIn}`, `ออก,${pOut}`]), 'people_' + stamp() + '.csv');
 }
+function exportSummary() {
+  const sp = stats.speeds, dur = Math.round((Date.now() - sessionStart) / 1000);
+  const hms = `${Math.floor(dur / 3600)} ชม. ${Math.floor(dur % 3600 / 60)} นาที ${dur % 60} วินาที`;
+  const rows = [
+    'หัวข้อ,ค่า',
+    'สร้างรายงานเมื่อ,' + new Date().toLocaleString('th-TH'),
+    'ระยะเวลาที่เก็บข้อมูล,' + hms,
+    '',
+    'รถข้ามเส้น A (คัน),' + stats.count,
+    ...Object.keys(VEH).map(k => '  ' + VEH[k] + ',' + (stats.types[k] || 0)),
+    'วัดความเร็วได้ (คัน),' + sp.length,
+    'ความเร็วเฉลี่ย (กม./ชม.),' + (sp.length ? (sp.reduce((x, y) => x + y, 0) / sp.length).toFixed(1) : '-'),
+    'ความเร็วสูงสุด (กม./ชม.),' + (sp.length ? Math.max(...sp).toFixed(1) : '-'),
+    'เกินกำหนด (คัน),' + stats.over,
+    '',
+    'ใบหน้าสูงสุดพร้อมกัน,' + maxFaces,
+    'คนเข้า,' + pIn, 'คนออก,' + pOut,
+    '',
+    'เหตุการณ์ง่วง/ตาปิด,' + evCount.drowsy, 'เหตุการณ์หาว,' + evCount.yawn,
+    'เหตุการณ์หันหน้าออก/ก้มหน้า,' + evCount.away, 'เหตุการณ์ถือมือถือ,' + evCount.phone,
+    '',
+    'โหมดเก็บรูป,' + ($('noSnap').checked ? 'ไม่เก็บรูป (รายงานอย่างเดียว)' : 'เก็บรูป ' + snaps.length + ' รูป'),
+  ];
+  download(csvBlob(rows), 'summary_' + stamp() + '.csv');
+  msg('ดาวน์โหลดรายงานสรุปแล้ว');
+}
 function exportEvents() {
   if (!events.length) return msg('ยังไม่มีเหตุการณ์ผิดปกติ');
   download(csvBlob(['เวลา,เหตุการณ์,รายละเอียด', ...events.map(e => [e.time, e.type, e.text].join(','))]), 'events_' + stamp() + '.csv');
@@ -494,6 +523,9 @@ $('bSwitch').onclick = () => {
 $('bFull').onclick = () => { const s = $('stage'); (s.requestFullscreen || s.webkitRequestFullscreen || (() => msg('เบราว์เซอร์นี้ไม่รองรับเต็มจอ'))).call(s); };
 $('bPeopleCsv').onclick = exportPeople;
 $('bEvCsv').onclick = exportEvents;
+$('bSummary').onclick = exportSummary;
+$('noSnap').onchange = () => { $('snapCount').textContent = $('noSnap').checked ? '(ปิดการเก็บรูป: เก็บรายงานอย่างเดียว)' : ''; try { localStorage.setItem('argus-nosnap', $('noSnap').checked ? '1' : '0'); } catch (e) {} };
+try { if (localStorage.getItem('argus-nosnap') === '1') { $('noSnap').checked = true; $('noSnap').onchange(); } } catch (e) {}
 $('bSnapZip').onclick = exportSnaps;
 $('bCsv').onclick = exportCsv;
 

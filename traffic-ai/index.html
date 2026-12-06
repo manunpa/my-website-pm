@@ -131,6 +131,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <label>ระยะ A–B จริง (เมตร)<input type="number" id="dist" value="10" min="1" step="0.5"></label>
         <label>ความเร็วจำกัด (กม./ชม.)<input type="number" id="lim" value="80" min="10"></label>
         <label>ความละเอียดตรวจหน้า<select id="faceGrid"><option value="1">ปกติ (เร็วสุด)</option><option value="2">ละเอียด 2×2</option><option value="3" selected>ละเอียดมาก 3×3</option></select></label>
+        <label class="inl" style="flex-basis:100%"><input type="checkbox" id="noSnap">ไม่เก็บรูป (เก็บข้อมูลรายงานอย่างเดียว)</label>
         <label>เก็บรูปสูงสุด<select id="snapMax"><option value="24">24 รูป</option><option value="100">100 รูป</option><option value="500" selected>500 รูป</option><option value="2000">2000 รูป</option></select></label>
       </div>
     </div>
@@ -146,6 +147,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
     <div class="grp">
       <h2><span class="n">6</span> ส่งออกข้อมูล</h2>
       <div class="body">
+        <button class="p" id="bSummary">CSV รายงานสรุป</button>
         <button id="bCsv">CSV ความเร็วรถ</button>
         <button id="bPeopleCsv">CSV จำนวนคน</button>
         <button id="bEvCsv">CSV เหตุการณ์ผิดปกติ</button>
