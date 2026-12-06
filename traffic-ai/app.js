@@ -356,6 +356,33 @@ function sceneStep() {
   mobilenetM.classify(SRC, 3).then(r => { sceneRes = r; }).catch(() => {}).finally(() => { sceneBusy = false; });
 }
 
+// ---------------- optional Python (YOLO) engine on this PC ----------------
+const pyCv = document.createElement('canvas'), pyCtx = pyCv.getContext('2d');
+let pyBusyFail = 0, pyLastMsg = '';
+function pySay(t, bad) { const e = $('pyStat'); if (e && t !== pyLastMsg) { e.textContent = t; e.style.color = bad ? '#dc2626' : '#16a34a'; pyLastMsg = t; } }
+const pyBase = () => ($('pyUrl').value.trim() || 'http://localhost:8080').replace(/\/+$/, '');
+async function pyDetect() {
+  try {
+    const mw = Math.min(+$('pyRes').value || 1280, SRC.width), k = SRC.width > mw ? mw / SRC.width : 1;
+    pyCv.width = Math.round(SRC.width * k); pyCv.height = Math.round(SRC.height * k);
+    pyCtx.drawImage(SRC, 0, 0, pyCv.width, pyCv.height);
+    const blob = await new Promise(r => pyCv.toBlob(r, 'image/jpeg', 0.75));
+    const t0 = performance.now();
+    const r = await fetch(`${pyBase()}/detect?tiles=${$('tiles').value}`, { method: 'POST', body: blob });
+    const j = await r.json();
+    if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status);
+    pyBusyFail = 0; pySay('ต่อ Python แล้ว · ' + Math.round(performance.now() - t0) + ' ms/เฟรม', false);
+    for (const d of j) d.bbox = d.bbox.map(v => v / k);
+    return j;
+  } catch (e) {
+    if (++pyBusyFail === 1 || pyBusyFail % 20 === 0) pySay('ต่อ Python ไม่ได้ (' + e.message + ') ใช้ตัวตรวจในเบราว์เซอร์แทน', true);
+    return null;
+  }
+}
+$('pyTest').onclick = async () => {
+  try { const j = await (await fetch(pyBase() + '/ping')).json(); pySay(j.ok ? 'ต่อ Python ได้ ✓ (พร้อมใช้งาน)' : 'ต่อได้ แต่ Python ยังโหลดโมเดลอยู่ รอสักครู่', !j.ok); }
+  catch (e) { pySay('ต่อไม่ได้ — เปิดโปรแกรม Python (start-engine.bat) แล้วหรือยัง', true); }
+};
 const dsCv = document.createElement('canvas'), dsCtx = dsCv.getContext('2d');
 const tdCv = document.createElement('canvas'), tdCtx = tdCv.getContext('2d');
 // ---------------- main loop ----------------
@@ -368,7 +395,10 @@ async function loop() {
     if (gateSkip()) { draw(); frames++; if (performance.now() - fpsT > 1000) { $('fps').textContent = frames + ' FPS'; frames = 0; fpsT = performance.now(); } render(); requestAnimationFrame(loop); return; }
     const needCoco = on.vehicle || on.person || on.bicycle || on.light || on.phone || GKEYS.some(k => on[k]);
     let all = [];
-    if (needCoco && model) {
+    let pyDets = null;
+    if (needCoco && $('pyOn').checked) pyDets = await pyDetect();
+    if (pyDets) all = pyDets;
+    else if (needCoco && model) {
       const mw = +$('detRes').value, k = mw && SRC.width > mw ? mw / SRC.width : 1;
       if (k < 1) {
         dsCv.width = Math.round(SRC.width * k); dsCv.height = Math.round(SRC.height * k);
