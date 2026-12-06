@@ -256,8 +256,9 @@ function peopleLogic(now) {
       cx.drawImage(vid, x, y, w, h, 0, 0, crop.width, crop.height);
       snaps.unshift({ url: crop.toDataURL('image/jpeg', 0.85), name: 'face_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '_' + snaps.length + '.jpg' });
     }
-    snaps = snaps.slice(0, 24);
-    $('snaps').innerHTML = snaps.map(s => `<a href="${s.url}" download="${s.name}"><img src="${s.url}"></a>`).join('');
+    snaps = snaps.slice(0, +$('snapMax').value);
+    $('snapCount').textContent = '(เก็บไว้ ' + snaps.length + ' รูป · แสดง 24 รูปล่าสุด)';
+    $('snaps').innerHTML = snaps.slice(0, 24).map(s => `<a href="${s.url}" download="${s.name}"><img src="${s.url}"></a>`).join('');
   }
 }
 async function exportSnaps() {

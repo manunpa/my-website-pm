@@ -82,7 +82,8 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:600}
     </div>
     <h3>แยกประเภท</h3>
     <div class="grid" id="types"></div>
-    <h3>ภาพที่จับได้ (เจอใบหน้า)</h3>
+    <h3>ภาพที่จับได้ (เจอใบหน้า) <span id="snapCount" style="font-weight:400"></span></h3>
+    <div class="row" style="margin:0 0 6px"><label>เก็บรูปสูงสุด<select id="snapMax"><option value="24">24 รูป</option><option value="100">100 รูป</option><option value="500" selected>500 รูป</option><option value="2000">2000 รูป</option></select></label></div>
     <div class="row" style="margin:0 0 6px"><button id="bPeopleCsv">ส่งออก CSV จำนวนคน</button>
       <button id="bSnapZip">ดาวน์โหลดรูปทั้งหมด (ZIP)</button></div>
     <div id="snaps"></div>
