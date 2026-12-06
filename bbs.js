@@ -873,13 +873,15 @@ const CAR_LABELS = {
 
 // ลำดับกลุ่มบนหน้ารวม: FMS → DTC → PMS → คันที่ไม่มีป้าย
 const LABEL_ORDER = ['FMS', 'DTC', 'PMS'];
+// ป้ายด้านบนเป็นของฟอร์ม SRC และ LLK เท่านั้น ฟอร์มอื่นที่มีเลขรถซ้ำกัน (เช่น Shell) ไม่ติดป้าย
+const labelOf = (v) => (/SRC|LLK/i.test(template?.name || '') ? CAR_LABELS[baseCar(v.scc)] : undefined);
 function labelRank(v) {
-    const i = LABEL_ORDER.indexOf(CAR_LABELS[baseCar(v.scc)]);
+    const i = LABEL_ORDER.indexOf(labelOf(v));
     return i < 0 ? LABEL_ORDER.length : i;
 }
 
 function carLabel(v) {
-    const text = CAR_LABELS[baseCar(v.scc)];
+    const text = labelOf(v);
     return text ? el('span', { className: 'carlabel ' + text.toLowerCase(), textContent: text }) : null;
 }
 
