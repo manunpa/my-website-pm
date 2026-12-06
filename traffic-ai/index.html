@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Argus</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1a1a1a"><link rel="apple-touch-icon" href="icon-192.png"><title>Argus</title>
 <style>
 :root{--bg:#f5f5f3;--card:#ffffff;--in:#efefec;--line:#e2e2de;--tx:#1a1a1a;--mut:#7a7a75;--acc:#1a1a1a;--acct:#ffffff;--ok:#15803d;--warn:#b45309;--bad:#dc2626;--shadow:0 8px 24px -14px rgba(0,0,0,.18)}
 :root[data-theme="dark"]{--bg:#161616;--card:#1f1f1f;--in:#262626;--line:#2e2e2e;--tx:#ececea;--mut:#8d8d88;--acc:#ececea;--acct:#161616;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--shadow:0 8px 24px -10px rgba(0,0,0,.7)}
@@ -120,6 +120,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
       <div class="body">
         <button class="chip on" id="bHeat">Heatmap ความหนาแน่น</button>
         <button id="bFull">ดูเต็มจอ</button>
+        <button id="bInstall" style="display:none">ติดตั้งเป็นแอป</button>
       </div>
     </div>
 
@@ -130,6 +131,15 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <label>เส้น B (% ความสูง)<input type="range" id="yb" min="5" max="95" value="70"></label>
         <label>ระยะ A–B จริง (เมตร)<input type="number" id="dist" value="10" min="1" step="0.5"></label>
         <label>ความเร็วจำกัด (กม./ชม.)<input type="number" id="lim" value="80" min="10"></label>
+        <button id="bCalib">ปรับระยะ A–B ด้วยการลากบนภาพ</button>
+        <button id="bLineReset">รีเซ็ตเส้น A/B เป็นแนวนอน</button>
+        <div class="sub" style="flex-basis:100%">ลากปลายเส้นบนภาพเพื่อทำเส้นเฉียง ลากกลางเส้นเพื่อเลื่อนทั้งเส้น</div>
+        <label class="inl" style="flex-basis:100%"><input type="checkbox" id="night">โหมดกลางคืน (เพิ่มความสว่าง/คอนทราสต์ก่อนตรวจจับ)</label>
+        <label>ความสว่าง (%)<input type="range" id="nBright" min="100" max="350" value="160"></label>
+        <label>คอนทราสต์ (%)<input type="range" id="nContrast" min="100" max="250" value="120"></label>
+        <label class="inl" style="flex-basis:100%"><input type="checkbox" id="nAuto">ปรับความสว่างอัตโนมัติ</label>
+        <div class="sub" style="flex-basis:100%" id="nInfo"></div>
+        <label class="inl" style="flex-basis:100%"><input type="checkbox" id="blurFace">เบลอใบหน้าในรูป/คลิปที่เก็บ (ต้องเปิดตรวจจับใบหน้า)</label>
         <label>ความละเอียดตรวจหน้า<select id="faceGrid"><option value="1">ปกติ (เร็วสุด)</option><option value="2">ละเอียด 2×2</option><option value="3" selected>ละเอียดมาก 3×3</option></select></label>
         <label class="inl" style="flex-basis:100%"><input type="checkbox" id="noSnap">ไม่เก็บรูป (เก็บข้อมูลรายงานอย่างเดียว)</label>
         <label class="inl" style="flex-basis:100%"><input type="checkbox" id="stampOn" checked>ใส่วันที่-เวลา-สถานะลงในรูป</label>
@@ -181,7 +191,21 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <label>รถข้ามเส้น A เกิน (คัน/ชั่วโมง)<input type="number" id="ruleHour" value="0" min="0"></label>
         <label>รถเกินกำหนดความเร็วเกิน (คัน/ชั่วโมง)<input type="number" id="ruleOver" value="0" min="0"></label>
         <label>ไม่มีรถข้ามเส้น A นาน (นาที)<input type="number" id="ruleIdle" value="0" min="0"></label>
+        <label>รถจอดนิ่งนานเกิน (วินาที)<input type="number" id="ruleStop" value="0" min="0"></label>
+        <label class="inl" style="flex-basis:100%"><input type="checkbox" id="stopZone" checked>นับรถจอดเฉพาะในโซนเตือน (ถ้าวาดโซนไว้)</label>
         <div class="sub" style="flex-basis:100%">เมื่อถึงเกณฑ์ ระบบเตือนด้วยเสียงและบันทึกลงรายการเหตุการณ์</div>
+      </div>
+    </div>
+
+    <div class="grp">
+      <h2><span class="n">9</span> โปรไฟล์การตั้งค่า (ต่อกล้อง/จุดติดตั้ง)</h2>
+      <div class="body">
+        <label>โปรไฟล์ที่บันทึกไว้<select id="profSel"></select></label>
+        <button class="p" id="bProfSave">บันทึกค่าปัจจุบันเป็นโปรไฟล์</button>
+        <button id="bProfLoad">ใช้โปรไฟล์นี้</button>
+        <button id="bProfDel" class="danger">ลบโปรไฟล์</button>
+        <label class="inl" style="flex-basis:100%"><input type="checkbox" id="profAuto" checked>เปิดหน้าใหม่ให้ใช้โปรไฟล์ล่าสุดอัตโนมัติ</label>
+        <div class="sub" style="flex-basis:100%">โปรไฟล์เก็บ: เส้น A/B ระยะ ความเร็วจำกัด ช่องจราจร โซน เกณฑ์เตือน โหมดกลางคืน ฟังก์ชันที่เปิด และตัวเลือกบันทึก</div>
       </div>
     </div>
   </section>
@@ -223,6 +247,7 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
         <div class="k bad"><small>หาว</small><b id="eYawn">0</b></div>
         <div class="k bad"><small>หันหน้าออก/ก้ม</small><b id="eAway">0</b></div>
         <div class="k bad"><small>ถือมือถือ</small><b id="ePhone">0</b></div>
+        <div class="k bad"><small>รถจอดนาน</small><b id="ePark">0</b></div>
       </div>
       <div id="events" style="margin-top:8px"></div>
 

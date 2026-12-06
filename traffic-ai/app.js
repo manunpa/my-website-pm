@@ -23,11 +23,12 @@ let others = [], cur = { person: 0, bicycle: 0, light: 0, phone: 0 };
 let faces = [], faceAssign = [], ftracks = [], fnext = 1, pIn = 0, pOut = 0;
 let zone = null, drawZone = false, zoneHit = false;
 let peopleLog = [], lastCount = -1, snaps = [], lastSnap = 0, lastBeep = 0;
-let events = [], evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0 }, lastPhoneEv = -99, lastLm = 0;
+let events = [], evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0, park: 0 }, lastPhoneEv = -99, lastLm = 0;
 let sessionStart = Date.now(), maxFaces = 0;
 let lastT = 0, frames = 0, fpsT = performance.now();
 let hours = {}, lanes = [], laneSeq = 1, drawMode = null, drawTmp = null;
 let lastSig = '', lastLaneHtml = '', lastChartT = 0;
+let LN = { A: { x1: 0, y1: 0.4, x2: 1, y2: 0.4 }, B: { x1: 0, y1: 0.7, x2: 1, y2: 0.7 } }, cvReady = false, SRC = vid, calTmp = null, gain = 1, lastGainT = 0;
 let clips = [], recs = [null, null], lastClipT = -99999, lastCross = performance.now(), idleFired = false, ruleFired = {}, dragLine = null;
 const LANE_COL = ['#06b6d4', '#84cc16', '#f43f5e', '#a855f7', '#eab308', '#14b8a6'];
 function hourKey(d) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:00`; }
@@ -36,7 +37,7 @@ function hb() { const k = hourKey(new Date()); return hours[k] || (hours[k] = { 
 function resetStats(keepHours) {
   stats = { count: 0, over: 0, speeds: [], types: {} };
   records = []; $('log').innerHTML = ''; $('events').innerHTML = ''; events = [];
-  evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0 };
+  evCount = { drowsy: 0, yawn: 0, away: 0, phone: 0, park: 0 };
   tracks = []; nextId = 1; heat = null; sessionStart = Date.now(); maxFaces = 0;
   ftracks = []; pIn = pOut = 0; peopleLog = []; lastCount = -1;
   if (!keepHours) hours = {}; lanes.forEach(l => { l.in = 0; l.out = 0; }); lastSig = '';
@@ -125,7 +126,7 @@ async function start(fromFile, screen) {
     if (fromFile) { msg('กำลังโหลดโมเดล...'); await loadModel(); msg(''); }
     await vid.play();
     if (!fromFile) { msg('กำลังโหลดโมเดล...'); await loadModel(); msg(''); }
-    cv.width = vid.videoWidth; cv.height = vid.videoHeight;
+    cv.width = vid.videoWidth; cv.height = vid.videoHeight; cvReady = true; fixFractions();
     heat = new Float32Array(Math.ceil(cv.width / 16) * Math.ceil(cv.height / 16));
     tracks = []; running = true; setSt('กำลังตรวจจับ', true); keepAwake(true); lastCross = performance.now(); idleFired = false;
     loop();
@@ -133,6 +134,58 @@ async function start(fromFile, screen) {
     msg('เริ่มไม่ได้: ' + e.message + (location.protocol === 'http:' && location.hostname !== 'localhost' ? ' (กล้องต้องใช้ HTTPS)' : ''));
     setSt('ผิดพลาด', false);
   }
+}
+
+// ---------------- A/B lines (can be diagonal) ----------------
+const lpx = id => { const L = LN[id], W = cv.width, H = cv.height; return { x1: L.x1 * W, y1: L.y1 * H, x2: L.x2 * W, y2: L.y2 * H }; };
+const sideOf = (l, x, y) => (l.x2 - l.x1) * (y - l.y1) - (l.y2 - l.y1) * (x - l.x1);
+function crosses(l, x0, y0, x1, y1) {
+  const s0 = sideOf(l, x0, y0), s1 = sideOf(l, x1, y1);
+  if (!(s0 * s1 < 0)) return false;
+  const u = s0 / (s0 - s1), px = x0 + u * (x1 - x0), py = y0 + u * (y1 - y0), dx = l.x2 - l.x1, dy = l.y2 - l.y1;
+  const t = ((px - l.x1) * dx + (py - l.y1) * dy) / (dx * dx + dy * dy);
+  return t >= -0.02 && t <= 1.02;
+}
+function syncSlider(id) { const L = LN[id]; $(id === 'A' ? 'ya' : 'yb').value = Math.max(5, Math.min(95, Math.round((L.y1 + L.y2) / 2 * 100))); }
+function setMid(id) {
+  const L = LN[id], d = $(id === 'A' ? 'ya' : 'yb').value / 100 - (L.y1 + L.y2) / 2;
+  L.y1 = Math.max(0, Math.min(1, L.y1 + d)); L.y2 = Math.max(0, Math.min(1, L.y2 + d));
+}
+$('ya').addEventListener('input', () => setMid('A')); $('yb').addEventListener('input', () => setMid('B'));
+function fixFractions() {
+  const f = o => { if (o && o.fr) { o.x *= cv.width; o.w *= cv.width; o.y *= cv.height; o.h *= cv.height; delete o.fr; } };
+  lanes.forEach(f); f(zone);
+}
+
+// ---------------- night mode (enhanced source for detection + display) ----------------
+const enh = document.createElement('canvas'), enhCtx = enh.getContext('2d');
+const smCv = document.createElement('canvas'); smCv.width = 32; smCv.height = 24; const smCtx = smCv.getContext('2d', { willReadFrequently: true });
+function autoGain() {
+  const t = performance.now();
+  if (t - lastGainT > 1000) {
+    lastGainT = t; smCtx.drawImage(vid, 0, 0, 32, 24); const d = smCtx.getImageData(0, 0, 32, 24).data; let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+    const mean = sum / (d.length / 4) || 1, target = Math.max(1, Math.min(3.5, 115 / mean));
+    gain += (target - gain) * 0.4; $('nInfo').textContent = `ความสว่างเดิม ${mean.toFixed(0)}/255 → ปรับอัตโนมัติ ×${gain.toFixed(1)}`;
+  }
+  return gain;
+}
+function prepSrc() {
+  if (!$('night').checked || !cv.width) { SRC = vid; return; }
+  if (enh.width !== cv.width || enh.height !== cv.height) { enh.width = cv.width; enh.height = cv.height; }
+  const br = $('nAuto').checked ? autoGain() : $('nBright').value / 100;
+  enhCtx.filter = `brightness(${br}) contrast(${$('nContrast').value / 100})`;
+  enhCtx.drawImage(vid, 0, 0, enh.width, enh.height); SRC = enh;
+}
+
+// ---------------- face blur (privacy) ----------------
+const pxCv = document.createElement('canvas');
+function pixelate(c2d, x, y, w, h) {
+  const W = c2d.canvas.width, H = c2d.canvas.height, x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y)), x1 = Math.min(W, Math.ceil(x + w)), y1 = Math.min(H, Math.ceil(y + h));
+  const ww = x1 - x0, hh = y1 - y0; if (ww < 4 || hh < 4) return;
+  const sw = Math.max(2, Math.round(ww / 10)), sh = Math.max(2, Math.round(hh / 10));
+  pxCv.width = sw; pxCv.height = sh; pxCv.getContext('2d').drawImage(c2d.canvas, x0, y0, ww, hh, 0, 0, sw, sh);
+  const old = c2d.imageSmoothingEnabled; c2d.imageSmoothingEnabled = false; c2d.drawImage(pxCv, 0, 0, sw, sh, x0, y0, ww, hh); c2d.imageSmoothingEnabled = old;
 }
 
 // ---------------- vehicle tracking + speed ----------------
@@ -150,27 +203,29 @@ function track(dets, now) {
     dets.forEach((d, i) => { if (used.has(i)) return; const s = iou(t.box, d.bbox); if (s > bi) { bi = s; best = i; } });
     if (best !== null) {
       used.add(best); const d = dets[best];
-      t.prevCy = t.cy; t.box = d.bbox; t.cy = d.bbox[1] + d.bbox[3]; // bottom edge = road contact
+      t.prevCy = t.cy; t.prevCx = t.cx; t.box = d.bbox; t.cy = d.bbox[1] + d.bbox[3]; t.cx = d.bbox[0] + d.bbox[2] / 2; // bottom edge = road contact
       t.cls = d.class; t.miss = 0; t.seen++;
     } else t.miss++;
   }
   dets.forEach((d, i) => {
     if (used.has(i)) return;
     const cy = d.bbox[1] + d.bbox[3];
-    tracks.push({ id: nextId++, box: d.bbox, cy, prevCy: cy, cls: d.class, miss: 0, seen: 1, tA: null, tB: null, speed: null, counted: false });
+    const cx = d.bbox[0] + d.bbox[2] / 2;
+    tracks.push({ id: nextId++, box: d.bbox, cy, prevCy: cy, cx, prevCx: cx, cls: d.class, miss: 0, seen: 1, tA: null, tB: null, speed: null, counted: false });
   });
   tracks = tracks.filter(t => t.miss < 8);
 
-  const yA = $('ya').value / 100 * cv.height, yB = $('yb').value / 100 * cv.height;
+  const lA = lpx('A'), lB = lpx('B'), rs = +$('ruleStop').value;
   const dist = +$('dist').value, lim = +$('lim').value;
   for (const t of tracks) {
     if (t.miss) continue;
-    const cross = y => (t.prevCy - y) * (t.cy - y) < 0;
-    if (cross(yA) && t.tA === null) {
+    const cross = l => crosses(l, t.prevCx, t.prevCy, t.cx, t.cy);
+    if (rs > 0) parkCheck(t, now, rs);
+    if (cross(lA) && t.tA === null) {
       t.tA = now;
       if (!t.counted) { t.counted = true; lastCross = performance.now(); idleFired = false; stats.count++; stats.types[t.cls] = (stats.types[t.cls] || 0) + 1; const b = hb(); b.count++; b.types[t.cls] = (b.types[t.cls] || 0) + 1; }
     }
-    if (cross(yB) && t.tB === null) t.tB = now;
+    if (cross(lB) && t.tB === null) t.tB = now;
     if (t.tA !== null && t.tB !== null && t.speed === null) {
       const dt = Math.abs(t.tB - t.tA);
       if (dt > 0.05) {
@@ -188,16 +243,25 @@ function track(dets, now) {
   }
 }
 
+function parkCheck(t, now, rs) {
+  const mx = t.box[0] + t.box[2] / 2, my = t.box[1] + t.box[3] / 2;
+  if (!t.ref || Math.hypot(mx - t.ref.x, my - t.ref.y) > cv.width * 0.02) { t.ref = { x: mx, y: my }; t.still = now; return; }
+  if (t.parked || t.seen < 5 || now - t.still < rs) return;
+  if (zone && $('stopZone').checked && !(mx > zone.x && mx < zone.x + zone.w && my > zone.y && my < zone.y + zone.h)) return;
+  t.parked = true;
+  addEvent('park', `(#${t.id} ${VEH[t.cls] || t.cls} จอดนิ่ง ${rs} วินาที)`, { originX: t.box[0], originY: t.box[1], width: t.box[2], height: t.box[3] });
+}
+
 // ---------------- main loop ----------------
 async function loop() {
   if (!running) return;
   if (vid.ended) { setSt('วิดีโอจบแล้ว', false); running = false; return; }
   const now = isFile ? vid.currentTime : performance.now() / 1000;
   if (now !== lastT || !isFile) {
-    lastT = now;
+    lastT = now; prepSrc();
     const needCoco = on.vehicle || on.person || on.bicycle || on.light || on.phone;
     let all = [];
-    if (needCoco && model) all = await model.detect(vid, 25, 0.4);
+    if (needCoco && model) all = await model.detect(SRC, 25, 0.4);
     track(on.vehicle ? all.filter(d => VEH[d.class]) : [], now);
     if (lanes.length) laneLogic();
     others = all.filter(d => OTHER[d.class] && on[OTHER[d.class].k]);
@@ -205,7 +269,7 @@ async function loop() {
     for (const d of others) cur[OTHER[d.class].k]++;
     if (on.phone) phoneLogic(all, now);
 
-    faces = faceNeeded() && faceDet ? detectFaces(vid, cv.width, cv.height) : [];
+    faces = faceNeeded() && faceDet ? detectFaces(SRC, cv.width, cv.height) : [];
     if (faceNeeded()) peopleLogic(now); else { faceAssign = []; zoneHit = false; }
     if (driverNeeded() && landmarker) driverLogic(now);
 
@@ -247,7 +311,8 @@ function label(text, x, y, color, fs) {
   ctx.fillStyle = '#fff'; ctx.fillText(text, x + 4, y - 5);
 }
 function draw() {
-  ctx.drawImage(vid, 0, 0, cv.width, cv.height);
+  ctx.drawImage(SRC, 0, 0, cv.width, cv.height);
+  if ($('blurFace').checked) for (const f of faces) { const b = f.boundingBox, pd = b.width * 0.2; pixelate(ctx, b.originX - pd, b.originY - pd, b.width + 2 * pd, b.height + 2 * pd); }
   if (heatOn && heat && on.vehicle) {
     const W = Math.ceil(cv.width / 16); let mx = 1; for (const v of heat) if (v > mx) mx = v;
     for (let i = 0; i < heat.length; i++) if (heat[i] > 0) {
@@ -257,11 +322,13 @@ function draw() {
   }
   const lim = +$('lim').value, lw = Math.max(2, cv.width / 400), fs = Math.max(12, cv.width / 60);
   ctx.lineWidth = lw; ctx.font = `600 ${fs}px sans-serif`;
-  if (on.vehicle || faceNeeded()) [['A', $('ya').value, '#22c55e'], ['B', $('yb').value, '#f59e0b']].forEach(([n, p, c]) => {
+  if (on.vehicle || faceNeeded()) [['A', '#22c55e'], ['B', '#f59e0b']].forEach(([n, c]) => {
     if (n === 'B' && !on.vehicle) return;
-    const y = p / 100 * cv.height; ctx.strokeStyle = c; ctx.fillStyle = c;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke(); ctx.fillText(n, 8, y - 6);
+    const l = lpx(n); ctx.strokeStyle = c; ctx.fillStyle = c;
+    ctx.beginPath(); ctx.moveTo(l.x1, l.y1); ctx.lineTo(l.x2, l.y2); ctx.stroke(); ctx.fillText(n, l.x1 + 10, l.y1 - 8);
+    [[l.x1, l.y1], [l.x2, l.y2]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, lw * 2.2, 0, 7); ctx.fill(); });
   });
+  if (calTmp) { ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = lw * 1.5; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.moveTo(calTmp.x1, calTmp.y1); ctx.lineTo(calTmp.x2, calTmp.y2); ctx.stroke(); ctx.restore(); }
   if (zone) {
     ctx.save(); ctx.lineWidth = lw * 1.5; ctx.strokeStyle = zoneHit ? '#ef4444' : '#e879f9'; ctx.setLineDash([10, 6]);
     ctx.fillStyle = zoneHit ? 'rgba(239,68,68,.25)' : 'rgba(232,121,249,.10)';
@@ -325,7 +392,7 @@ function beep() {
   try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
     o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = 0.15; o.start(); o.stop(a.currentTime + 0.25); } catch (e) {}
 }
-const EV = { drowsy: 'ง่วง/ตาปิดนาน', yawn: 'หาว', away: 'หันหน้าออก/ก้มหน้า', phone: 'ถือมือถือ' };
+const EV = { drowsy: 'ง่วง/ตาปิดนาน', yawn: 'หาว', away: 'หันหน้าออก/ก้มหน้า', phone: 'ถือมือถือ', park: 'รถจอดนาน' };
 function addEvent(type, text, snapBox) {
   evCount[type]++; hb().ev++;
   events.push({ time: new Date().toLocaleString('th-TH'), type: EV[type], text });
@@ -348,7 +415,8 @@ function saveFaceCrop(bb, prefix, status) {
   const sc = Math.max(1, 240 / w), cw = Math.round(w * sc), ch = Math.round(h * sc);
   const fs = Math.max(13, Math.round(cw / 16)), bh = stampOn ? fs * 2 + 14 : 0;
   crop.width = cw; crop.height = ch + bh;
-  cx.drawImage(vid, x, y, w, h, 0, 0, cw, ch);
+  cx.drawImage(SRC, x, y, w, h, 0, 0, cw, ch);
+  if ($('blurFace').checked) for (const f of faces) { const b = f.boundingBox, pd = b.width * 0.2; pixelate(cx, (b.originX - pd - x) * sc, (b.originY - pd - y) * sc, (b.width + 2 * pd) * sc, (b.height + 2 * pd) * sc); }
   if (stampOn) {
   cx.fillStyle = '#000'; cx.fillRect(0, ch, cw, bh);
   cx.fillStyle = '#fff'; cx.textBaseline = 'top'; cx.font = `600 ${fs}px "IBM Plex Sans Thai", sans-serif`;
@@ -366,7 +434,7 @@ function saveFaceCrop(bb, prefix, status) {
 
 // ---------------- people logic: tracks, in/out, zone, snapshots, count log ----------------
 function peopleLogic(now) {
-  const yA = $('ya').value / 100 * cv.height, maxD = cv.width * 0.12;
+  const lA = lpx('A'), maxD = cv.width * 0.12;
   const pts = faces.map(f => { const b = f.boundingBox; return { x: b.originX + b.width / 2, y: b.originY + b.height / 2 }; });
   const used = new Set(); faceAssign = new Array(faces.length).fill(null);
   for (const t of ftracks) {
@@ -374,7 +442,7 @@ function peopleLogic(now) {
     pts.forEach((p, i) => { if (used.has(i)) return; const d = Math.hypot(p.x - t.x, p.y - t.y); if (d < bd) { bd = d; bi = i; } });
     if (bi >= 0) {
       used.add(bi); const p = pts[bi]; faceAssign[bi] = t;
-      if ((t.y - yA) * (p.y - yA) < 0) { if (p.y > t.y) { pIn++; hb().pin++; } else { pOut++; hb().pout++; } }
+      if (crosses(lA, t.x, t.y, p.x, p.y)) { if (sideOf(lA, p.x, p.y) > 0) { pIn++; hb().pin++; } else { pOut++; hb().pout++; } }
       t.x = p.x; t.y = p.y; t.miss = 0;
     } else t.miss++;
   }
@@ -405,7 +473,7 @@ function analyzeFace(bb) {
   const cx = bb.originX + bb.width / 2, cy = bb.originY + bb.height / 2, s = Math.max(bb.width, bb.height) * 1.9;
   const x0 = Math.min(Math.max(0, cx - s / 2), Math.max(0, cv.width - s)), y0 = Math.min(Math.max(0, cy - s / 2), Math.max(0, cv.height - s));
   const sw = Math.min(s, cv.width), sh = Math.min(s, cv.height);
-  lmCtx.clearRect(0, 0, 256, 256); lmCtx.drawImage(vid, x0, y0, sw, sh, 0, 0, 256, 256);
+  lmCtx.clearRect(0, 0, 256, 256); lmCtx.drawImage(SRC, x0, y0, sw, sh, 0, 0, 256, 256);
   const r = landmarker.detect(lmCv);
   if (!r.faceLandmarks || !r.faceLandmarks.length) return null;
   const lm = r.faceLandmarks[0], cats = r.faceBlendshapes && r.faceBlendshapes[0] ? r.faceBlendshapes[0].categories : [];
@@ -496,7 +564,7 @@ function rowsSummary() {
     'คนเข้า,' + pIn, 'คนออก,' + pOut,
     '',
     'เหตุการณ์ง่วง/ตาปิด,' + evCount.drowsy, 'เหตุการณ์หาว,' + evCount.yawn,
-    'เหตุการณ์หันหน้าออก/ก้มหน้า,' + evCount.away, 'เหตุการณ์ถือมือถือ,' + evCount.phone,
+    'เหตุการณ์หันหน้าออก/ก้มหน้า,' + evCount.away, 'เหตุการณ์ถือมือถือ,' + evCount.phone, 'เหตุการณ์รถจอดนาน,' + evCount.park,
     '',
     'โหมดเก็บรูป,' + ($('noSnap').checked ? 'ไม่เก็บรูป (รายงานอย่างเดียว)' : 'เก็บรูป ' + snaps.length + ' รูป'),
   ];
@@ -742,25 +810,56 @@ $('rLocal').onclick = () => {
   renderReport();
 };
 
-// ---------------- alert zone + lane drawing ----------------
+// ---------------- alert zone + lane drawing + line dragging + calibration ----------------
 (function () {
   const st = $('stage'); let p0 = null;
   const pos = e => { const r = cv.getBoundingClientRect(), k = Math.min(r.width / cv.width, r.height / cv.height);
     return { x: (e.clientX - r.left - (r.width - cv.width * k) / 2) / k, y: (e.clientY - r.top - (r.height - cv.height * k) / 2) / k }; };
-  const rectOf = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
   const kk = () => { const r = cv.getBoundingClientRect(); return Math.min(r.width / cv.width, r.height / cv.height) || 1; };
-  const lineAt = p => { const tol = 16 / kk(); let best = null, bd = tol;
-    [['ya', on.vehicle || faceNeeded()], ['yb', on.vehicle]].forEach(([id, vis]) => { if (!vis) return; const d = Math.abs(p.y - $(id).value / 100 * cv.height); if (d < bd) { bd = d; best = id; } });
-    return best; };
-  st.addEventListener('pointerdown', e => { if (!drawMode) { const id = lineAt(pos(e)); if (id) { dragLine = id; st.setPointerCapture(e.pointerId); } return; } p0 = pos(e); const r = { x: p0.x, y: p0.y, w: 1, h: 1 }; if (drawMode === 'zone') zone = r; else drawTmp = r; st.setPointerCapture(e.pointerId); });
+  const rectOf = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
+  const segDist = (p, x1, y1, x2, y2) => { const dx = x2 - x1, dy = y2 - y1; let t = ((p.x - x1) * dx + (p.y - y1) * dy) / (dx * dx + dy * dy || 1); t = Math.max(0, Math.min(1, t)); return Math.hypot(p.x - (x1 + t * dx), p.y - (y1 + t * dy)); };
+  const lineAt = p => {
+    const tol = 16 / kk(); let best = null, bs = tol;
+    for (const [id, vis] of [['A', on.vehicle || faceNeeded()], ['B', on.vehicle]]) {
+      if (!vis) continue; const l = lpx(id), bias = 8 / kk();
+      const c = [['p1', Math.hypot(p.x - l.x1, p.y - l.y1) - bias], ['p2', Math.hypot(p.x - l.x2, p.y - l.y2) - bias], ['mid', segDist(p, l.x1, l.y1, l.x2, l.y2)]];
+      for (const [part, d] of c) if (d < bs) { bs = d; best = { id, part }; }
+    }
+    return best;
+  };
+  st.addEventListener('pointerdown', e => {
+    if (!drawMode) { const h = lineAt(pos(e)); if (h) { dragLine = { ...h, sp: pos(e), orig: { ...LN[h.id] } }; st.setPointerCapture(e.pointerId); } return; }
+    p0 = pos(e);
+    if (drawMode === 'calib') calTmp = { x1: p0.x, y1: p0.y, x2: p0.x, y2: p0.y };
+    else { const r = { x: p0.x, y: p0.y, w: 1, h: 1 }; if (drawMode === 'zone') zone = r; else drawTmp = r; }
+    st.setPointerCapture(e.pointerId);
+  });
   st.addEventListener('pointermove', e => {
-    if (dragLine) { $(dragLine).value = Math.max(5, Math.min(95, Math.round(pos(e).y / cv.height * 100))); return; }
-    if (!drawMode) { st.style.cursor = lineAt(pos(e)) ? 'ns-resize' : ''; return; }
-    if (!p0) return; const r = rectOf(p0, pos(e)); if (drawMode === 'zone') zone = r; else drawTmp = r; });
+    if (dragLine) {
+      const p = pos(e), L = LN[dragLine.id], o = dragLine.orig, cl = v => Math.max(0, Math.min(1, v));
+      if (dragLine.part === 'p1') { L.x1 = cl(p.x / cv.width); L.y1 = cl(p.y / cv.height); }
+      else if (dragLine.part === 'p2') { L.x2 = cl(p.x / cv.width); L.y2 = cl(p.y / cv.height); }
+      else { const dy = (p.y - dragLine.sp.y) / cv.height; L.y1 = cl(o.y1 + dy); L.y2 = cl(o.y2 + dy); }
+      syncSlider(dragLine.id); return;
+    }
+    if (!drawMode) { const h = lineAt(pos(e)); st.style.cursor = h ? (h.part === 'mid' ? 'ns-resize' : 'move') : ''; return; }
+    if (!p0) return; const p = pos(e);
+    if (drawMode === 'calib') { calTmp.x2 = p.x; calTmp.y2 = p.y; return; }
+    const r = rectOf(p0, p); if (drawMode === 'zone') zone = r; else drawTmp = r;
+  });
   st.addEventListener('pointerup', () => {
     if (dragLine) { dragLine = null; return; }
     if (!drawMode || !p0) return; p0 = null; const mode = drawMode; drawMode = null;
-    $('bZone').classList.remove('on'); $('bLane').classList.remove('on'); msg('');
+    $('bZone').classList.remove('on'); $('bLane').classList.remove('on'); $('bCalib').classList.remove('on'); msg('');
+    if (mode === 'calib') {
+      const c = calTmp; calTmp = null; const len = c ? Math.hypot(c.x2 - c.x1, c.y2 - c.y1) : 0;
+      if (len < 20) return msg('เส้นอ้างอิงสั้นเกินไป ลองลากใหม่');
+      const m = parseFloat(prompt('เส้นที่ลากยาวกี่เมตรในความเป็นจริง?', '5')); if (!(m > 0)) return;
+      const a = lpx('A'), b = lpx('B'), dx = a.x2 - a.x1, dy = a.y2 - a.y1, dl = Math.hypot(dx, dy) || 1, nx = -dy / dl, ny = dx / dl;
+      const gap = Math.abs(((b.x1 + b.x2) / 2 - (a.x1 + a.x2) / 2) * nx + ((b.y1 + b.y2) / 2 - (a.y1 + a.y2) / 2) * ny), d = gap * (m / len);
+      $('dist').value = d.toFixed(1);
+      return msg(`ตั้งระยะ A–B เป็น ${d.toFixed(1)} เมตรแล้ว (แม่นที่สุดเมื่อเส้นอ้างอิงอยู่ระหว่างเส้น A กับ B และขนานทิศทางรถ)`);
+    }
     if (mode === 'zone') {
       $('bZone').textContent = 'ล้างโซนเตือน';
       if (zone && (zone.w < 10 || zone.h < 10)) { zone = null; $('bZone').textContent = 'วาดโซนเตือน'; }
@@ -775,6 +874,8 @@ $('rLocal').onclick = () => {
   };
   $('bLane').onclick = e => { drawMode = 'lane'; e.currentTarget.classList.add('on'); msg('ลากกรอบครอบช่องจราจรหนึ่งช่อง (ทำซ้ำเพื่อเพิ่มช่องถัดไป)'); };
   $('bLaneClear').onclick = () => { lanes = []; laneSeq = 1; tracks.forEach(t => t.lane = {}); render(); };
+  $('bCalib').onclick = e => { drawMode = 'calib'; e.currentTarget.classList.add('on'); msg('ลากเส้นตามทิศทางรถ ระหว่างเส้น A กับ B ตรงช่วงที่รู้ระยะจริง เช่น ช่วงเส้นประบนถนน'); };
+  $('bLineReset').onclick = () => { LN = { A: { x1: 0, y1: 0.4, x2: 1, y2: 0.4 }, B: { x1: 0, y1: 0.7, x2: 1, y2: 0.7 } }; $('ya').value = 40; $('yb').value = 70; };
 })();
 
 // ---------------- lane table + hourly chart ----------------
@@ -826,7 +927,7 @@ function render() {
   const s = stats.speeds; $('kAvg').textContent = s.length ? (s.reduce((a, b) => a + b, 0) / s.length).toFixed(1) : '–';
   $('kPerson').textContent = on.person ? cur.person : '–'; $('kBike').textContent = on.bicycle ? cur.bicycle : '–';
   $('kLight').textContent = on.light ? cur.light : '–'; $('kPhone').textContent = on.phone ? cur.phone : '–';
-  $('eDrowsy').textContent = evCount.drowsy; $('eYawn').textContent = evCount.yawn; $('eAway').textContent = evCount.away; $('ePhone').textContent = evCount.phone;
+  $('eDrowsy').textContent = evCount.drowsy; $('eYawn').textContent = evCount.yawn; $('eAway').textContent = evCount.away; $('ePhone').textContent = evCount.phone; $('ePark').textContent = evCount.park;
   renderExtras();
   $('types').innerHTML = Object.keys(VEH).map(k => `<div class="k"><small>${VEH[k]}</small><b>${stats.types[k] || 0}</b></div>`).join('');
 }
@@ -857,6 +958,56 @@ try { if (localStorage.getItem('argus-nosnap') === '1') { $('noSnap').checked = 
 $('bSnapZip').onclick = exportSnaps;
 $('bCsv').onclick = exportCsv;
 $('bHourCsv').onclick = exportHourly;
+
+// ---------------- profiles ----------------
+const PROF_VALS = ['ya', 'yb', 'dist', 'lim', 'faceGrid', 'snapMax', 'ruleHour', 'ruleOver', 'ruleIdle', 'ruleStop', 'nBright', 'nContrast', 'autoEvery'];
+const PROF_CHK = ['noSnap', 'stampOn', 'clipOn', 'zoneSound', 'autoReset', 'night', 'nAuto', 'blurFace', 'stopZone'];
+const getProfs = () => { try { return JSON.parse(localStorage.getItem('argus-profiles') || '{}'); } catch (e) { return {}; } };
+const frac = o => o ? (o.fr ? { x: o.x, y: o.y, w: o.w, h: o.h } : { x: o.x / cv.width, y: o.y / cv.height, w: o.w / cv.width, h: o.h / cv.height }) : null;
+function collectProfile() {
+  return { v: 1, vals: Object.fromEntries(PROF_VALS.map(i => [i, $(i).value])), chk: Object.fromEntries(PROF_CHK.map(i => [i, $(i).checked])),
+    on: { ...on }, ln: JSON.parse(JSON.stringify(LN)), lanes: lanes.map(l => ({ ...frac(l), name: l.name, c: l.c })), zone: frac(zone) };
+}
+async function applyProfile(p) {
+  PROF_VALS.forEach(i => { if (p.vals && p.vals[i] !== undefined) $(i).value = p.vals[i]; });
+  PROF_CHK.forEach(i => { if (p.chk && p.chk[i] !== undefined) $(i).checked = p.chk[i]; });
+  ['noSnap', 'clipOn', 'autoEvery', 'ruleHour'].forEach(i => $(i).onchange && $(i).onchange());
+  if (p.ln) { LN = p.ln; syncSlider('A'); syncSlider('B'); }
+  lanes = (p.lanes || []).map((l, i) => ({ ...l, id: i + 1, in: 0, out: 0, fr: true })); laneSeq = lanes.length + 1;
+  zone = p.zone ? { ...p.zone, fr: true } : null; zoneHit = false; $('bZone').textContent = zone ? 'ล้างโซนเตือน' : 'วาดโซนเตือน';
+  if (cvReady) fixFractions();
+  for (const k of FEATS) if (p.on && p.on[k] !== undefined) await setFeat(k, !!p.on[k]);
+  render();
+}
+function refreshProfs(sel) {
+  const names = Object.keys(getProfs()); $('profSel').innerHTML = names.length ? names.map(n => `<option>${n.replace(/</g, '&lt;')}</option>`).join('') : '<option value="">(ยังไม่มี)</option>';
+  if (sel && names.includes(sel)) $('profSel').value = sel;
+}
+$('bProfSave').onclick = () => {
+  const name = (prompt('ตั้งชื่อโปรไฟล์ (เช่น กล้องหน้าบ้าน)', $('profSel').value || '') || '').trim(); if (!name) return;
+  const all = getProfs(); all[name] = collectProfile();
+  try { localStorage.setItem('argus-profiles', JSON.stringify(all)); localStorage.setItem('argus-prof-last', name); } catch (e) { return msg('บันทึกไม่ได้: ' + e.message); }
+  refreshProfs(name); msg('บันทึกโปรไฟล์ "' + name + '" แล้ว');
+};
+$('bProfLoad').onclick = async () => {
+  const n = $('profSel').value, p = getProfs()[n]; if (!p) return msg('ยังไม่มีโปรไฟล์ให้ใช้');
+  await applyProfile(p); try { localStorage.setItem('argus-prof-last', n); } catch (e) {} msg('ใช้โปรไฟล์ "' + n + '" แล้ว');
+};
+$('bProfDel').onclick = () => {
+  const n = $('profSel').value; if (!n || !confirm('ลบโปรไฟล์ "' + n + '" ใช่ไหม?')) return;
+  const all = getProfs(); delete all[n]; try { localStorage.setItem('argus-profiles', JSON.stringify(all)); } catch (e) {} refreshProfs();
+};
+$('profAuto').onchange = () => { try { localStorage.setItem('argus-prof-auto', $('profAuto').checked ? '1' : '0'); } catch (e) {} };
+try { if (localStorage.getItem('argus-prof-auto') === '0') $('profAuto').checked = false; } catch (e) {}
+refreshProfs(localStorage.getItem('argus-prof-last'));
+if ($('profAuto').checked) { const n = localStorage.getItem('argus-prof-last'), p = n && getProfs()[n]; if (p) applyProfile(p).then(() => msg('ใช้โปรไฟล์ล่าสุด "' + n + '" อัตโนมัติ')); }
+
+// ---------------- install as app (PWA) ----------------
+let installEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('bInstall').style.display = ''; });
+$('bInstall').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice; installEv = null; $('bInstall').style.display = 'none'; };
+addEventListener('appinstalled', () => { $('bInstall').style.display = 'none'; msg('ติดตั้งแล้ว เปิดได้จากไอคอนบนเดสก์ท็อป/เมนู Start'); });
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // light / dark theme: same setting as the Hub (localStorage "hub-theme"; light = no attribute)
 $('bTheme').onclick = () => {
