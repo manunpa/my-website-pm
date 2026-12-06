@@ -1301,7 +1301,8 @@ const unplanned = () => !!(template?.matrix || template?.rsc) && !report.vehicle
 // กลุ่มรถบนหน้าทำงาน เรียงตามลำดับนี้ แต่ละกลุ่มคนละสี (ป้าย BRP ในชื่อรถ = BRP ที่เหลือ = BPK)
 const GROUPS = [['bpk', 'BPK'], ['brp', 'BRP'], ['nkc', 'นครชุม'], ['amm', 'AMMONIA'], ['c3', 'C3']];
 function carGroup(v) {
-    if (!template?.matrix) return '';
+    // กลุ่ม BPK/BRP/นครชุม/AMMONIA/C3 เป็นของฟอร์ม Atlas เท่านั้น ฟอร์มอื่นที่เป็นตารางเหมือนกัน (เช่น Shell) ไม่แยกกลุ่ม
+    if (!template?.matrix || !/atlas/i.test(template.name || '')) return '';
     const from = v.group || '';
     // ส่วน BRP-LPG-C3 ท้ายฟอร์ม และรถที่ช่องโปรแกรมระบุว่าประจำหน่วยงาน C3
     if (/C3/i.test(from + ' ' + (v.program || ''))) return 'c3';
