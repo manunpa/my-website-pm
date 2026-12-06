@@ -138,9 +138,12 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
     </div>
 
     <div class="grp">
-      <h2><span class="n">5</span> โซนเตือน</h2>
+      <h2><span class="n">5</span> โซนเตือน และช่องจราจร</h2>
       <div class="body">
         <button id="bZone">วาดโซนเตือน</button>
+        <button id="bLane">เพิ่มช่องจราจร</button>
+        <button id="bLaneClear">ล้างช่องจราจร</button>
+        <div class="sub" style="flex-basis:100%">ช่องจราจร: ลากกรอบครอบถนนทีละช่อง ระบบนับรถที่ผ่านช่องแยกขาเข้า (ลง/ขวา) กับขาออก (ขึ้น/ซ้าย) กรอบสูงนับแนวตั้ง กรอบกว้างนับแนวนอน</div>
         <label class="inl"><input type="checkbox" id="zoneSound" checked>เสียงเตือน (โซน/เหตุการณ์ผิดปกติ)</label>
       </div>
     </div>
@@ -150,10 +153,22 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
       <div class="body">
         <button class="p" id="bSummary">CSV รายงานสรุป</button>
         <button id="bCsv">CSV ความเร็วรถ</button>
+        <button id="bHourCsv">CSV รายชั่วโมง</button>
         <button id="bPeopleCsv">CSV จำนวนคน</button>
         <button id="bEvCsv">CSV เหตุการณ์ผิดปกติ</button>
         <button id="bSnapZip">รูปทั้งหมด (ZIP) · 0</button>
         <button id="bReset" class="danger">รีเซ็ตสถิติ</button>
+      </div>
+    </div>
+
+    <div class="grp">
+      <h2><span class="n">7</span> บันทึกรายงานอัตโนมัติ</h2>
+      <div class="body">
+        <label>บันทึกทุก<select id="autoEvery"><option value="0" selected>ปิด</option><option value="15">15 นาที</option><option value="60">1 ชั่วโมง</option><option value="day">สิ้นวัน (เที่ยงคืน)</option></select></label>
+        <button id="bFolder">เลือกโฟลเดอร์บันทึก</button>
+        <label class="inl" style="flex-basis:100%"><input type="checkbox" id="autoReset">เริ่มนับใหม่หลังบันทึกแต่ละรอบ</label>
+        <button id="bSaveNow">บันทึกตอนนี้</button>
+        <div class="sub" style="flex-basis:100%" id="autoInfo">ถ้าไม่เลือกโฟลเดอร์ จะดาวน์โหลดเป็นไฟล์ ZIP เข้า Downloads (ต้องเปิดหน้านี้ทิ้งไว้)</div>
       </div>
     </div>
   </section>
@@ -173,6 +188,13 @@ h3{margin:14px 0 6px;font-size:13px;color:var(--mut);font-weight:700}
       </div>
       <h3>แยกประเภทรถ</h3>
       <div class="grid" id="types"></div>
+
+      <h3>นับตามช่องจราจร</h3>
+      <div id="lanes" class="sub">ยังไม่มีช่องจราจร (กลุ่ม 5)</div>
+
+      <h3>สถิติรายชั่วโมง
+        <select id="hMetric" style="font-weight:400;margin-left:6px"><option value="count">รถข้ามเส้น A</option><option value="avg">ความเร็วเฉลี่ย</option><option value="over">เกินกำหนด</option><option value="pin">คนเข้า</option><option value="ev">เหตุการณ์ผิดปกติ</option></select></h3>
+      <canvas id="hChart" width="520" height="170" style="width:100%;height:auto;background:var(--in);border:1px solid var(--line);border-radius:10px"></canvas>
 
       <h3>คนและใบหน้า</h3>
       <div class="grid">
