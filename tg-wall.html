@@ -30,6 +30,20 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 .top.final .date{color:#ffe4e4}
 @keyframes flow{from{background-position:0% 0}to{background-position:-150% 0}}
 @media (prefers-reduced-motion:reduce){.top.final{animation:none}}
+/* เตือนเต็มจอ: เรื่องที่ต้องตรวจสอบ เข้า Telegram เกิน 2 นาทีแล้วยังไม่มีคนตอบ */
+.alarm{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:40px;color:#fff;text-align:center;background:linear-gradient(110deg,#7f1d1d,#dc2626,#f97316,#dc2626,#7f1d1d,#dc2626,#f97316,#dc2626,#7f1d1d);background-size:300% 100%;animation:flow 6s linear infinite}
+.alarm[hidden]{display:none}
+.alarm .ah{font-size:30px;font-weight:700;letter-spacing:.04em}
+.alarm .an{background:#fff;color:#b91c1c;border-radius:10px;padding:2px 14px;font-weight:800}
+.alarm .ah small{font-size:22px;opacity:.9}
+.alarm .ag{display:inline-block;background:#fff;color:#7f1d1d;border-radius:99px;padding:6px 26px;font-size:34px;font-weight:800}
+.alarm .ae{font-size:72px;font-weight:800;line-height:1.15;text-shadow:0 3px 12px rgba(0,0,0,.35)}
+.alarm .ap{font-size:130px;font-weight:800;line-height:1;letter-spacing:.02em;text-shadow:0 4px 16px rgba(0,0,0,.4)}
+.alarm .ad{font-size:34px;opacity:.95}
+.alarm .aw{font-size:44px;font-weight:800;background:rgba(0,0,0,.28);border-radius:14px;padding:8px 26px}
+.alarm .at{font-size:24px;opacity:.9}
+.alarm .more{font-size:24px;opacity:.95;max-width:90%}
+@media (prefers-reduced-motion:reduce){.alarm{animation:none}}
 .stats{justify-self:end;display:flex;gap:28px}
 .stat{display:flex;flex-direction:column;align-items:center;line-height:1.1}
 .stat b{font-size:34px;font-variant-numeric:tabular-nums}
@@ -129,6 +143,7 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
     <button class="ib" id="btnMenu" aria-label="ตั้งค่า" title="ตั้งค่า">⚙</button>
   </span>
 </div>
+<div class="alarm" id="alarm" hidden></div>
 <div class="menu" id="menu" hidden>
   <div class="mh">กลุ่มต่อหน้า (หมุนเปลี่ยนหน้าทุก 20 วินาที)</div>
   <div class="ctrl" id="layoutBtns"><button data-c="2">2</button><button data-c="3">3</button><button data-c="4">4</button><button data-c="all">ทั้งหมด</button></div>
@@ -301,7 +316,7 @@ function toMsg(g,r){
   const url=(all.match(/https?:\/\/\S+/g)||[]);
   const event=pick(r,['เหตุการณ์','สถานะ','ประเภทสัญญาณเตือน','Alarm Type','หัวข้อ','สื่อ'])||'(ไม่ระบุหัวข้อ)';
   const sp=parseFloat(pick(r,['ความเร็ว']));
-  return {group:g.key,id:g.key+':'+r.message_id,time:isFinite(t)?t:Date.now(),lag,event,
+  return {group:g.key,id:g.key+':'+r.message_id,time:isFinite(t)?t:Date.now(),sent:isFinite(sent)?sent:(isFinite(t)?t:Date.now()),lag,event,
     sev:/หลับ|โทรศัพท์|ฉุกเฉิน|Emergency|เร็วเกิน|เกินกำหนด/i.test(event)?'hi':'mid',
     plate:pick(r,['ทะเบียน','ชื่อรถ','ชื่ออุปกรณ์','Device Name']),
     driver:pick(r,['พขร','คนขับรถ','ชื่อคนขับ','คนขับ','Driver']).replace(/^[-–]$/,''),
@@ -369,6 +384,42 @@ function cutoffWarn(){
 function clockTick(){cutoffWarn();const d=new Date();$('clock').textContent=d.toLocaleTimeString('th-TH',{hour12:false});$('date').textContent=d.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
 clockTick();setInterval(clockTick,1000);
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'){document.querySelector('.pane.big')?.classList.remove('big');render();} });
+
+// ===== เตือนเต็มจอ: เรื่องที่ต้องตรวจสอบ เข้า Telegram เกิน ALARM_MIN นาทีแล้วยังไม่มีคนตอบ =====
+// แสดงผลอย่างเดียว ไม่ต้องกดอะไร: ขึ้น ALARM_SHOW วินาที แล้วหายเอง ถ้ายังไม่มีคนตอบจะขึ้นซ้ำทุก ALARM_EVERY วินาที
+// เรื่องใหม่ที่เพิ่งครบ ALARM_MIN นาทีขึ้นทันที · หายถาวรเมื่อมีคนตอบ · ทดสอบด้วย ?alarmtest
+const ALARM_MIN=1, ALARM_SHOW=10, ALARM_EVERY=60, ALARM_ROT=5;
+let alarmStart=0, alarmNext=0, alarmKey='', alarmSeen=new Set();
+function alarmList(){
+  const now=Date.now();
+  return GROUPS.filter(g=>!hidden.has(g.key)).flatMap(g=>data[g.key]||[])
+    .filter(m=>isWait(m) && now-m.sent>=ALARM_MIN*60000)
+    .sort((a,b)=>a.sent-b.sent);
+}
+function alarmTick(){
+  const L=alarmList(), box=$('alarm'), now=Date.now();
+  if(!L.length){ box.hidden=true; alarmKey=''; alarmNext=0; alarmSeen.clear(); return; }
+  const fresh=L.some(m=>!alarmSeen.has(m.id)); L.forEach(m=>alarmSeen.add(m.id));
+  if(fresh || now>=alarmNext){ alarmStart=now; alarmNext=now+ALARM_EVERY*1000; }
+  if(now-alarmStart>=ALARM_SHOW*1000){ box.hidden=true; alarmKey=''; return; }
+  const i=Math.floor((now-alarmStart)/(ALARM_ROT*1000))%L.length, m=L[i], g=GROUPS.find(x=>x.key===m.group)||{name:m.group};
+  const mins=Math.floor((now-m.sent)/60000), key=m.id+'|'+mins+'|'+L.length;
+  box.hidden=false; if(key===alarmKey) return; alarmKey=key;
+  box.innerHTML=`<div class="ah">⚠ ยังไม่มีคนตอบ · <span class="an">รอดำเนินการ ${L.length}</span>${L.length>1?` <small>(เรื่องที่ ${i+1})</small>`:''}</div>
+    <div class="ag">${esc(g.name)}</div>
+    <div class="ae">${esc(m.event)}</div>
+    ${m.plate?`<div class="ap">${esc(m.plate)}</div>`:''}
+    ${m.driver?`<div class="ad">${esc(m.driver)}</div>`:''}
+    <div class="aw">รอมาแล้ว ${mins} นาที</div>
+    <div class="at">เกิดเหตุ ${hm(m.time)}${m.place?' · '+esc(m.place):''}</div>
+    ${L.length>1?`<div class="more">ค้างอีก: ${L.filter(x=>x!==m).slice(0,4).map(x=>esc((x.plate||'')+' '+x.event)).join(' · ')}${L.length>5?' …':''}</div>`:''}`;
+}
+setInterval(alarmTick,1000);
+if(new URLSearchParams(location.search).has('alarmtest')){
+  const k=data.toyota?'toyota':GROUPS[0].key, now=Date.now();
+  setTimeout(()=>add({group:k,id:k+':test',time:now-150000,sent:now-125000,lag:25,event:'แจ้งเตือนการหาวนอน',sev:'mid',plate:'SC041',driver:'MR. TAWATCHAI BUNGANGAM',place:'ทุ่งสุขลา ศรีราชา ชลบุรี',map:'',video:'',reply:'',replyBy:'',replyAt:''},true),4000);
+  setTimeout(()=>add({group:k,id:k+':test2',time:now-200000,sent:now-190000,lag:10,event:'ใช้โทรศัพท์มือถือ',sev:'hi',plate:'SC010',driver:'',place:'บางละมุง ชลบุรี',map:'',video:'',reply:'',replyBy:'',replyAt:''},true),4000);
+}
 
 chips(); render();
 requireLogin(()=>{ poll(); setInterval(poll,POLL_MS); });
