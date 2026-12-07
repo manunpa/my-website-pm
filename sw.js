@@ -8,7 +8,7 @@
  *
  * อัปเดตเวอร์ชัน: เปลี่ยน VERSION ทุกครั้งที่อยากล้าง Cache เก่าทิ้งทั้งหมด
  */
-const VERSION = '2026-11-23.1';
+const VERSION = '2026-12-08.1';
 const PREFIX = 'access-hub-';
 const CACHE = PREFIX + VERSION;
 
