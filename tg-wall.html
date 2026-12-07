@@ -45,6 +45,9 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 .alarm .aw{font-size:44px;font-weight:800;background:rgba(0,0,0,.28);border-radius:14px;padding:8px 26px}
 .alarm .at{font-size:24px;opacity:.9}
 .alarm .more{font-size:24px;opacity:.95;max-width:90%}
+/* เรื่องอื่น (ชน / มือถือ / เบรก / จอดห้ามจอด) → โทนม่วง */
+.alarm.alt{background:linear-gradient(110deg,#3b0764,#7e22ce,#c026d3,#7e22ce,#3b0764,#7e22ce,#c026d3,#7e22ce,#3b0764);background-size:300% 100%}
+.alarm.alt .ag{color:#3b0764}.alarm.alt .an{color:#7e22ce}
 @media (prefers-reduced-motion:reduce){.alarm{animation:none}}
 .stats{justify-self:end;display:flex;gap:28px}
 .stat{display:flex;flex-direction:column;align-items:center;line-height:1.1}
@@ -393,6 +396,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'){document.querySele
 // ===== เตือนเต็มจอ: เรื่องที่ต้องตรวจสอบ เข้า Telegram เกิน ALARM_MIN นาทีแล้วยังไม่มีคนตอบ =====
 // แสดงผลอย่างเดียว ไม่ต้องกดอะไร: ขึ้น ALARM_SHOW วินาที แล้วหายเอง ถ้ายังไม่มีคนตอบจะขึ้นซ้ำทุก ALARM_EVERY วินาที
 // เรื่องใหม่ที่เพิ่งครบ ALARM_MIN นาทีขึ้นทันที · หายถาวรเมื่อมีคนตอบ · ทดสอบด้วย ?alarmtest
+const ALARM_RED=/หาว|yawn|หลับ|ปิดตา|ง่วง|fatigue|drows|ช่วยเหลือ|ฉุกเฉิน|emergency|sos/i;  // โทนแดงส้ม — ที่เหลือโทนม่วง
 const ALARM_MIN=1, ALARM_SHOW=30, ALARM_EVERY=60, ALARM_ROT=5;
 let alarmStart=0, alarmNext=0, alarmKey='', alarmSeen=new Set();
 function alarmList(){
@@ -410,6 +414,7 @@ function alarmTick(){
   const i=Math.floor((now-alarmStart)/(ALARM_ROT*1000))%L.length, m=L[i], g=GROUPS.find(x=>x.key===m.group)||{name:m.group};
   const mins=Math.floor((now-m.sent)/60000), key=m.id+'|'+mins+'|'+L.length;
   box.hidden=false; if(key===alarmKey) return; alarmKey=key;
+  box.classList.toggle('alt',!ALARM_RED.test(m.event));
   box.innerHTML=`<div class="ah">⚠ <span class="an">รอดำเนินการ ${L.length}</span>${L.length>1?` <small>(เรื่องที่ ${i+1})</small>`:''}</div>
     <div class="ag">${esc(g.name)}</div>
     <div class="ae">${esc(m.event)}</div>
