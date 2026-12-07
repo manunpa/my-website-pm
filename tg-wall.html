@@ -415,7 +415,6 @@ function alarmTick(){
     <div class="ae">${esc(m.event)}</div>
     ${m.plate?`<div class="ap">${esc(m.plate)}</div>`:''}
     ${m.driver?`<div class="ad">${esc(m.driver)}</div>`:''}
-    <div class="aw">รอมาแล้ว ${mins} นาที</div>
     <div class="at">เกิดเหตุ ${hm(m.time)}${m.place?' · '+esc(m.place):''}</div>
     ${L.length>1?`<div class="more">ค้างอีก: ${L.filter(x=>x!==m).slice(0,4).map(x=>esc((x.plate||'')+' '+x.event)).join(' · ')}${L.length>5?' …':''}</div>`:''}`;
 }
