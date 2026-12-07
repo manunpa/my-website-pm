@@ -1,6 +1,6 @@
 import { requireLogin, fetchProtectedText, PRESENCE_URL, auth } from './firebase-guard.js?v=20261202-signal';
 import { readTemplate, buildReport, colName } from './bbs-xlsx.js?v=11';
-import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=32';
+import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=33';
 import { readHourly, buildHourly, readPriorMatrix, baseCar, plainName } from './bbs-hourly.js?v=26';
 import { readPrior } from './bbs-prior.js?v=4';
 import { readPlanShots, shotPlan } from './bbs-planshot.js?v=1';

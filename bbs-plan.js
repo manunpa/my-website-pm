@@ -443,7 +443,7 @@ function readConfirm(rows, header, shift, add, moved, end = Infinity) {
     for (const row of body) {
         const no = carNo(row, scc, moved);
         if (!no) continue;
-        for (const g of groups) {
+        groups.forEach((g, gi) => {
             const range = [g.start, g.stop]; // กลุ่มคอลัมน์ พขร. ชุดนี้
             // ช่องชื่อพขร. ตามหัวคอลัมน์: รับชื่อที่ไม่มีคำนำหน้าด้วย (ชื่อ นามสกุล ภาษาไทย) ส่วนที่หาจากช่องอื่นยังต้องมีคำนำหน้า
             const name = pick(row, [g.name], (t) => isName(t) || bareName(t), isName, range);
@@ -460,15 +460,17 @@ function readConfirm(rows, header, shift, add, moved, end = Infinity) {
             if (name.moved) moved(no, 'พขร.');
             if (number.moved) moved(no, 'NOM');
             if (place.moved) moved(no, 'ลูกค้า');
-            if (!person && !places.length && !nom) continue;
+            if (!person && !places.length && !nom) return;
             add(no, {
                 plate: (row.cells.get(plate) || '').split('/')[0].trim(),
-                driver: person ? driver : '',
+                // กลุ่มแรก = พขร.1 กลุ่มถัดไป (เที่ยว 2) = พขร.2 ไม่เอาไปแทน พขร.1
+                driver: person && !gi ? driver : '',
+                ...(person && gi ? { second: driver } : {}),
                 riskIfEmpty: (row.cells.get(risk) || '').charAt(0).toUpperCase(),
                 // NOM มี 1 เลขต่อแถว ใส่ที่งานแรก
                 trips: places.length ? places.map((cust, n) => ({ ship: n ? '' : nom, cust })) : nom ? [{ ship: nom, cust: '' }] : []
             });
-        }
+        });
     }
     return '';
 }
@@ -762,6 +764,11 @@ export async function readPlans(files, date, shift) {
             return;
         }
         v.driver ||= item.driver;
+        // Confirm fleet SRC: พขร. ของเที่ยว 2 (คนละคนกับ พขร.1)
+        const bare = (n) => String(n || '').replace(/^(นาย|นางสาว|นาง|น\.ส\.)|\s/g, '');
+        // ไม่มี พขร. ในกลุ่มแรกเลย = คันนี้มีแต่เที่ยว 2 ให้เป็น พขร.1 เหมือนเดิม
+        if (item.second && !v.driver) v.driver = item.second;
+        else if (item.second && bare(item.second) !== bare(v.driver)) v.driver2 ||= item.second;
         v.risk ||= item.risk || '';
         v.riskIfEmpty ||= item.riskIfEmpty || '';
         for (const t of item.trips) {
