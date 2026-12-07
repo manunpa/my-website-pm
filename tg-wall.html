@@ -30,7 +30,7 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 .top.final .date{color:#ffe4e4}
 @keyframes flow{from{background-position:0% 0}to{background-position:-150% 0}}
 @media (prefers-reduced-motion:reduce){.top.final{animation:none}}
-/* เตือนเต็มจอ: เรื่องที่ต้องตรวจสอบ เข้า Telegram เกิน 2 นาทีแล้วยังไม่มีคนตอบ */
+/* เตือนเต็มจอ: เรื่องที่ต้องตรวจสอบ เข้า Telegram เกิน 1 นาทีแล้วยังไม่มีคนตอบ */
 .alarm{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:40px;color:#fff;text-align:center;background:linear-gradient(110deg,#7f1d1d,#dc2626,#f97316,#dc2626,#7f1d1d,#dc2626,#f97316,#dc2626,#7f1d1d);background-size:300% 100%;animation:flow 6s linear infinite}
 .alarm[hidden]{display:none}
 .alarm .ah{font-size:30px;font-weight:700;letter-spacing:.04em}
@@ -405,7 +405,7 @@ function alarmTick(){
   const i=Math.floor((now-alarmStart)/(ALARM_ROT*1000))%L.length, m=L[i], g=GROUPS.find(x=>x.key===m.group)||{name:m.group};
   const mins=Math.floor((now-m.sent)/60000), key=m.id+'|'+mins+'|'+L.length;
   box.hidden=false; if(key===alarmKey) return; alarmKey=key;
-  box.innerHTML=`<div class="ah">⚠ ยังไม่มีคนตอบ · <span class="an">รอดำเนินการ ${L.length}</span>${L.length>1?` <small>(เรื่องที่ ${i+1})</small>`:''}</div>
+  box.innerHTML=`<div class="ah">⚠ <span class="an">รอดำเนินการ ${L.length}</span>${L.length>1?` <small>(เรื่องที่ ${i+1})</small>`:''}</div>
     <div class="ag">${esc(g.name)}</div>
     <div class="ae">${esc(m.event)}</div>
     ${m.plate?`<div class="ap">${esc(m.plate)}</div>`:''}
