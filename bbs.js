@@ -2042,32 +2042,6 @@ function applyShots() {
     render();
 }
 
-function bindShots() {
-    $('shot-all').append(typeSelect('สถานะของทุกคัน', 'none', (value) => {
-        for (const item of shotItems) item.type = value;
-        drawShots();
-    }));
-    $('shot-all').lastElementChild.id = 'shot-type';
-    $('shot-button').addEventListener('click', openShots);
-    $('shot-file').addEventListener('change', () => { addShots($('shot-file').files); $('shot-file').value = ''; });
-    // วางรูปที่คัดลอกไว้ได้จากทุกที่ในหน้า (ข้อความที่วางในช่องกรอกไม่ถูกแตะ)
-    document.addEventListener('paste', (e) => {
-        const images = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
-        if (!images.length) return;
-        e.preventDefault();
-        if ($('alert-dialog').open) alertImage(images);
-        else addShots(images);
-    });
-    // ปุ่มวาง สำหรับมือถือที่ไม่มี Ctrl+V
-    $('shot-paste').addEventListener('click', async () => {
-        try {
-            const images = [];
-            for (const item of await navigator.clipboard.read()) {
-                const type = item.types.find((t) => t.startsWith('image/'));
-                if (type) images.push(await item.getType(type));
-            }
-            if (images.length) addShots(images);
-            else say('shot-state', ['warn', 'ยังไม่มีรูปในคลิปบอร์ด กรุณาคัดลอกรูปก่อน']);
 async function grabScreen() {
     let stream;
     try {
@@ -2138,9 +2112,39 @@ async function grabScreen() {
     dlg.showModal();
 }
 
+function bindShots() {
+    $('shot-all').append(typeSelect('สถานะของทุกคัน', 'none', (value) => {
+        for (const item of shotItems) item.type = value;
+        drawShots();
+    }));
+    $('shot-all').lastElementChild.id = 'shot-type';
+    $('shot-button').addEventListener('click', openShots);
+    $('shot-file').addEventListener('change', () => { addShots($('shot-file').files); $('shot-file').value = ''; });
+    // วางรูปที่คัดลอกไว้ได้จากทุกที่ในหน้า (ข้อความที่วางในช่องกรอกไม่ถูกแตะ)
+    document.addEventListener('paste', (e) => {
+        const images = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+        if (!images.length) return;
+        e.preventDefault();
+        if ($('alert-dialog').open) alertImage(images);
+        else addShots(images);
+    });
+    // ปุ่มวาง สำหรับมือถือที่ไม่มี Ctrl+V
+    $('shot-paste').addEventListener('click', async () => {
+        try {
+            const images = [];
+            for (const item of await navigator.clipboard.read()) {
+                const type = item.types.find((t) => t.startsWith('image/'));
+                if (type) images.push(await item.getType(type));
+            }
+            if (images.length) addShots(images);
+            else say('shot-state', ['warn', 'ยังไม่มีรูปในคลิปบอร์ด กรุณาคัดลอกรูปก่อน']);
         } catch {
             say('shot-state', ['warn', 'เบราว์เซอร์ไม่อนุญาตให้อ่านคลิปบอร์ด ใช้ Ctrl+V หรือเลือกรูปแทน']);
         }
+    });
+    $('shot-grab').addEventListener('click', () => {
+        if (navigator.mediaDevices?.getDisplayMedia) grabScreen();
+        else say('shot-state', ['warn', 'เบราว์เซอร์นี้ไม่รองรับการแคปหน้าจอ (ลองใช้ Chrome หรือ Edge บนคอม)']);
     });
     const zone = $('shot-zone');
     zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
@@ -2168,11 +2172,6 @@ function summaryText() {
         for (const r of rounds) {
             const failed = Object.entries(r.marks || {}).filter(([, mark]) => mark === 'O')
                 .map(([col]) => String(template.checks[col] || col).replace(/\s+/g, ' ').trim().slice(0, 60));
-    // แคปหน้าจอแล้วลากเลือกพื้นที่ (เฉพาะคอมที่เบราว์เซอร์รองรับ)
-    if (navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
-        $('shot-grab').hidden = false;
-        $('shot-grab').addEventListener('click', grabScreen);
-    }
             if (!failed.length && !r.note) continue;
             const line = '- ' + withCrew(v, tag(v)) + ' ' + shortTime(r) + ' ' + (r.place || '') + ': ' + (r.note || failed.join(', '));
             (failed.length ? issues : notes).push(line);
