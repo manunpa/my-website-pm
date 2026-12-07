@@ -211,7 +211,9 @@ function splitTrips(ship, cust) {
 
 // ===== หน้างานใส่ผิดช่อง: ช่องตามหัวคอลัมน์ว่างหรือข้อมูลไม่เข้าพวก ให้หาจากช่องอื่นในแถว (LLK, SRC) =====
 const isName = (t) => DRIVER.test(t);
-const isText = (t) => !!t && !isName(t) && !/^[\d\s.,\/\-:]+$/.test(t) && !/^SCC\s*\d+/i.test(t);
+/** ชื่อ นามสกุล ภาษาไทยไม่มีคำนำหน้า เช่น "ไพรฑูรย์ ชุนสา" (ไม่ใช่ชื่อลูกค้า/สถานที่) */
+const bareName = (t) => /^[ก-๙]{2,}\s+[ก-๙]{2,}$/.test(t) && !CUSTOMER.test(t) && !/จก|ปั๊ม|สาขา|คลัง/.test(t);
+const isText = (t) =>!!t && !isName(t) && !/^[\d\s.,\/\-:]+$/.test(t) && !/^SCC\s*\d+/i.test(t);
 const CUSTOMER = /บจก|บมจ|หจก|หสน|บริษัท|สหกรณ์|ปิโตร|ออย|บริการ|เซอร์วิส|แก๊ส|พลังงาน/;
 
 /** อ่านช่อง cols ที่ควรอยู่ก่อน ไม่ได้จึงหาช่องใกล้สุดในช่วง [lo, hi] (moved = เจอผิดที่) */
@@ -443,8 +445,10 @@ function readConfirm(rows, header, shift, add, moved, end = Infinity) {
         if (!no) continue;
         for (const g of groups) {
             const range = [g.start, g.stop]; // กลุ่มคอลัมน์ พขร. ชุดนี้
-            const name = pick(row, [g.name], isName, isName, range);
+            // ช่องชื่อพขร. ตามหัวคอลัมน์: รับชื่อที่ไม่มีคำนำหน้าด้วย (ชื่อ นามสกุล ภาษาไทย) ส่วนที่หาจากช่องอื่นยังต้องมีคำนำหน้า
+            const name = pick(row, [g.name], (t) => isName(t) || bareName(t), isName, range);
             const driver = name.value;
+            const person = isName(driver) || (!name.moved && bareName(driver));
             // NOM ผิดช่องต้องขึ้นต้นเหมือนเลข NOM อื่นในไฟล์ กันหยิบเลขในหมายเหตุ
             const number = g.nom === undefined ? { value: '' }
                 : pick(row, [g.nom], (t) => nomShape.test(t), knownNom, [range[0], range[1] + 1]);
@@ -456,10 +460,10 @@ function readConfirm(rows, header, shift, add, moved, end = Infinity) {
             if (name.moved) moved(no, 'พขร.');
             if (number.moved) moved(no, 'NOM');
             if (place.moved) moved(no, 'ลูกค้า');
-            if (!DRIVER.test(driver) && !places.length && !nom) continue;
+            if (!person && !places.length && !nom) continue;
             add(no, {
                 plate: (row.cells.get(plate) || '').split('/')[0].trim(),
-                driver: DRIVER.test(driver) ? driver : '',
+                driver: person ? driver : '',
                 riskIfEmpty: (row.cells.get(risk) || '').charAt(0).toUpperCase(),
                 // NOM มี 1 เลขต่อแถว ใส่ที่งานแรก
                 trips: places.length ? places.map((cust, n) => ({ ship: n ? '' : nom, cust })) : nom ? [{ ship: nom, cust: '' }] : []
