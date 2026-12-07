@@ -154,7 +154,9 @@ async function start(fromFile, screen) {
       stream.getVideoTracks()[0].addEventListener('ended', stopAll);
       vid.srcObject = stream;
     } else if (!fromFile) {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 } }, audio: false });
+      // ขอความละเอียดสูงสุดเท่าที่กล้องให้ได้ (เดิมขอแค่ 1280 เลยดูไม่คมเท่าแอปกล้อง)
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } }, audio: false });
+      try { const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {}; if (cap.focusMode && cap.focusMode.includes('continuous')) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
       vid.srcObject = stream;
     }
     if (fromFile) { msg('กำลังโหลดโมเดล...'); await loadModel(); msg(''); }
