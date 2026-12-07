@@ -18,6 +18,18 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 .clock{text-align:center}
 #clock{font-size:76px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .date{font-size:22px;color:var(--mute)}
+/* นับถอยหลังก่อนตัดรอบออกจากระบบ: 10 นาที = เหลือง, 5 นาที = แดง, 1 นาที = ไล่เฉดแดง-ส้มไหลช้าๆ */
+.cd{justify-self:end;text-align:right;font-size:18px;font-weight:700;line-height:1.2}
+.cd small{display:block;font-size:13px;font-weight:500;opacity:.85}
+.top{transition:background .6s,color .6s}
+.top.warn{background:#facc15;color:#1f1a00}
+.top.warn .date{color:#3f3500}
+.top.alert{background:#dc2626;color:#fff}
+.top.alert .date{color:#ffe4e4}
+.top.final{color:#fff;background:linear-gradient(110deg,#7f1d1d,#dc2626,#f97316,#dc2626,#7f1d1d,#dc2626,#f97316,#dc2626,#7f1d1d);background-size:300% 100%;animation:flow 6s linear infinite}
+.top.final .date{color:#ffe4e4}
+@keyframes flow{from{background-position:0% 0}to{background-position:-150% 0}}
+@media (prefers-reduced-motion:reduce){.top.final{animation:none}}
 .stats{justify-self:end;display:flex;gap:28px}
 .stat{display:flex;flex-direction:column;align-items:center;line-height:1.1}
 .stat b{font-size:34px;font-variant-numeric:tabular-nums}
@@ -102,7 +114,7 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 <div class="top">
   <div class="date" id="date"></div>
   <div class="clock"><span id="clock">--:--:--</span></div>
-  <div></div>
+  <div class="cd" id="cd"></div>
 </div>
 <div class="prog"><i id="prog"></i></div>
 <div class="wall" id="wall"></div>
@@ -126,7 +138,7 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 </div>
 
 <script type="module">
-import { requireLogin, fetchProtectedText } from './firebase-guard.js?v=20261208-cutoff';
+import { requireLogin, fetchProtectedText, CUTOFF_HOURS } from './firebase-guard.js?v=20261208-cutoff';
 // ===== ตั้งค่า =====
 // ต่อจริง: ใส่ URL ที่ส่ง JSON { messages:[{group,id,time,kind,event,plate,speed,place,map,video,reply}] }
 const API_URL = 'https://script.google.com/macros/s/AKfycbxbe90oCQ7oMVBOKQC-Duz9DSflV-sd0gF3pNGGS2AdCRsk9UCkiPhUjpSFnzSry7Y/exec'; // apps-script/tg-feed.gs
@@ -319,7 +331,21 @@ $('btnTheme').onclick=()=>theme(document.documentElement.dataset.theme==='light'
 theme(localStorage.getItem('hub-theme')==='dark'?'dark':'light');
 $('btnMenu').onclick=e=>{e.stopPropagation();$('menu').hidden=!$('menu').hidden;};
 document.addEventListener('click',e=>{if(!$('menu').contains(e.target))$('menu').hidden=true;});
-function clockTick(){const d=new Date();$('clock').textContent=d.toLocaleTimeString('th-TH',{hour12:false});$('date').textContent=d.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
+// วินาทีที่เหลือก่อนตัดรอบถัดไป (เวลาไทย) — ทดสอบได้ด้วย ?cd=วินาที เช่น ?cd=700
+const CD_TEST=+new URLSearchParams(location.search).get('cd')||0, CD_START=Date.now();
+function secsToCutoff(){
+  if(CD_TEST) return Math.max(0,CD_TEST-Math.floor((Date.now()-CD_START)/1000));
+  const H=3600000, th=Date.now()+7*H, day=Math.floor(th/(24*H))*24*H;
+  const next=[...CUTOFF_HOURS].sort((a,b)=>a-b).map(h=>day+h*H).find(t=>t>th) ?? day+24*H+Math.min(...CUTOFF_HOURS)*H;
+  return Math.ceil((next-th)/1000);
+}
+function cutoffWarn(){
+  const left=secsToCutoff(), top=document.querySelector('.top');
+  const lvl=left<=60?'final':left<=300?'alert':left<=600?'warn':'';
+  top.classList.toggle('warn',lvl==='warn'); top.classList.toggle('alert',lvl==='alert'); top.classList.toggle('final',lvl==='final');
+  $('cd').innerHTML=lvl?`ออกจากระบบใน ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}<small>ตัดรอบอัตโนมัติ — เตรียมล็อกอินใหม่</small>`:'';
+}
+function clockTick(){cutoffWarn();const d=new Date();$('clock').textContent=d.toLocaleTimeString('th-TH',{hour12:false});$('date').textContent=d.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
 clockTick();setInterval(clockTick,1000);
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'){document.querySelector('.pane.big')?.classList.remove('big');render();} });
 
