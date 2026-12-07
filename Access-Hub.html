@@ -270,8 +270,8 @@
   .btn.locked { opacity: .5; cursor: default; pointer-events: none; }
   .btn.locked .go { display: none; }
   .btn.soon .label strong::after { content: "เร็ว ๆ นี้"; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; border: 1px solid currentColor; opacity: .8; vertical-align: 1px; }
-  /* หน้าที่เปิดใช้ได้แล้วแต่ยังพัฒนาอยู่: ป้าย "กำลังพัฒนา" */
-  .btn.beta .label strong::after { content: "กำลังพัฒนา"; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; color: #b45309; border: 1px solid currentColor; vertical-align: 1px; }
+  /* หน้าที่เปิดใช้ได้แล้วแต่ยังพัฒนาอยู่: ป้าย "กำลังก่อสร้าง" */
+  .btn.beta .label strong::after { content: "กำลังก่อสร้าง"; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; color: #b45309; border: 1px solid currentColor; vertical-align: 1px; }
   :root[data-theme="dark"] .btn.beta .label strong::after { color: #f59e0b; }
   .btn:active { transform: translateY(-1px) scale(.985); }
   .btn:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
@@ -294,7 +294,7 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .label span { display: block; margin-top: 3px; line-height: 1.5; font-size: .82rem; color: var(--muted); font-weight: 300; }
-  /* ป้าย "กำลังพัฒนา"/"เร็ว ๆ นี้" ห้ามถูกตัด: ถ้าที่ไม่พอให้ป้ายขึ้นบรรทัดใหม่ทั้งป้าย */
+  /* ป้าย "กำลังก่อสร้าง"/"เร็ว ๆ นี้" ห้ามถูกตัด: ถ้าที่ไม่พอให้ป้ายขึ้นบรรทัดใหม่ทั้งป้าย */
   .btn.beta .label strong, .btn.soon .label strong, .btn.running .label strong { white-space: normal; overflow: visible; }
   /* หน้าที่ใช้งานอยู่: ป้าย "Active" สีเขียว จุดกระจายวง กรอบป้ายเรืองเป็นจังหวะ */
   .btn.running .label strong::after { content: "Active"; display: inline-block; position: relative; margin-left: 6px; padding: 1px 8px 1px 20px; border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 1.5; white-space: nowrap; color: #15803d; border: 1px solid #22c55e; vertical-align: 1px;
@@ -437,12 +437,12 @@
         <div class="label"><strong>Argus</strong><span>ตรวจจับรถ คน ใบหน้า พฤติกรรม จากกล้อง/วิดีโอ</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
-      <a class="btn beta" data-cat="tool" data-kw="จำลอง simulator มุมอับ ขับรถ เกม รถบรรทุก หัวลาก รถพ่วง กำลังพัฒนา" href="truck_blind_spot_simulator.html" title="เวอร์ชันทดลอง กำลังพัฒนา">
+      <a class="btn beta" data-cat="tool" data-kw="จำลอง simulator มุมอับ ขับรถ เกม รถบรรทุก หัวลาก รถพ่วง กำลังก่อสร้าง" href="truck_blind_spot_simulator.html" title="เวอร์ชันทดลอง กำลังก่อสร้าง">
         <div class="icon">🎮</div>
         <div class="label"><strong>ฝึกขับรถ</strong><span>simulator มุมอับสายตา</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
-      <a class="btn beta" data-cat="tool" data-kw="จำลอง simulator รถไฟ ขับรถไฟ สายเหนือ เชียงใหม่ สุวรรณภูมิ แอร์พอร์ตลิงก์ สนามบิน รถจักร ดีเซลราง รถไฟฟ้า ความเร็วสูง เกม กำลังพัฒนา train" href="train_simulator.html" title="เวอร์ชันทดลอง กำลังพัฒนา">
+      <a class="btn beta" data-cat="tool" data-kw="จำลอง simulator รถไฟ ขับรถไฟ สายเหนือ เชียงใหม่ สุวรรณภูมิ แอร์พอร์ตลิงก์ สนามบิน รถจักร ดีเซลราง รถไฟฟ้า ความเร็วสูง เกม กำลังก่อสร้าง train" href="train_simulator.html" title="เวอร์ชันทดลอง กำลังก่อสร้าง">
         <div class="icon">🚆</div>
         <div class="label"><strong>ฝึกขับรถไฟ</strong><span>สายเหนือ · สายสนามบินสุวรรณภูมิ · 3D</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
