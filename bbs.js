@@ -2068,6 +2068,76 @@ function bindShots() {
             }
             if (images.length) addShots(images);
             else say('shot-state', ['warn', 'ยังไม่มีรูปในคลิปบอร์ด กรุณาคัดลอกรูปก่อน']);
+async function grabScreen() {
+    let stream;
+    try {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    } catch {
+        say('shot-state', ['warn', 'ยกเลิกการแชร์หน้าจอ หรือเบราว์เซอร์ไม่อนุญาต']);
+        return;
+    }
+    const video = document.createElement('video');
+    video.srcObject = stream;
+    video.muted = true;
+    await video.play();
+    await new Promise((r) => setTimeout(r, 300)); // รอเฟรมแรกให้นิ่ง
+    const full = document.createElement('canvas');
+    full.width = video.videoWidth;
+    full.height = video.videoHeight;
+    full.getContext('2d').drawImage(video, 0, 0);
+    stream.getTracks().forEach((t) => t.stop());
+
+    // หน้าจอเลือกพื้นที่ (dialog เพื่อให้อยู่เหนือ shot-dialog)
+    const dlg = document.createElement('dialog');
+    dlg.style.cssText = 'margin:0;padding:0;border:0;width:100vw;height:100vh;max-width:none;max-height:none;background:#000;overflow:hidden';
+    const view = document.createElement('canvas');
+    const scale = Math.min(innerWidth / full.width, innerHeight / full.height);
+    view.width = Math.round(full.width * scale);
+    view.height = Math.round(full.height * scale);
+    view.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);cursor:crosshair;touch-action:none';
+    const hint = document.createElement('div');
+    hint.textContent = 'ลากเพื่อเลือกพื้นที่ · Esc = ยกเลิก';
+    hint.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);color:#fff;background:#0009;padding:4px 12px;border-radius:6px;font-size:14px;pointer-events:none';
+    dlg.append(view, hint);
+    document.body.append(dlg);
+    const ctx = view.getContext('2d');
+    let a = null, b = null;
+    const draw = () => {
+        ctx.drawImage(full, 0, 0, view.width, view.height);
+        ctx.fillStyle = 'rgba(0,0,0,.5)';
+        ctx.fillRect(0, 0, view.width, view.height);
+        if (!a || !b) return;
+        const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(a.x - b.x), h = Math.abs(a.y - b.y);
+        if (w && h) ctx.drawImage(full, x / scale, y / scale, w / scale, h / scale, x, y, w, h);
+        ctx.strokeStyle = '#4af';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+    };
+    const pos = (e) => {
+        const r = view.getBoundingClientRect();
+        return { x: Math.max(0, Math.min(view.width, e.clientX - r.left)), y: Math.max(0, Math.min(view.height, e.clientY - r.top)) };
+    };
+    view.addEventListener('pointerdown', (e) => { view.setPointerCapture(e.pointerId); a = pos(e); b = a; draw(); });
+    view.addEventListener('pointermove', (e) => { if (a && e.buttons) { b = pos(e); draw(); } });
+    view.addEventListener('pointerup', (e) => {
+        if (!a) return;
+        b = pos(e);
+        const x = Math.min(a.x, b.x) / scale, y = Math.min(a.y, b.y) / scale;
+        const w = Math.abs(a.x - b.x) / scale, h = Math.abs(a.y - b.y) / scale;
+        a = b = null;
+        if (w < 10 || h < 10) { draw(); return; }
+        const out = document.createElement('canvas');
+        out.width = Math.round(w);
+        out.height = Math.round(h);
+        out.getContext('2d').drawImage(full, x, y, w, h, 0, 0, out.width, out.height);
+        dlg.close();
+        out.toBlob((blob) => { if (blob) addShots([new File([blob], 'capture.png', { type: 'image/png' })]); }, 'image/png');
+    });
+    dlg.addEventListener('close', () => dlg.remove());
+    draw();
+    dlg.showModal();
+}
+
         } catch {
             say('shot-state', ['warn', 'เบราว์เซอร์ไม่อนุญาตให้อ่านคลิปบอร์ด ใช้ Ctrl+V หรือเลือกรูปแทน']);
         }
@@ -2098,6 +2168,11 @@ function summaryText() {
         for (const r of rounds) {
             const failed = Object.entries(r.marks || {}).filter(([, mark]) => mark === 'O')
                 .map(([col]) => String(template.checks[col] || col).replace(/\s+/g, ' ').trim().slice(0, 60));
+    // แคปหน้าจอแล้วลากเลือกพื้นที่ (เฉพาะคอมที่เบราว์เซอร์รองรับ)
+    if (navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+        $('shot-grab').hidden = false;
+        $('shot-grab').addEventListener('click', grabScreen);
+    }
             if (!failed.length && !r.note) continue;
             const line = '- ' + withCrew(v, tag(v)) + ' ' + shortTime(r) + ' ' + (r.place || '') + ': ' + (r.note || failed.join(', '));
             (failed.length ? issues : notes).push(line);
