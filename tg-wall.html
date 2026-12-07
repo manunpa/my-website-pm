@@ -131,7 +131,11 @@ const GROUPS = [
   {key:'mi',tab:'SCA-MI-Demo',      name:'SCA-MI Demo 2026',  color:'#c084fc', members:6},
   {key:'bsrc',tab:'BSRC',    name:'BSRC',              color:'#34d399', members:13},
   {key:'evidence',tab:'SCC-Evidence',name:'SCC Evidence',      color:'#f472b6', members:9},
+  {key:'sos',tab:'SOS-DTC',name:'SOS-DTC',color:'#ef4444'},
+  {key:'notif',tab:'SCC-Notifications',name:'SCC Notifications',color:'#14b8a6'},
+  {key:'songdee',tab:'SCA-Songdee-Demo',name:'SCA-Songdee Demo',color:'#eab308'},
 ];
+const EXTRA_COLORS=['#60a5fa','#f97316','#a3e635','#e879f9','#22d3ee','#fb7185','#94a3b8'];
 const hidden = new Set(JSON.parse(localStorage.getItem('tgw-hidden')||'[]'));
 const data = {}; GROUPS.forEach(g=>data[g.key]=[]);
 const seen = new Set();
@@ -243,6 +247,10 @@ async function poll(){
   try{
     const out=JSON.parse(await fetchProtectedText(API_URL,{limit:FETCH_LIMIT}));
     if(out.status!=='success') throw new Error(out.message);
+    let added=false;
+    Object.keys(out.data).forEach(tab=>{ if(out.data[tab].length && !GROUPS.some(g=>g.tab===tab)){
+      GROUPS.push({key:'t_'+tab,tab,name:tab,color:EXTRA_COLORS[GROUPS.length%EXTRA_COLORS.length]}); data['t_'+tab]=[]; added=true; }});
+    if(added) chips();
     GROUPS.forEach(g=>(out.data[g.tab]||[]).slice().reverse().forEach(r=>add(toMsg(g,r),first)));
     first=false; $('src').textContent='อัปเดตล่าสุด '+new Date().toLocaleTimeString('th-TH')+' · ข้อมูลจริงจากชีต BACKUP';
   }catch(e){ $('src').textContent='ดึงข้อมูลไม่สำเร็จ: '+e.message; }

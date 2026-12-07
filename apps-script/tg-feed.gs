@@ -13,9 +13,8 @@
 // ===== ตั้งค่า =====
 const SHEET_ID = '1HKVwU0ODJo_jyxe-3uCcJsRn5UMOYItjdzGFnow6hmA'; // ใช้เมื่อสคริปต์ไม่ได้ผูกกับชีต
 
-// แท็บที่ส่งให้หน้าเว็บ (ต้องตรงกับชื่อแท็บในชีต)
-const TAB_NAMES = ['OB', 'TOYOTA', 'NGV', 'SCA-MI-Demo', 'BSRC', 'SCC-Evidence',
-                   'SOS-DTC', 'SCC-Notifications', 'SCA-Songdee-Demo'];
+// ส่งทุกแท็บในชีต (แท็บใหม่ที่เพิ่มทีหลังจะขึ้นหน้าเว็บเอง) ยกเว้นแท็บในรายการนี้
+const SKIP_TABS = [];
 const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 100;
 
@@ -45,9 +44,9 @@ function getData_(limit) {
     const data = {};
     const missing = [];
 
-    TAB_NAMES.forEach(function (name) {
-      const sheet = ss.getSheetByName(name);
-      if (!sheet) { missing.push(name); return; }
+    ss.getSheets().forEach(function (sheet) {
+      const name = sheet.getName();
+      if (SKIP_TABS.indexOf(name) >= 0) return;
       const lastRow = sheet.getLastRow(), lastCol = sheet.getLastColumn();
       if (lastRow < 2 || lastCol < 1) { data[name] = []; return; }
 
