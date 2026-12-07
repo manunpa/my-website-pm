@@ -54,7 +54,7 @@
     "background:linear-gradient(to right,rgba(255,120,30,0),rgba(255,140,40,.9) 70%,#fff3c4);box-shadow:0 0 10px 2px rgba(255,120,30,.6);animation:ia-meteor linear 1 forwards}",
     "@keyframes ia-meteor{0%{opacity:0;transform:rotate(28deg) translateX(0)}12%{opacity:1}85%{opacity:1}100%{opacity:0;transform:rotate(28deg) translateX(var(--mx))}}",
     /* ฉากล่าง */
-    ".ia-ground{position:fixed;left:0;right:0;bottom:0;height:130px;pointer-events:none;z-index:3;overflow:hidden}",
+    ".ia-ground{position:fixed;left:0;right:0;bottom:0;height:130px;pointer-events:none;z-index:-1;overflow:hidden}",
     ".ia-ground svg.ice{position:absolute;left:0;bottom:0;width:100%;height:58px}",
     ".ia-crack{animation:ia-glow 2.6s ease-in-out infinite alternate}",
     "@keyframes ia-glow{from{opacity:.55}to{opacity:1}}",
