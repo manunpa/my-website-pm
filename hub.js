@@ -1,4 +1,4 @@
-import { requireLogin, fetchProtectedText, PRESENCE_URL } from "./firebase-guard.js?v=20261122-cut";
+import { requireLogin, fetchProtectedText, PRESENCE_URL } from "./firebase-guard.js?v=20261208-cutoff";
 import { isOwner, SHIFTS_URL } from "./owner.js?v=lock1";
 var initCards; // ตั้งค่าในฟังก์ชันด้านล่าง เรียกหลังรู้ว่าใครล็อกอิน
 (function () {

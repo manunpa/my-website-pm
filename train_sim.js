@@ -7,7 +7,7 @@
      · เบรกลมมีเวลาหน่วง (ลมต้องวิ่งไปตลอดขบวน), เบรกไฟฟ้า/คืนพลังงานสำหรับรถไฟฟ้า
      · โค้ง: แรงเหวี่ยงที่ไม่ถูกชดเชย a = v²/R − g·(ยกโค้ง) ถ้าเกินขีดพลิกคว่ำ g·(G/2)/h_cg นานพอ → ตกราง
    ===================================================================== */
-import { requireLogin } from "./firebase-guard.js?v=20261122-cut";
+import { requireLogin } from "./firebase-guard.js?v=20261208-cutoff";
 // เลือกสายจาก ?line= : north = สายเหนือ กรุงเทพ–เชียงใหม่ · arl = สายสนามบิน กรุงเทพ–อุรุพงษ์–ทางยกระดับ–สุวรรณภูมิ
 const QS = new URLSearchParams(location.search);
 const LINE_ID = QS.get("line") === "arl" ? "arl" : "north";

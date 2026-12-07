@@ -25,20 +25,20 @@ const firebaseConfig = {
 
 export const LOGIN_URL = "./index.html";
 export const HUB_URL = "./Access-Hub.html";
-export const INACTIVITY_LIMIT = 1 * 60 * 60 * 1000; // 1 ชั่วโมง (ไม่มีการใช้งานครบเวลานี้ → ออกจากระบบ)
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 
 // ===== เวลาใช้งานล่าสุด (จำในเครื่องนี้) =====
 // Firebase จำการล็อกอินไว้ในเบราว์เซอร์ตลอด ปิดแท็บแล้วเปิดใหม่ก็ยังเข้าได้
-// จึงจดเวลาที่ใช้งานล่าสุดไว้ ถ้าเปิดมาใหม่แล้วห่างเกิน INACTIVITY_LIMIT → ให้ล็อกอินใหม่
+// จึงจดเวลาล็อกอินไว้ ถ้าเปิดมาใหม่แล้วผ่านเวลาตัดรอบไปแล้ว → ให้ล็อกอินใหม่ (ไม่ดูการขยับเมาส์แล้ว)
 const LAST_ACTIVE_KEY = "hub-last-active";
 const LOGIN_AT_KEY = "hub-login-at";
 
 // ===== ตัดรอบบังคับออกจากระบบทุกวัน (เวลาไทย) =====
 // ล็อกอินก่อนเวลาตัดรอบ → พอถึงเวลาตัดรอบต้องล็อกอินใหม่ ไม่ว่าจะใช้งานอยู่หรือไม่
-export const CUTOFF_HOURS = [0, 6]; // 00:00 และ 06:00 น.
+export const CUTOFF_HOURS = [8, 20]; // 08:00 และ 20:00 น.
+const CUTOFF_TEXT = CUTOFF_HOURS.map((h) => String(h).padStart(2, "0") + ":00").join(" / ");
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const TH_OFFSET = 7 * HOUR; // เวลาไทย UTC+7 (ไม่มีปรับเวลาฤดูร้อน) ไม่ขึ้นกับโซนเวลาของเครื่อง
@@ -77,18 +77,16 @@ export function markLogin() {
 
 /**
  * เหตุที่ต้องล็อกอินใหม่: "cutoff" = ผ่านเวลาตัดรอบมาแล้วหลังล็อกอิน,
- * "idle" = ไม่ได้ใช้งานนานเกินกำหนด, null = ยังใช้ได้
+ * null = ยังใช้ได้
  * ไม่เคยจดเวลาไว้ (ล็อกอินจากเวอร์ชันเก่า) ถือว่าต้องล็อกอินใหม่
  */
 export function sessionEndReason() {
-  let loginAt, last;
+  let loginAt;
   try {
     loginAt = Number(localStorage.getItem(LOGIN_AT_KEY));
-    last = Number(localStorage.getItem(LAST_ACTIVE_KEY));
   } catch { return null; } // เบราว์เซอร์บล็อกที่เก็บข้อมูล → ตรวจไม่ได้ ใช้ตัวจับเวลาในหน้าแทน
   const now = Date.now();
   if (!loginAt || loginAt < lastCutoff(now)) return "cutoff";
-  if (!last || now - last > INACTIVITY_LIMIT) return "idle";
   return null;
 }
 
@@ -150,52 +148,27 @@ function apiError(text) {
   } catch { return null; }
 }
 
-let inactivityStarted = false;
-function startInactivityTimer() {
-  if (inactivityStarted) return;
-  inactivityStarted = true;
-  let timer;
-  let lastWrite = 0;
+let cutoffStarted = false;
+function startCutoffTimer() {
+  if (cutoffStarted) return;
+  cutoffStarted = true;
   let leaving = false;
-  async function expire(reason) {
+  async function expire() {
     if (leaving) return;
     leaving = true;
-    alert(reason === "cutoff"
-      ? "ถึงเวลาตัดรอบ (00:00 / 06:00 น.) ระบบออกจากระบบอัตโนมัติ กรุณาล็อกอินใหม่อีกครั้ง"
-      : "หมดเวลาการใช้งานเนื่องจากไม่มีการเคลื่อนไหว กรุณาล็อกอินใหม่อีกครั้ง");
+    alert("ถึงเวลาตัดรอบ (" + CUTOFF_TEXT + " น.) ระบบออกจากระบบอัตโนมัติ กรุณาล็อกอินใหม่อีกครั้ง");
     await doLogout();
   }
-  function schedule(delay) {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      // อีกแท็บอาจยังใช้งานอยู่ (เวลาล่าสุดใช้ร่วมกันทุกแท็บ) → นับต่อ ไม่ต้องออก
-      const reason = sessionEndReason();
-      if (!reason) { schedule(INACTIVITY_LIMIT); return; }
-      expire(reason);
-    }, delay);
-  }
-  // ตัดรอบ 00:00 / 06:00: ตั้งเวลาไว้ตอนถึงรอบถัดไป (เลยไป 1 วินาทีกันคลาดเคลื่อน)
+  // ตั้งเวลาไว้ตอนถึงรอบถัดไป (เลยไป 1 วินาทีกันคลาดเคลื่อน) — ออกเสมอไม่ว่ากำลังใช้งานอยู่หรือไม่
   (function scheduleCutoff() {
     setTimeout(() => {
-      const reason = sessionEndReason();
-      if (reason) expire(reason); else scheduleCutoff();
+      if (sessionEndReason()) expire(); else scheduleCutoff();
     }, nextCutoff() - Date.now() + 1000);
   })();
   // เครื่องหลับ / สลับแอปนานๆ ตัวจับเวลาอาจไม่ทำงาน → เช็กอีกครั้งตอนกลับมาที่หน้า
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
-    const reason = sessionEndReason();
-    if (reason) expire(reason);
+    if (document.visibilityState === "visible" && sessionEndReason()) expire();
   });
-  function reset() {
-    const now = Date.now();
-    if (now - lastWrite > 30000) { lastWrite = now; markActive(); } // จดไม่เกินทุก 30 วินาที
-    schedule(INACTIVITY_LIMIT);
-  }
-  ["mousemove", "keydown", "click", "scroll", "touchstart"].forEach((evt) =>
-    window.addEventListener(evt, reset, { passive: true })
-  );
-  reset();
 }
 
 // ===== บอกว่าเครื่องนี้กำลังใช้หน้าไหน (นับในห้อง room.html — apps-script/presence.gs) =====
@@ -232,7 +205,7 @@ function startPresence() {
  * ใช้ในทุกหน้าที่ต้องล็อกอินก่อน
  * - ยังไม่ล็อกอิน: พาไปหน้าเข้าสู่ระบบ
  * - ล็อกอินแล้ว: แสดงหน้า (ใส่คลาส .ready ที่ <html>), แสดงอีเมลใน #user-email (ถ้ามี),
- *   ผูกปุ่มออกจากระบบ, เริ่มตัวจับเวลา (INACTIVITY_LIMIT) แล้วเรียก onReady(user) ครั้งเดียว
+ *   ผูกปุ่มออกจากระบบ, เริ่มตัวจับเวลาตัดรอบ (CUTOFF_HOURS) แล้วเรียก onReady(user) ครั้งเดียว
  * หน้า HTML ควรมี <style>html:not(.ready) body{visibility:hidden}</style> ใน <head>
  * เพื่อซ่อนหน้าไว้จนกว่าจะยืนยันตัวตนเสร็จ
  *
@@ -249,7 +222,7 @@ export function requireLogin(onReady, { logoutButtonId = "logout-btn" } = {}) {
       window.location.replace(LOGIN_URL);
       return;
     }
-    // เปิดหน้าใหม่หลังไม่ได้ใช้งานนานเกินกำหนด หรือผ่านเวลาตัดรอบมาแล้ว → ออกจากระบบ ให้ล็อกอินใหม่
+    // เปิดหน้าใหม่หลังผ่านเวลาตัดรอบมาแล้ว → ออกจากระบบ ให้ล็อกอินใหม่
     if (!started && isSessionStale()) {
       doLogout();
       return;
@@ -257,7 +230,7 @@ export function requireLogin(onReady, { logoutButtonId = "logout-btn" } = {}) {
     const emailEl = document.getElementById("user-email");
     if (emailEl) emailEl.textContent = user.email || "";
     document.documentElement.classList.add("ready");
-    startInactivityTimer();
+    startCutoffTimer();
     if (!started) {
       started = true;
       startPresence();

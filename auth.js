@@ -9,7 +9,7 @@ import {
     markLogin,
     isSessionStale,
     endSession
-} from "./firebase-guard.js?v=20261122-cut";
+} from "./firebase-guard.js?v=20261208-cutoff";
 
 const form = document.getElementById("login-form");
 const emailInput = document.getElementById("email");
@@ -81,7 +81,7 @@ form.addEventListener("submit", async (e) => {
     submitBtn.textContent = "กำลังเข้าสู่ระบบ...";
     try {
         loggingIn = true;
-        markLogin(); // จดเวลาล็อกอิน (ใช้ตัดรอบ 00:00 / 06:00) และเริ่มนับเวลาใช้งานใหม่
+        markLogin(); // จดเวลาล็อกอิน (ใช้ตัดรอบ 08:00 / 20:00)
         await setPersistence(auth, browserLocalPersistence);
         await signInWithEmailAndPassword(auth, email, password);
         // onAuthStateChanged จะพาไปหน้า Hub ให้เอง

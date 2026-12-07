@@ -1,4 +1,4 @@
-import { requireLogin, fetchProtectedText } from './firebase-guard.js?v=20261125-maps';
+import { requireLogin, fetchProtectedText } from './firebase-guard.js?v=20261208-cutoff';
 import * as R from './maps-route.js?v=20261125';
 import {
   loadRainFrames, rainTimeLabel, lagLabel, RAIN_SHOW_MAX_ZOOM, RAIN_OPACITY,

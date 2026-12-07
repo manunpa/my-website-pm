@@ -1,4 +1,4 @@
-import { requireLogin, fetchProtectedText } from './firebase-guard.js?v=20261122-cut';
+import { requireLogin, fetchProtectedText } from './firebase-guard.js?v=20261208-cutoff';
 import { renderCharts } from './leo-charts.js?v=20261127';
 /* ===== ตั้งค่าการเชื่อม Google Sheets API ===== */
 const CONFIG = {
