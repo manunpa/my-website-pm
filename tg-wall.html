@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Telegram Wall (ต้นแบบ)</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>html:not(.ready) body{visibility:hidden}</style>
+<style>
+:root{--bg:#0a0e14;--panel:#111823;--line:#1f2b3a;--ink:#e8eef6;--mute:#8396ab;--red:#ff5a4d;--amber:#ffb020;--blue:#4da3ff;--green:#34d399;--bar:#0d131c;--bar2:#0b1017;--card:#0d141e;--card-new:#16202e;--sel:#14263d;--reply:#b6e9d3;--livebd:#1d5a46;--zero:#1f2b3a}
+:root[data-theme=light]{--bg:#eef1f5;--panel:#fff;--line:#d9e0e8;--ink:#17202b;--mute:#5d6b7c;--red:#d92d20;--amber:#b86e00;--blue:#1769d1;--green:#0f8a5f;--bar:#fff;--bar2:#f7f9fb;--card:#f7f9fc;--card-new:#fff6dd;--sel:#e3efff;--reply:#0b6b4a;--livebd:#9fd8c0;--zero:#e6ebf1}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+/* แถบบน */
+.top{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--bar);flex-wrap:wrap}
+.top h1{font-size:18px;margin:0;font-weight:700}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--green);border:1px solid var(--livebd);border-radius:99px;padding:2px 10px}
+.live i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.25}}
+.clock{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;margin-left:auto}
+.stat{font-size:13px;color:var(--mute)}.stat b{color:var(--ink);font-size:16px}
+.ctrl{display:flex;gap:6px;align-items:center}
+.ctrl button,.chip{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+.ctrl button.on,.chip.on{border-color:var(--blue);background:var(--sel)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:6px 14px;border-bottom:1px solid var(--line);background:var(--bar2)}
+.chip{border-radius:99px;padding:3px 11px;font-size:12px;opacity:.45}
+.chip.on{opacity:1}
+.chip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--c)}
+/* กริดแผง */
+.wall{flex:1;min-height:0;display:grid;gap:8px;padding:8px;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));grid-auto-rows:1fr}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;min-height:0;overflow:hidden;position:relative}
+.pane.flash{animation:fl 1.6s ease-out}
+@keyframes fl{0%{box-shadow:0 0 0 3px var(--c),0 0 24px var(--c)}100%{box-shadow:0 0 0 0 transparent}}
+.pane.big{position:fixed;inset:60px 12px 12px;z-index:9;box-shadow:0 0 0 9999px rgba(0,0,0,.8)}
+.ph{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line);border-top:3px solid var(--c);cursor:pointer}
+.ph .av{width:28px;height:28px;border-radius:50%;background:var(--c);display:grid;place-items:center;font-weight:700;font-size:11px;color:#06101a}
+.ph .nm{font-weight:600;font-size:14px;line-height:1.1}
+.ph .sub{font-size:11px;color:var(--mute)}
+.ph .cnt{margin-left:auto;text-align:right;font-size:11px;color:var(--mute)}
+.badge{display:inline-block;min-width:22px;text-align:center;background:var(--red);color:#fff;border-radius:99px;padding:1px 7px;font-weight:700;font-size:12px}
+.badge.zero{background:var(--zero);color:var(--mute)}
+.stale .ph .sub::after{content:" · เงียบนาน";color:var(--amber)}
+.feed{flex:1;overflow:hidden;padding:6px;display:flex;flex-direction:column;gap:6px}
+.big .feed{overflow:auto}
+/* การ์ดแจ้งเตือน */
+.msg{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--sev,var(--blue));border-radius:7px;padding:6px 9px;font-size:13px;line-height:1.35;flex:none;animation:in .4s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(-10px)}}
+.msg.new{background:var(--card-new)}
+.msg .row1{display:flex;gap:8px;align-items:baseline}
+.msg .ev{font-weight:700;color:var(--sev,var(--blue))}
+.msg .tm{margin-left:auto;color:var(--mute);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.msg .pl{font-weight:600}
+.msg .meta{color:var(--mute);font-size:12px}
+.msg .links{display:flex;gap:10px;margin-top:2px;font-size:12px}
+.msg a{color:var(--blue);text-decoration:none}
+.msg .reply{margin-top:3px;padding-left:8px;border-left:2px solid var(--green);color:var(--reply);font-size:12px}
+.msg.sev-hi{--sev:var(--red)}.msg.sev-mid{--sev:var(--amber)}
+.foot{font-size:11px;color:var(--mute);padding:2px 12px 6px;display:flex;gap:16px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>📡 Telegram Wall</h1><span class="live"><i></i>LIVE</span>
+  <span class="stat">วันนี้ <b id="sTotal">0</b> แจ้งเตือน</span>
+  <span class="stat">รุนแรง <b id="sHi" style="color:var(--red)">0</b></span>
+  <span class="stat">ยังไม่มีคนตอบ <b id="sNoReply" style="color:var(--amber)">0</b></span>
+  <div class="ctrl" id="layoutBtns">
+    <button data-c="2">2 คอลัมน์</button><button data-c="3" class="on">3 คอลัมน์</button><button data-c="4">4 คอลัมน์</button>
+    <button id="btnFs">เต็มจอ</button><button id="btnTheme">☀ สว่าง</button>
+  </div>
+  <div class="clock" id="clock">--:--:--</div>
+</div>
+<div class="chips" id="chips"></div>
+<div class="wall" id="wall"></div>
+<div class="foot"><span>คลิกหัวแผง = ขยายเต็มจอ</span><span>แผงที่มีข้อความใหม่จะกะพริบ</span><span id="src">แหล่งข้อมูล: ข้อมูลตัวอย่าง (ยังไม่ต่อฐานข้อมูลจริง)</span></div>
+
+<script type="module">
+import { requireLogin, fetchProtectedText } from './firebase-guard.js?v=20261122-cut';
+// ===== ตั้งค่า =====
+// ต่อจริง: ใส่ URL ที่ส่ง JSON { messages:[{group,id,time,kind,event,plate,speed,place,map,video,reply}] }
+const API_URL = 'https://script.google.com/macros/s/AKfycbxbe90oCQ7oMVBOKQC-Duz9DSflV-sd0gF3pNGGS2AdCRsk9UCkiPhUjpSFnzSry7Y/exec'; // apps-script/tg-feed.gs
+const POLL_MS = 10000;
+const FETCH_LIMIT = 15;       // แถวล่าสุดต่อแท็บ ที่ดึงทุกรอบ
+const PER_PANE = 6;           // กี่ข้อความต่อแผง
+const STALE_MIN = 60;         // เงียบเกินกี่นาทีให้ขึ้นเตือน
+
+const GROUPS = [
+  {key:'ob',tab:'OB',      name:'SCA(OB) IVMS',      color:'#ff7a7a', members:26},
+  {key:'toyota',tab:'TOYOTA',  name:'SCA TOYOTA',        color:'#ffb020', members:27},
+  {key:'ngv',tab:'NGV',     name:'CCTV NGV Monitoring',color:'#4da3ff', members:16},
+  {key:'mi',tab:'SCA-MI-Demo',      name:'SCA-MI Demo 2026',  color:'#c084fc', members:6},
+  {key:'bsrc',tab:'BSRC',    name:'BSRC',              color:'#34d399', members:13},
+  {key:'evidence',tab:'SCC-Evidence',name:'SCC Evidence',      color:'#f472b6', members:9},
+];
+const hidden = new Set(JSON.parse(localStorage.getItem('tgw-hidden')||'[]'));
+const data = {}; GROUPS.forEach(g=>data[g.key]=[]);
+const seen = new Set();
+
+// ===== ข้อมูลตัวอย่าง (ใช้ชื่อกลุ่ม/รูปแบบจากของจริง) =====
+const EV = [
+  ['แจ้งเตือนการหลับใน','hi'],['ขับรถไม่ตั้งใจ','mid'],['ออกนอกเส้นทาง','mid'],
+  ['แจ้งเตือนการหาวนอน','mid'],['ใช้โทรศัพท์ขณะขับ','hi'],['ความเร็วเกินกำหนด','hi'],['ไม่คาดเข็มขัด','mid']];
+const PL = ['SC002_60-9401','SC041','SC046','68-6931','SCC_433P','SC017 61-4345','88075'];
+const PLACE = ['แขวงทับมา เขตวังทองหลาง กทม.','ทุ่งสุขลา ศรีราชา ชลบุรี','เมืองเก่า ขอนแก่น','บางนา กทม.','แหลมฉบัง ชลบุรี'];
+const rnd = a=>a[Math.floor(Math.random()*a.length)];
+function fake(group, minsAgo){
+  const [ev,sev]=rnd(EV), lat=(13+Math.random()).toFixed(5), lon=(100+Math.random()).toFixed(5);
+  return {group, id:'d'+Math.random().toString(36).slice(2), time:Date.now()-minsAgo*60000, event:ev, sev,
+    plate:rnd(PL), speed:Math.round(Math.random()*80), place:rnd(PLACE),
+    map:`https://www.google.com/maps/search/?api=1&query=${lat},${lon}`,
+    video:Math.random()<.4?'#':'', reply:Math.random()<.25?'รับทราบ ติดต่อพนักงานขับรถแล้ว':''};
+}
+function seed(){ GROUPS.forEach(g=>{ for(let i=0;i<PER_PANE;i++) add(fake(g.key,i*7+Math.random()*5),true); }); }
+
+// ===== ตัวเรนเดอร์ =====
+const $ = id=>document.getElementById(id);
+function add(m, quiet){
+  const arr=data[m.group]; if(!arr) return;
+  if(seen.has(m.id)){ const o=arr.find(x=>x.id===m.id); if(o){o.reply=m.reply;} return; }
+  seen.add(m.id);
+  arr.push(m); arr.sort((a,b)=>b.time-a.time); arr.length=Math.min(arr.length,30);
+  m.unread = !quiet; if(!quiet) flash(m.group);
+}
+function hhmm(t){return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',second:'2-digit'});}
+function ago(t){const s=(Date.now()-t)/1000; return s<60?'เมื่อกี้':s<3600?Math.floor(s/60)+' นาทีก่อน':Math.floor(s/3600)+' ชม.ก่อน';}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+function msgHTML(m){
+  return `<div class="msg sev-${m.sev}${m.unread?' new':''}">
+    <div class="row1"><span class="ev">${esc(m.event)}</span><span class="tm">${hhmm(m.time)} · ${ago(m.time)}</span></div>
+    <div><span class="pl">${esc(m.plate)}</span> <span class="meta">${m.speed!=null?m.speed+' km/h · ':''}${esc(m.place)}</span></div>
+    <div class="links">${m.map?`<a href="${esc(m.map)}" target="_blank" rel="noopener">แผนที่</a>`:''}${m.video?`<a href="${esc(m.video)}" target="_blank" rel="noopener">วิดีโอ</a>`:''}</div>
+    ${m.reply?`<div class="reply">↳ ${esc(m.reply)}</div>`:''}</div>`;
+}
+function render(){
+  const wall=$('wall');
+  const gs=GROUPS.filter(g=>!hidden.has(g.key));
+  const open=wall.querySelector('.pane.big')?.dataset.k;
+  wall.innerHTML=gs.map(g=>{
+    const arr=data[g.key], last=arr[0], unread=arr.filter(m=>m.unread).length;
+    const stale=last && (Date.now()-last.time)/60000>STALE_MIN;
+    return `<div class="pane${stale?' stale':''}${open===g.key?' big':''}" data-k="${g.key}" style="--c:${g.color}">
+      <div class="ph"><div class="av">${esc(g.name.slice(0,2).toUpperCase())}</div>
+        <div><div class="nm">${esc(g.name)}</div><div class="sub">${g.members} สมาชิก · ล่าสุด ${last?ago(last.time):'-'}</div></div>
+        <div class="cnt"><span class="badge${unread?'':' zero'}">${unread}</span><div>${arr.length} ข้อความ</div></div></div>
+      <div class="feed">${arr.slice(0,open===g.key?30:PER_PANE).map(msgHTML).join('')||'<div class="meta" style="padding:12px">ยังไม่มีข้อความ</div>'}</div></div>`;
+  }).join('');
+  wall.querySelectorAll('.ph').forEach(h=>h.onclick=()=>{
+    const p=h.parentElement; p.classList.toggle('big');
+    if(p.classList.contains('big')) data[p.dataset.k].forEach(m=>m.unread=false);
+    render();
+  });
+  stats();
+}
+function flash(k){
+  const p=document.querySelector(`.pane[data-k="${k}"]`); if(!p) return;
+  p.classList.remove('flash'); void p.offsetWidth; p.classList.add('flash');
+}
+function stats(){
+  const all=Object.values(data).flat();
+  $('sTotal').textContent=all.length;
+  $('sHi').textContent=all.filter(m=>m.sev==='hi').length;
+  $('sNoReply').textContent=all.filter(m=>!m.reply).length;
+}
+function chips(){
+  $('chips').innerHTML=GROUPS.map(g=>`<button class="chip${hidden.has(g.key)?'':' on'}" data-k="${g.key}" style="--c:${g.color}"><i></i>${esc(g.name)}</button>`).join('');
+  $('chips').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.k; hidden.has(k)?hidden.delete(k):hidden.add(k);
+    localStorage.setItem('tgw-hidden',JSON.stringify([...hidden])); chips(); render();
+  });
+}
+
+// ===== ดึงข้อมูล =====
+const pick=(r,names)=>{for(const n of names){const v=String(r[n]??'').trim();if(v)return v;}return '';};
+function toMsg(g,r){
+  const t=new Date(String(r['เวลาส่ง']||'').replace(' ','T')).getTime();
+  const all=Object.values(r).join(' ');
+  const url=(all.match(/https?:\/\/\S+/g)||[]);
+  const event=pick(r,['เหตุการณ์','สถานะ','ประเภทสัญญาณเตือน','Alarm Type','หัวข้อ','สื่อ'])||'(ไม่ระบุหัวข้อ)';
+  const sp=parseFloat(pick(r,['ความเร็ว']));
+  return {group:g.key,id:g.key+':'+r.message_id,time:isFinite(t)?t:Date.now(),event,
+    sev:/หลับ|โทรศัพท์|ฉุกเฉิน|Emergency|เร็วเกิน|เกินกำหนด/i.test(event)?'hi':'mid',
+    plate:pick(r,['ทะเบียน','ชื่อรถ','ชื่ออุปกรณ์','Device Name','พขร']),
+    speed:isFinite(sp)?sp:null, place:pick(r,['สถานที่']),
+    map:url.find(u=>/google\.com\/maps/.test(u))||'', video:url.find(u=>/\.mp4|\/play\//.test(u))||'',
+    reply:pick(r,['ตอบกลับ'])};
+}
+let first=true;
+async function poll(){
+  try{
+    const out=JSON.parse(await fetchProtectedText(API_URL,{limit:FETCH_LIMIT}));
+    if(out.status!=='success') throw new Error(out.message);
+    GROUPS.forEach(g=>(out.data[g.tab]||[]).slice().reverse().forEach(r=>add(toMsg(g,r),first)));
+    first=false; $('src').textContent='อัปเดตล่าสุด '+new Date().toLocaleTimeString('th-TH')+' · ข้อมูลจริงจากชีต BACKUP';
+  }catch(e){ $('src').textContent='ดึงข้อมูลไม่สำเร็จ: '+e.message; }
+  render();
+}
+
+// ===== ปุ่มควบคุม =====
+document.querySelectorAll('#layoutBtns [data-c]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#layoutBtns [data-c]').forEach(x=>x.classList.toggle('on',x===b));
+  $('wall').style.setProperty('--cols',b.dataset.c);
+});
+$('btnFs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+function theme(t){document.documentElement.dataset.theme=t;localStorage.setItem('tgw-theme',t);$('btnTheme').textContent=t==='light'?'🌙 มืด':'☀ สว่าง';}
+$('btnTheme').onclick=()=>theme(document.documentElement.dataset.theme==='light'?'dark':'light');
+theme(localStorage.getItem('tgw-theme')||'light');
+setInterval(()=>$('clock').textContent=new Date().toLocaleTimeString('th-TH',{hour12:false}),1000);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'){document.querySelector('.pane.big')?.classList.remove('big');render();} });
+
+chips(); render();
+requireLogin(()=>{ poll(); setInterval(poll,POLL_MS); });
+</script>
+</body>
+</html>
