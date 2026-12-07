@@ -266,15 +266,18 @@ function render(){
   else { pages=1; page=0; wall.style.setProperty('--cols',Math.min(4,Math.ceil(gs.length/2))||1); }
   $('pager').innerHTML=pages>1?Array.from({length:pages},(_,i)=>`<b class="${i===page?'on':''}"></b>`).join(''):'';
   const open=wall.querySelector('.pane.big')?.dataset.k;
+  // แถวล่างไม่เต็ม → ยืดแผงที่อยู่เหนือช่องว่างลงมาเต็ม 2 แถว ไม่ให้มีที่ว่าง
+  const C=+wall.style.getPropertyValue('--cols')||1, R=Math.ceil(gs.length/C), gap=R*C-gs.length, tall=new Set();
+  if(R>=2) for(let j=0;j<gap;j++) tall.add((R-2)*C+(C-gap)+j);
   let ri=0;
-  wall.innerHTML=gs.map((g)=>{ const pin=pins.has(g.key), idx=pin?0:ri++;
+  wall.innerHTML=gs.map((g,gi)=>{ const pin=pins.has(g.key), idx=pin?0:ri++;
     const arr=data[g.key], last=arr[0], unread=arr.filter(m=>m.unread).length;
     const wait=arr.filter(isWait).length;
     const stale=last && (Date.now()-last.time)/60000>STALE_MIN;
-    return `<div class="pane${pin?' pin':''}${stale?' stale':''}${open===g.key?' big':''}" data-k="${g.key}" style="--c:${g.color};--i:${idx}">
+    return `<div class="pane${pin?' pin':''}${stale?' stale':''}${open===g.key?' big':''}" data-k="${g.key}" style="--c:${g.color};--i:${idx}${tall.has(gi)?';grid-row:span 2':''}">
       <div class="ph"><div><div class="nm">${pin?'<span class="pinic" title="ปักไว้ เพราะมีเรื่องค้างตอบ">📌</span>':''}${esc(g.name)}</div><div class="sub">ล่าสุด ${last?ago(last.time):'-'}</div></div>
         <div class="cnt">${wait?`<span class="badge">รอตอบ ${wait}</span>`:'<span class="okall">✓ จัดการครบ</span>'}</div></div>
-      <div class="feed">${feedHTML(arr,open===g.key||full?30:PER_PANE)}</div></div>`;
+      <div class="feed">${feedHTML(arr,30)}</div></div>`;
   }).join('');
   wall.querySelectorAll('.ph').forEach(h=>h.onclick=()=>{
     const p=h.parentElement; p.classList.toggle('big');
