@@ -87,11 +87,7 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 <div class="top">
   <div class="date" id="date"></div>
   <div class="clock"><span id="clock">--:--:--</span></div>
-  <div class="stats">
-    <div class="stat"><b id="sNoReply" style="color:var(--amber)">0</b><span>รอตอบ</span></div>
-    <div class="stat"><b id="sHi" style="color:var(--red)">0</b><span>รุนแรง</span></div>
-    <div class="stat"><b id="sTotal">0</b><span>แจ้งเตือน</span></div>
-  </div>
+  <div></div>
 </div>
 <div class="wall" id="wall"></div>
 <div class="foot"><span class="live"><i></i>LIVE</span><span>Alert Wall</span><span id="src">กำลังโหลด…</span>
@@ -213,12 +209,7 @@ function flash(k){
   const p=document.querySelector(`.pane[data-k="${k}"]`); if(!p) return;
   p.classList.remove('flash'); void p.offsetWidth; p.classList.add('flash');
 }
-function stats(){
-  const all=Object.values(data).flat();
-  $('sTotal').textContent=all.length;
-  $('sHi').textContent=all.filter(m=>m.sev==='hi').length;
-  $('sNoReply').textContent=all.filter(isWait).length;
-}
+function stats(){}
 function chips(){
   $('chips').innerHTML=GROUPS.map(g=>`<button class="chip${hidden.has(g.key)?'':' on'}" data-k="${g.key}" style="--c:${g.color}"><i></i>${esc(g.name)}</button>`).join('');
   $('chips').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
