@@ -22,6 +22,8 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 .cd{justify-self:end;text-align:right;font-size:18px;font-weight:700;line-height:1.2}
 .cd small{display:block;font-size:13px;font-weight:500;opacity:.85}
 .top{transition:background .6s,color .6s}
+.top:not(.warn):not(.alert):not(.final){background:#1d6dd1;color:#fff;border-bottom-color:#1d6dd1}
+.top:not(.warn):not(.alert):not(.final) .date{color:#dbe8fb}
 .top.warn{background:#facc15;color:#1f1a00}
 .top.warn .date{color:#3f3500}
 .top.alert{background:#dc2626;color:#fff}
@@ -391,7 +393,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'){document.querySele
 // ===== เตือนเต็มจอ: เรื่องที่ต้องตรวจสอบ เข้า Telegram เกิน ALARM_MIN นาทีแล้วยังไม่มีคนตอบ =====
 // แสดงผลอย่างเดียว ไม่ต้องกดอะไร: ขึ้น ALARM_SHOW วินาที แล้วหายเอง ถ้ายังไม่มีคนตอบจะขึ้นซ้ำทุก ALARM_EVERY วินาที
 // เรื่องใหม่ที่เพิ่งครบ ALARM_MIN นาทีขึ้นทันที · หายถาวรเมื่อมีคนตอบ · ทดสอบด้วย ?alarmtest
-const ALARM_MIN=1, ALARM_SHOW=10, ALARM_EVERY=60, ALARM_ROT=5;
+const ALARM_MIN=1, ALARM_SHOW=30, ALARM_EVERY=60, ALARM_ROT=5;
 let alarmStart=0, alarmNext=0, alarmKey='', alarmSeen=new Set();
 function alarmList(){
   const now=Date.now();
