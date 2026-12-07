@@ -145,7 +145,7 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 </div>
 <div class="alarm" id="alarm" hidden></div>
 <div class="menu" id="menu" hidden>
-  <div class="mh">กลุ่มต่อหน้า (หมุนเปลี่ยนหน้าทุก 20 วินาที)</div>
+  <div class="mh">กลุ่มต่อหน้า (หมุนเปลี่ยนหน้าทุก 1 นาที)</div>
   <div class="ctrl" id="layoutBtns"><button data-c="2">2</button><button data-c="3">3</button><button data-c="4">4</button><button data-c="all">ทั้งหมด</button></div>
   <div class="mh">กลุ่มที่แสดง</div>
   <div class="chips" id="chips"></div>
@@ -164,7 +164,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbxbe90oCQ7oMVBOKQC-Duz9
 const POLL_MS = 10000;
 const FETCH_LIMIT = 30;       // แถวล่าสุดต่อแท็บ ที่ดึงทุกรอบ
 const PER_PANE = 6;           // กี่ข้อความต่อแผง (โหมดทั้งหมด)
-const ROTATE_S = 20;          // วินาทีต่อหน้า
+const ROTATE_S = 60;          // วินาทีต่อหน้า
 const STALE_MIN = 60;         // เงียบเกินกี่นาทีให้ขึ้นเตือน
 const WAIT_H = 3;             // ไม่มีคนตอบเกินกี่ชั่วโมง = ถือว่าเก่า (ย่อเป็นแถวเทา ไม่นับรอตอบ)
 
