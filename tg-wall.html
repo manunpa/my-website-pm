@@ -180,7 +180,9 @@ function hhmm(t){return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',m
 function ago(t){const s=(Date.now()-t)/1000; return s<60?'เมื่อกี้':s<3600?Math.floor(s/60)+' นาทีก่อน':Math.floor(s/3600)+' ชม.ก่อน';}
 function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 
-const isWait=m=>!m.reply && (Date.now()-m.time)<WAIT_H*3600000;
+// เรื่องที่ต้องรอคนตรวจ (ทุกกลุ่ม) — เรื่องอื่น เช่น ความเร็ว, Snapshot, ออกนอกเส้นทาง ลงเป็นรายการปกติ
+const NEED_CHECK=/ช่วยเหลือ|ฉุกเฉิน|emergency|sos|หาว|yawn|หลับ|ปิดตา|ง่วง|fatigue|drows|การชน|ชนกัน|collision|crash|โทรศัพท์|มือถือ|phone|เบรก|เบรค|brak|ห้ามจอด|no.?parking/i;
+const isWait=m=>!m.reply && NEED_CHECK.test(m.event) && (Date.now()-m.time)<WAIT_H*3600000;
 function waitTxt(t){const m=Math.floor((Date.now()-t)/60000);return 'รอ '+(m<1?'เมื่อกี้':m<60?m+' นาที':Math.floor(m/60)+' ชม. '+(m%60)+' นาที');}
 const hm=t=>new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
 function cardHTML(m){
