@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<style>html:not(.ready) body{visibility:hidden}</style>
+<title>Document | Access Hub</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icons/favicon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --line: #e5e7eb; --ink: #1f2937; --mute: #6b7280;
+    --navy: #111a2c; --blue: #1d5fd1; --red: #c62828; --warn-bg: #fff8e6; --warn-line: #f3d48a; --warn-ink: #7a4b00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.7 "Noto Sans Thai", Tahoma, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+             max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  .wrap { max-width: 920px; margin: 0 auto; }
+
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  .back { color: var(--mute); text-decoration: none; font-size: 14px; }
+  .back:hover { color: var(--ink); }
+  .crumb { font-size: 13px; color: var(--mute); letter-spacing: .04em; text-transform: uppercase; }
+
+  /* สารบัญเอกสาร (เพิ่มเอกสารใหม่: เพิ่ม <li> ที่นี่ + <article> ด้านล่าง) */
+  .toc { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 28px; }
+  .toc h2 { margin: 0 0 6px; font-size: 15px; color: var(--mute); font-weight: 600; }
+  .toc ol { margin: 0; padding-left: 22px; }
+  .toc a { color: var(--blue); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+
+  article { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px clamp(18px, 4vw, 40px); }
+  article h1 { font-size: clamp(22px, 3.4vw, 28px); line-height: 1.35; margin: 0 0 6px; color: var(--navy); }
+  .lead { color: var(--mute); margin: 0 0 4px; }
+  .meta { font-size: 13px; color: var(--mute); margin: 0 0 24px; }
+  article h2 { font-size: 19px; margin: 32px 0 10px; color: var(--navy); }
+  article p { margin: 0 0 12px; }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 15px; }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+  thead th { background: #f3f5f8; font-size: 13px; font-weight: 600; color: #374151; line-height: 1.45; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:nth-child(even) td { background: #fafbfc; }
+  th.type, td.type { text-align: left; position: sticky; left: 0; background: var(--panel); min-width: 180px; }
+  tbody tr:nth-child(even) td.type { background: #fafbfc; }
+  thead th.type { background: #f3f5f8; z-index: 1; }
+  td.type b { display: block; font-weight: 600; }
+  td.type small { color: var(--mute); font-size: 13px; }
+  td.total { font-weight: 600; }
+  .c-blue { color: var(--blue); }
+  .c-red { color: var(--red); }
+  td.c-blue, td.c-red { font-weight: 600; }
+  .unit { font-size: 13px; color: var(--mute); margin: 8px 0 0; }
+
+  ol.routes { margin: 0; padding-left: 24px; }
+  ol.routes li { margin-bottom: 6px; }
+  ol.routes span { color: var(--mute); }
+
+  .note { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 10px; padding: 14px 18px; color: var(--warn-ink); margin-top: 28px; }
+  .note strong { display: block; margin-bottom: 4px; }
+  .note p { margin: 0; }
+
+  article + article { margin-top: 28px; }
+  article h3 { font-size: 16px; margin: 20px 0 8px; }
+  article ul { margin: 0 0 12px; padding-left: 22px; }
+  article li { margin-bottom: 4px; }
+  /* ระดับความน่าเชื่อถือของแหล่งข้อมูล */
+  .src { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 10px; margin: 0 0 8px; vertical-align: middle; }
+  .src.law { background: #e7f6ec; color: #1d6b3a; }
+  a.src { text-decoration: none; cursor: pointer; transition: filter .15s, box-shadow .15s; }
+  a.src:hover { filter: brightness(.95); box-shadow: 0 0 0 2px currentColor inset; }
+  p.srcline { margin: 0 0 8px; }
+  p.srcline .src { margin: 0; }
+  a.src-more { font-size: 12px; color: var(--blue); text-decoration: none; margin-left: 6px; }
+  a.src-more:hover { text-decoration: underline; }
+  .src.sec { background: #fff1db; color: #8a5300; }
+  .src.temp { background: #eef1ff; color: #3446a8; }
+  .info { background: #f1f6ff; border: 1px solid #cfe0fb; border-radius: 10px; padding: 12px 16px; color: #1e3a6b; margin: 0 0 20px; font-size: 15px; }
+  .info p { margin: 0 0 6px; }
+  .info p:last-child { margin: 0; }
+  td.l, th.l { text-align: left; }
+  table.compact { min-width: 560px; }
+  ol.bridges { columns: 2; column-gap: 32px; padding-left: 26px; font-size: 15px; }
+  ol.bridges li { break-inside: avoid; }
+  @media (max-width: 640px) { ol.bridges { columns: 1; } }
+  .sources { font-size: 14px; }
+  .sources a { color: var(--blue); word-break: break-word; }
+
+  /* ส่วนหัวสีเข้ม + รูปรถ + การ์ดเส้นทาง */
+  article.has-hero { padding-top: 0; overflow: hidden; }
+  .hero { background: linear-gradient(120deg, #111a2c, #1e2d4f); color: #fff; margin: 0 calc(-1 * clamp(18px, 4vw, 40px)) 22px; padding: 26px clamp(18px, 4vw, 40px) 22px; }
+  .hero h1 { color: #fff; margin: 0 0 6px; }
+  .hero p { margin: 0; color: #c9d3e6; font-size: 15px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; color: var(--mute); margin: 0 0 12px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  .dot.blue { background: var(--blue); } .dot.red { background: var(--red); }
+  table.weights { min-width: 760px; }
+  table.weights td { font-size: 17px; padding: 14px 12px; }
+  table.weights th.h-blue { background: #e9f0fd; color: var(--blue); }
+  table.weights th.h-red { background: #fdecec; color: var(--red); }
+  table.weights td.c-blue { background: #f6f9ff; }
+  table.weights td.c-red { background: #fff7f7; }
+  table.weights tbody tr:hover td { background: #f3f6fb; }
+  .veh { display: flex; align-items: center; gap: 14px; }
+  .veh img { height: 44px; width: 132px; object-fit: contain; object-position: right center; mix-blend-mode: multiply; flex: none; }
+  .veh b { display: block; font-weight: 600; line-height: 1.35; }
+  .veh small { color: var(--mute); font-size: 13px; }
+  th.type { min-width: 300px; }
+  .routes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .route { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fff; box-shadow: 0 1px 2px rgba(17,26,44,.05); transition: transform .15s, box-shadow .15s; }
+  .route:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(17,26,44,.08); }
+  .route .tag { display: block; color: var(--red); font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+  .route b { display: block; font-size: 16px; margin: 2px 0; }
+  .route small { color: var(--mute); font-size: 13px; line-height: 1.5; display: block; }
+  .route.ref { background: var(--navy); color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; border-color: var(--navy); }
+  .route.ref small { color: #9fb0cf; }
+  h2.pin { margin-top: 36px; }
+  @media print { .hero { background: none; color: var(--ink); margin: 0; padding: 0 0 12px; } .hero h1 { color: var(--navy); } .hero p { color: var(--mute); } .veh img { mix-blend-mode: normal; } }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    .top, .toc { display: none; }
+    article { border: 0; padding: 0; }
+    .table-wrap { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <a class="back" href="./Access-Hub.html">← กลับหน้า Access Hub</a>
+    <span class="crumb">Document</span>
+  </div>
+
+  <nav class="toc" aria-label="สารบัญเอกสาร">
+    <h2>เอกสาร</h2>
+    <ol>
+      <li><a href="#truck-weight-2569">สรุปกฎหมายน้ำหนักรถบรรทุกในประเทศไทย พ.ศ. 2569</a></li>
+      <li><a href="#truck-time-ban">พื้นที่และเวลาห้ามรถบรรทุกเดินรถ กรุงเทพฯ และปริมณฑล</a></li>
+    </ol>
+  </nav>
+
+  <article id="truck-weight-2569" class="has-hero">
+    <header class="hero">
+      <h1>สรุปกฎหมายน้ำหนักรถบรรทุกในประเทศไทย พ.ศ. 2569</h1>
+      <p>เกณฑ์การบรรทุกสูงสุดตามประเภทถนนและโครงสร้างรถ · หน่วย: ตัน</p>
+    </header>
+
+    <div class="legend">
+      <span><i class="dot blue"></i>ทางหลวงแผ่นดิน / ชนบท / ท้องถิ่น</span>
+      <span><i class="dot red"></i>ทางหลวงพิเศษ 7 เส้นทางหลัก (เกณฑ์เข้มที่สุด)</span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="weights">
+        <thead>
+          <tr>
+            <th class="type" scope="col">ประเภทรถ</th>
+            <th scope="col">น้ำหนักรวม<br>สูงสุด</th>
+            <th scope="col" class="h-blue">ทางหลวงแผ่นดิน /<br>ชนบท / ท้องถิ่น</th>
+            <th scope="col">กาญจนาภิเษก<br>(บางพลี–สุขสวัสดิ์)</th>
+            <th scope="col" class="h-red">ทางหลวงพิเศษ<br>(7 เส้นทางหลัก)</th>
+            <th scope="col">ทางหลวงสัมปทาน<br>(โทลล์เวย์)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="type"><div class="veh"><img src="./icons/trucks/10wheel.png" alt="" loading="lazy"><div><b>รถสิบล้อ</b><small>ยาง 10 เส้น</small></div></div></td>
+            <td class="total">25</td><td class="c-blue">25</td><td>25</td><td class="c-red">21</td><td>21</td>
+          </tr>
+          <tr>
+            <td class="type"><div class="veh"><img src="./icons/trucks/semi18.png" alt="" loading="lazy"><div><b>รถหัวลาก + หางกึ่งพ่วง</b><small>ยาง 18 เส้น</small></div></div></td>
+            <td class="total">54.7</td><td class="c-blue">47</td><td>45</td><td class="c-red">37.4</td><td>37.4</td>
+          </tr>
+          <tr>
+            <td class="type"><div class="veh"><img src="./icons/trucks/semi22.png" alt="" loading="lazy"><div><b>รถหัวลาก + หางกึ่งพ่วง</b><small>ยาง 22 เส้น</small></div></div></td>
+            <td class="total">66.55</td><td class="c-blue">50.5</td><td>50.5</td><td class="c-red">40.5</td><td>40.5</td>
+          </tr>
+          <tr>
+            <td class="type"><div class="veh"><img src="./icons/trucks/skeletal18.png" alt="" loading="lazy"><div><b>รถหัวลาก + หางก้างปลา</b><small>ยาง 18 เส้น</small></div></div></td>
+            <td class="total">58.9</td><td class="c-blue">45</td><td>45</td><td class="c-red">37.4</td><td>37.4</td>
+          </tr>
+          <tr>
+            <td class="type"><div class="veh"><img src="./icons/trucks/flatbed22.png" alt="" loading="lazy"><div><b>รถหัวลาก + หางเรียบ</b><small>ยาง 22 เส้น</small></div></div></td>
+            <td class="total">61.7</td><td class="c-blue">50.5</td><td>50.5</td><td class="c-red">40.5</td><td>40.5</td>
+          </tr>
+          <tr>
+            <td class="type"><div class="veh"><img src="./icons/trucks/car4.png" alt="" loading="lazy"><div><b>รถขนรถยนต์ 4 Load</b><small>ยาง 8 เส้น</small></div></div></td>
+            <td class="total">20.4</td><td class="c-blue">21.5</td><td>21</td><td class="c-red">14</td><td class="c-red">18.3</td>
+          </tr>
+          <tr>
+            <td class="type"><div class="veh"><img src="./icons/trucks/car11.png" alt="" loading="lazy"><div><b>รถขนรถยนต์ 11 Load</b><small>ยาง 16 เส้น</small></div></div></td>
+            <td class="total">35.14</td><td class="c-blue">43.5</td><td>43</td><td class="c-red">32.2</td><td>36.5</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="unit">ตัวเลขทั้งหมดเป็นน้ำหนักรวม (ตัวรถ + สินค้า) หน่วยเป็นตัน · บนมือถือเลื่อนตารางไปทางขวาเพื่อดูคอลัมน์ที่เหลือ</p>
+
+    <h2 class="pin">📍 โครงข่ายทางหลวงพิเศษ 7 เส้นทางหลัก</h2>
+    <p>เส้นทางที่ใช้เกณฑ์คอลัมน์สีแดง “ทางหลวงพิเศษ (7 เส้นทางหลัก)” ในตารางด้านบน</p>
+    <div class="routes">
+      <div class="route"><span class="tag">ทางพิเศษ</span><b>เฉลิมมหานคร (ขั้นที่ 1)</b><small>ดินแดง–ท่าเรือ / บางนา–ท่าเรือ / ดาวคะนอง–ท่าเรือ</small></div>
+      <div class="route"><span class="tag">ทางพิเศษ</span><b>ศรีรัช (ขั้นที่ 2)</b><small>เชื่อมใจกลางเมือง ทิศเหนือ–ใต้–ออก–ตก</small></div>
+      <div class="route"><span class="tag">ทางพิเศษ</span><b>ฉลองรัช</b><small>รามอินทรา–อาจณรงค์</small></div>
+      <div class="route"><span class="tag">ทางพิเศษ</span><b>บูรพาวิถี</b><small>บางนา–ชลบุรี (ยกระดับ)</small></div>
+      <div class="route"><span class="tag">ทางพิเศษ</span><b>อุดรรัถยา</b><small>บางปะอิน–ปากเกร็ด</small></div>
+      <div class="route"><span class="tag">ทางพิเศษ</span><b>ประจิมรัถยา</b><small>ศรีรัช–วงแหวนรอบนอกตะวันตก</small></div>
+      <div class="route"><span class="tag">ทางพิเศษ</span><b>สาย S1</b><small>ส่วนต่อขยายบางนา–อาจณรงค์</small></div>
+      <div class="route ref"><b>อ้างอิงข้อมูลปี 2569</b><small>อัปเดตล่าสุด</small></div>
+    </div>
+
+    <div class="note" role="note">
+      <strong>⚠️ ข้อกำหนดสำคัญเพื่อความปลอดภัย</strong>
+      <p>น้ำหนักรวมสูงสุด (ตัน) คือน้ำหนักของตัวรถรวมกับน้ำหนักสินค้าที่บรรทุกจริง หากพบน้ำหนักเกินที่กฎหมายกำหนดในประเภทถนนนั้น ๆ จะถูกปฏิเสธการเข้าใช้งาน หรือถูกดำเนินคดีตามกฎหมายว่าด้วยทางหลวงและทางพิเศษอย่างเคร่งครัด</p>
+    </div>
+  </article>
+
+  <article id="truck-time-ban" class="has-hero">
+    <header class="hero">
+      <h1>พื้นที่และเวลาห้ามรถบรรทุกเดินรถ กรุงเทพฯ และปริมณฑล</h1>
+      <p>รถบรรทุก 6 ล้อ · 10 ล้อขึ้นไป · รถพ่วง · รถบรรทุกวัตถุอันตราย — รวบรวมเมื่อ ธันวาคม 2569 · เวลาทั้งหมดเป็น “ช่วงที่ห้ามเดินรถ”</p>
+    </header>
+
+    <div class="info" role="note">
+      <p><b>วิธีอ่านป้ายแหล่งข้อมูล</b> — ป้ายใต้หัวข้อแต่ละข้อกดได้ จะเปิดแหล่งอ้างอิงของหัวข้อนั้นในแท็บใหม่</p>
+      <p><span class="src law">ราชกิจจาฯ</span> มีตัวข้อบังคับที่ประกาศในราชกิจจานุเบกษา (อ่านจากต้นฉบับ หรือข่าวที่ยกข้อความในข้อบังคับมา)</p>
+      <p><span class="src sec">แหล่งรอง</span> ตัวเลขตรงกันหลายแหล่ง (สรุปของกรมประชาสัมพันธ์ / บทความ) แต่ยังไม่พบตัวข้อบังคับฉบับเต็ม</p>
+      <p><span class="src temp">ชั่วคราว</span> มาตรการเฉพาะช่วง ประกาศใหม่ทุกครั้ง ต้องเช็กก่อนวิ่งทุกครั้ง</p>
+    </div>
+
+    <h2>สรุปเร็ว</h2>
+    <div class="table-wrap">
+      <table class="compact">
+        <thead>
+          <tr>
+            <th class="l" scope="col">ประเภทรถ</th>
+            <th scope="col">ถนนทั่วไปใน กทม.</th>
+            <th scope="col">ทางพิเศษ (ทางด่วน)</th>
+            <th scope="col">วันที่ยกเว้น</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="l"><b>รถบรรทุก 6 ล้อ</b></td>
+            <td>06:00–09:00<br>16:00–20:00</td>
+            <td>06:00–09:00<br>16:00–20:00</td>
+            <td>วันหยุดราชการ</td>
+          </tr>
+          <tr>
+            <td class="l"><b>รถบรรทุก 10 ล้อขึ้นไป</b></td>
+            <td class="c-red">06:00–10:00<br>15:00–21:00</td>
+            <td class="c-red">06:00–09:00<br>15:00–21:00</td>
+            <td>วันหยุดราชการ</td>
+          </tr>
+          <tr>
+            <td class="l"><b>รถพ่วง / กึ่งพ่วง</b></td>
+            <td>ดูแถวรถก๊าซ/วัตถุไวไฟ และรถ 10 ล้อ</td>
+            <td class="c-red">06:00–09:00<br>15:00–21:00</td>
+            <td>วันหยุดราชการ</td>
+          </tr>
+          <tr>
+            <td class="l"><b>รถบรรทุกก๊าซ / วัตถุไวไฟ</b><br><small>ตั้งแต่ 6 ล้อขึ้นไป</small></td>
+            <td class="c-red">06:00–22:00</td>
+            <td class="c-red">05:00–09:00<br>15:00–21:00<br><small>+ บางช่วงห้ามตลอดเวลา</small></td>
+            <td>ถนนทั่วไป: วันอาทิตย์<br>ทางพิเศษ: ไม่ยกเว้น (ทุกวัน)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="unit">รายละเอียด แหล่งที่มา และข้อยกเว้นของแต่ละแถวอยู่ในหัวข้อด้านล่าง</p>
+
+    <h2>1. ถนนทั่วไปในเขตกรุงเทพมหานคร</h2>
+    <p class="srcline"><a class="src sec" href="https://business.michelin.co.th/help-advice/truck-weight-limit-laws" target="_blank" rel="noopener" title="เปิดแหล่งอ้างอิง: Michelin Business">แหล่งรอง · Michelin Business ↗</a> <a class="src-more" href="https://www.askkairod.com/post/truck-operating-hours-bangkok" target="_blank" rel="noopener">ASK Kairod ↗</a></p>
+    <ul>
+      <li><b>รถบรรทุก 6 ล้อขึ้นไป</b> ห้ามเดินรถ 06:00–09:00 และ 16:00–20:00 น. เว้นวันหยุดราชการ</li>
+      <li><b>รถบรรทุก 10 ล้อขึ้นไป</b> ห้ามเดินรถ 06:00–10:00 และ 15:00–21:00 น. เว้นวันหยุดราชการ (บางแหล่งระบุช่วงเช้าเป็น 06:00–09:00 น.)</li>
+      <li><b>รถบรรทุกถังขนก๊าซ / วัตถุไวไฟ ตั้งแต่ 6 ล้อขึ้นไป และรถพ่วง</b> ห้ามเดินรถ 06:00–22:00 น. เว้นวันอาทิตย์</li>
+      <li><b>รถบรรทุกท่อนซุง เสาเข็ม หรือของยาวเกินตัวรถ</b> ห้ามเดินรถ 06:00–21:00 น.</li>
+      <li>รถที่น้ำหนักรถไม่เกิน 2,200 กก. (ส่วนใหญ่เป็นรถกระบะ 4 ล้อ) ไม่ติดเวลา</li>
+    </ul>
+    <p>อาศัยอำนาจตาม พ.ร.บ.จราจรทางบก พ.ศ. 2522 ตัวเลขชุดนี้ตรงกันในสรุปของกรมประชาสัมพันธ์และบทความหลายแหล่ง แต่ยังหาตัวข้อบังคับฉบับเต็มของกองบังคับการตำรวจจราจรไม่พบ ถนนบางสายอาจมีประกาศเพิ่มเติมแยกต่างหาก</p>
+
+    <h2>2. ทางพิเศษ (ทางด่วน) — รถ 6 ล้อ, 10 ล้อขึ้นไป และรถพ่วง</h2>
+    <p class="srcline"><a class="src law" href="https://www.bangkokbiznews.com/news/news-update/1164179" target="_blank" rel="noopener" title="เปิดแหล่งอ้างอิง: กรุงเทพธุรกิจ">ราชกิจจาฯ · กรุงเทพธุรกิจ ↗</a></p>
+    <p><b>ข้อบังคับหัวหน้าเจ้าพนักงานจราจรในทางพิเศษ</b> ว่าด้วยการห้ามรถบรรทุก 6 ล้อ รถบรรทุกตั้งแต่ 10 ล้อขึ้นไป และรถพ่วง เดินในทางพิเศษ พ.ศ. 2568 ลงวันที่ 24 ม.ค. 2568 ประกาศในราชกิจจานุเบกษา 28 ม.ค. 2568 มีผลวันถัดไป และยกเลิกฉบับ พ.ศ. 2559</p>
+    <ul>
+      <li><b>รถบรรทุก 6 ล้อ</b> ห้าม 06:00–09:00 และ 16:00–20:00 น.</li>
+      <li><b>รถบรรทุก 10 ล้อขึ้นไป และรถพ่วง</b> ห้าม 06:00–09:00 และ 15:00–21:00 น.</li>
+      <li>ใช้ทุกวัน <b>เว้นวันหยุดราชการ</b></li>
+      <li>ยกเว้น: รถของการทางพิเศษฯ รถตำรวจขณะปฏิบัติหน้าที่ และรถที่ได้รับอนุญาตจากหัวหน้าเจ้าพนักงานจราจรในทางพิเศษ</li>
+    </ul>
+    <p>ทางพิเศษที่อยู่ในข้อบังคับ: เฉลิมมหานคร · ศรีรัช · ฉลองรัช · อุดรรัถยา · ประจิมรัถยา · สายพระราม 3–ดาวคะนอง–วงแหวนรอบนอกด้านตะวันตก (ช่วงด่านสุขสวัสดิ์–สะพานทศมราชัน)</p>
+
+    <h2>3. รถบรรทุกวัตถุอันตรายบนทางพิเศษ</h2>
+    <p class="srcline"><a class="src law" href="https://hazchemlogistics.com/news/28" target="_blank" rel="noopener" title="เปิดแหล่งอ้างอิง: HazChem Logistics">ราชกิจจาฯ · HazChem Logistics ↗</a></p>
+    <p><b>ข้อบังคับหัวหน้าเจ้าพนักงานจราจรในทางพิเศษ</b> ว่าด้วยการห้ามรถบรรทุกวัตถุอันตรายเดินในทางพิเศษ พ.ศ. 2568 (ใช้กับวัตถุอันตรายตามบัญชีแนบท้ายข้อบังคับ)</p>
+    <ul>
+      <li><b>ห้ามตลอดเวลา:</b> ทางพิเศษศรีรัช ช่วงทางแยกต่างระดับพญาไท ถึงถนนงามวงศ์วาน</li>
+      <li><b>จำกัดเวลาเดินรถทุกวัน 05:00–09:00 และ 15:00–21:00 น.</b> บนทางพิเศษเฉลิมมหานคร ศรีรัช ฉลองรัช ประจิมรัถยา และสายพระราม 3–ดาวคะนอง–วงแหวนรอบนอกด้านตะวันตก (ด่านสุขสวัสดิ์–สะพานทศมราชัน) ยกเว้นรถบรรทุกน้ำมันที่เข้าข้อกำหนดพิเศษ</li>
+      <li>ต้อง<b>แจ้งการทางพิเศษฯ ล่วงหน้า</b>ทุกครั้ง (เส้นทาง วันเวลา และชนิดวัตถุอันตราย) ถ้าไม่แจ้ง ห้ามเข้าทางพิเศษ</li>
+      <li>ต้องเป็นไปตาม พ.ร.บ.การขนส่งทางบก พ.ศ. 2522 และประกาศกระทรวงอุตสาหกรรมเรื่องการขนส่งวัตถุอันตรายทางบก</li>
+      <li>ความเร็วสูงสุด 60 กม./ชม. บนศรีรัช ฉลองรัช ประจิมรัถยา และพระราม 3–ดาวคะนอง–วงแหวนตะวันตก · 70 กม./ชม. บนบูรพาวิถี อุดรรัถยา และกาญจนาภิเษก</li>
+    </ul>
+    <p class="unit">ข้อมูลส่วนนี้มาจากบทสรุปที่ยกข้อบังคับมา ถ้อยคำของช่วงเวลา (05:00–09:00 / 15:00–21:00) เขียนว่า “กำหนดช่วงเวลาเดินรถ” ควรเปิดข้อบังคับฉบับเต็มเพื่อยืนยันก่อนวางแผนเส้นทางวัตถุอันตราย</p>
+
+    <h2>4. สะพานข้ามทางแยก 24 แห่งใน กทม. — ห้ามรถ 10 ล้อขึ้นไป</h2>
+    <p class="srcline"><a class="src law" href="https://www.bangkokbiznews.com/news/news-update/1154522" target="_blank" rel="noopener" title="เปิดแหล่งอ้างอิง: กรุงเทพธุรกิจ">ราชกิจจาฯ · กรุงเทพธุรกิจ ↗</a></p>
+    <p><b>ข้อบังคับหัวหน้าเจ้าพนักงานจราจรในเขตกรุงเทพมหานคร</b> ว่าด้วยการห้ามรถบรรทุกตั้งแต่ 10 ล้อขึ้นไป ใช้งานสะพานข้ามทางแยก พ.ศ. 2567 (ลงวันที่ 28 ต.ค. 2567 มีผลตั้งแต่ประมาณ 21 พ.ย. 2567) ข้อบังคับไม่ได้กำหนดช่วงเวลา จึงห้ามตลอดเวลา ให้ใช้ถนนระดับพื้นแทน</p>
+    <ol class="bridges">
+      <li>แยกอโศก–เพชร (เพชรบุรี–อโศก)</li>
+      <li>แยกประตูน้ำ (เพชรบุรี–ราชปรารภ)</li>
+      <li>แยกราชเทวี (เพชรบุรี–พญาไท)</li>
+      <li>แยกคลองตัน (เพชรบุรี–รามคำแหง)</li>
+      <li>แยกยมราช (พิษณุโลก–สวรรคโลก)</li>
+      <li>แยกสามย่าน (พระรามที่ 4–พญาไท)</li>
+      <li>แยกอังรีดูนังต์ (พระรามที่ 4–อังรีดูนังต์)</li>
+      <li>แยกศาลาแดง (พระรามที่ 4–สีลม)</li>
+      <li>แยกวิทยุ (พระรามที่ 4–วิทยุ)</li>
+      <li>แยกรัชโยธิน (พหลโยธิน–รัชดาภิเษก)</li>
+      <li>แยกเสนานิคม (พหลโยธิน–เสนานิคม)</li>
+      <li>แยกเกษตร (พหลโยธิน–งามวงศ์วาน)</li>
+      <li>แยกสะพานควาย (พหลโยธิน–ประดิพัทธ์)</li>
+      <li>แยกย่านพหล (พหลโยธิน–กำแพงเพชร)</li>
+      <li>แยกสามเหลี่ยมดินแดง (ดินแดง–ราชวิถี)</li>
+      <li>แยกอรุณอมรินทร์ (สมเด็จพระปิ่นเกล้า–อรุณอมรินทร์)</li>
+      <li>แยกบางพลัด (ราชวิถี–จรัญสนิทวงศ์)</li>
+      <li>แยกท่าพระ (เพชรเกษม–รัชดาภิเษก)</li>
+      <li>แยกลาดพร้าว–รัชดา (ลาดพร้าว–รัชดาภิเษก)</li>
+      <li>แยกบางกะปิ (ลาดพร้าว–สุขาภิบาล 1)</li>
+      <li>แยกลำสาลี (รามคำแหง–ศรีนครินทร์)</li>
+      <li>แยกพงษ์เพชร (ประชาชื่น–งามวงศ์วาน)</li>
+      <li>แยกประชานุกูล (ประชาชื่น–รัชดาภิเษก)</li>
+      <li>แยกวงศ์สว่าง (ประชาราษฎร์–รัชดาภิเษก)</li>
+    </ol>
+
+    <h2>5. ถนน/ซอยเฉพาะใน กทม.</h2>
+    <p class="srcline"><a class="src law" href="https://www.tnews.co.th/social/social-news/635671" target="_blank" rel="noopener" title="เปิดแหล่งอ้างอิง: TNews">ราชกิจจาฯ · TNews ↗</a></p>
+    <ul>
+      <li><b>ซอยศรีนครินทร์ 38</b> ตั้งแต่ปากซอยถึงถนนเลียบคลองเคล็ด ห้ามรถบรรทุก 10 ล้อขึ้นไปตลอดเวลา (ข้อบังคับหัวหน้าเจ้าพนักงานจราจรในเขตกรุงเทพมหานคร พ.ศ. 2568 ลงวันที่ 22 ก.ย. 2568 มีผลประมาณ 26 ก.ย. 2568)</li>
+    </ul>
+
+    <h2>6. ปริมณฑล</h2>
+    <h3>สมุทรปราการ</h3>
+    <p class="srcline"><a class="src law" href="https://www.unithai.com/wp-content/uploads/2021/10/Regulations-for-the-traffic-police-officer-in-SamutPrakan.pdf" target="_blank" rel="noopener" title="เปิดแหล่งอ้างอิง: สำเนาราชกิจจาฯ (PDF)">ราชกิจจาฯ · สำเนาราชกิจจาฯ (PDF) ↗</a></p>
+    <p><b>ข้อบังคับเจ้าพนักงานจราจรจังหวัดสมุทรปราการ</b> ว่าด้วยห้ามรถบรรทุกตั้งแต่ 10 ล้อขึ้นไปและรถบางชนิดเดินรถในเขตจังหวัดสมุทรปราการ (ราชกิจจานุเบกษา เล่ม 133 ตอนพิเศษ 126 ง, 2 มิ.ย. 2559)</p>
+    <ul>
+      <li>รถบรรทุก <b>10 ล้อขึ้นไป</b> และรถบรรทุก <b>3 เพลาขึ้นไป</b> ห้ามเดินรถ <b>06:00–10:00 และ 16:00–20:00 น. เว้นวันอาทิตย์</b> บนถนน:
+        <ul>
+          <li>ถนนสุขุมวิท ตั้งแต่ซอยสุขุมวิท 107 (แบริ่ง) ถึงเขตการสอบสวนตำรวจทางหลวง (กม. 30)</li>
+          <li>ถนนศรีนครินทร์ ตลอดสาย</li>
+          <li>ถนนปู่เจ้าสมิงพราย ตลอดสาย</li>
+        </ul>
+      </li>
+    </ul>
+    <p class="srcline"><a class="src sec" href="https://samrongnueapolice.go.th/16029/" target="_blank" rel="noopener" title="เปิดแหล่งอ้างอิง: สภ.สำโรงเหนือ">แหล่งรอง · สภ.สำโรงเหนือ ↗</a></p>
+    <ul>
+      <li>ประกาศของ สภ.สำโรงเหนือ: ถนนทางรถไฟสายเก่า (เขต สน.บางนา–โค้งวิทยาลัยเกริก เดิม) และถนนเทพารักษ์ (สามแยกเทพารักษ์–กม. 19) ห้ามรถ 10 ล้อขึ้นไป <b>06:00–09:00 และ 16:00–19:00 น. เว้นวันอาทิตย์</b></li>
+    </ul>
+
+    <h3>นนทบุรี ปทุมธานี สมุทรสาคร นครปฐม</h3>
+    <p>ยังไม่พบข้อบังคับห้ามรถบรรทุกแบบถาวรทั้งจังหวัดที่ยืนยันได้ ที่พบมีแต่ประกาศเฉพาะถนน หรือประกาศชั่วคราว เช่น สมุทรสาครมีข้อบังคับหัวหน้าเจ้าพนักงานจราจรจังหวัด (ชั่วคราว) ที่ 1/2568 ห้ามรถ 10 ล้อขึ้นไปบนถนนบางสายบางช่วงเวลา ก่อนวิ่งในพื้นที่เหล่านี้ให้สอบถามงานจราจรของ สภ. ในพื้นที่</p>
+
+    <h2>7. มาตรการชั่วคราว (เช็กก่อนวิ่งทุกครั้ง)</h2>
+    <p class="srcline"><a class="src temp" href="https://thestandard.co/chadchart-bangkok-pm25-green-list/" target="_blank" rel="noopener" title="เปิดแหล่งอ้างอิง: PM2.5 · THE STANDARD">ชั่วคราว · PM2.5 · THE STANDARD ↗</a> <a class="src-more" href="https://gcc.go.th/2025/12/18/%E0%B8%A3%E0%B8%B2%E0%B8%8A%E0%B8%81%E0%B8%B4%E0%B8%88%E0%B8%88%E0%B8%B2%E0%B8%AF-%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%81%E0%B8%B2%E0%B8%A8%E0%B8%AB%E0%B9%89%E0%B8%B2%E0%B8%A1%E0%B8%A3%E0%B8%96%E0%B8%9A/" target="_blank" rel="noopener">ปีใหม่ 2569 · gcc.go.th ↗</a></p>
+    <ul>
+      <li><b>ฝุ่น PM2.5 (กรุงเทพมหานคร):</b> เมื่อค่าฝุ่นถึงเกณฑ์ กทม. ประกาศห้ามรถตั้งแต่ 6 ล้อขึ้นไปเข้าพื้นที่วงแหวนรัชดาภิเษก (ประกาศล่วงหน้าอย่างน้อย 24 ชม.) ยกเว้นรถ EV, NGV, Euro 5–6 และรถที่ขึ้นทะเบียน Green List เคยใช้จริงเมื่อ 23–24 ม.ค. 2568 ฤดูฝุ่นปลายปี 2569 มีโอกาสประกาศอีก</li>
+      <li><b>เทศกาลปีใหม่ / สงกรานต์:</b> ห้ามรถ 10 ล้อขึ้นไปบนทางหลวงสายหลักออกต่างจังหวัด ทั้งขาออกและขาเข้า ตามวันที่ประกาศแต่ละปี เช่น ปีใหม่ 2569 ห้ามวันที่ 30–31 ธ.ค. 2568 และ 2–4 ม.ค. 2569 รวม 7 เส้นทาง</li>
+      <li><b>ปิดถนนหรือจัดการจราจรพิเศษ</b> เช่น งานพระราชพิธี หรือการชุมนุม ให้ติดตามประกาศของ บช.น.</li>
+    </ul>
+
+    <div class="note" role="note">
+      <strong>⚠️ ข้อควรทราบ</strong>
+      <p>หน้านี้รวบรวมเพื่อใช้อ้างอิงภายในทีม ไม่ใช่เอกสารทางกฎหมาย ข้อบังคับอาจถูกแก้ไข และแต่ละถนนอาจมีประกาศเฉพาะเพิ่ม ถ้าต้องใช้ตัดสินใจเรื่องสำคัญ เช่น วางเส้นทางรถวัตถุอันตราย หรือโต้แย้งใบสั่ง ให้ตรวจกับราชกิจจานุเบกษา (ratchakitcha.soc.go.th) หรือหน่วยงานที่ออกประกาศก่อน</p>
+    </div>
+
+    <h2>แหล่งอ้างอิง</h2>
+    <ol class="sources">
+      <li>ข้อบังคับเจ้าพนักงานจราจรจังหวัดสมุทรปราการ (ราชกิจจานุเบกษา 2 มิ.ย. 2559) — <a href="https://www.unithai.com/wp-content/uploads/2021/10/Regulations-for-the-traffic-police-officer-in-SamutPrakan.pdf" target="_blank" rel="noopener">สำเนา PDF</a></li>
+      <li>ข้อบังคับห้ามรถ 6 ล้อ / 10 ล้อ / รถพ่วง บนทางพิเศษ พ.ศ. 2568 — <a href="https://www.bangkokbiznews.com/news/news-update/1164179" target="_blank" rel="noopener">กรุงเทพธุรกิจ</a></li>
+      <li>ข้อบังคับห้ามรถบรรทุกวัตถุอันตรายเดินในทางพิเศษ พ.ศ. 2568 — <a href="https://hazchemlogistics.com/news/28" target="_blank" rel="noopener">HazChem Logistics</a></li>
+      <li>ข้อบังคับห้ามรถ 10 ล้อขึ้นไปใช้สะพานข้ามทางแยก 24 แห่ง พ.ศ. 2567 — <a href="https://www.bangkokbiznews.com/news/news-update/1154522" target="_blank" rel="noopener">กรุงเทพธุรกิจ</a></li>
+      <li>ข้อบังคับห้ามรถ 10 ล้อขึ้นไปในซอยศรีนครินทร์ 38 พ.ศ. 2568 — <a href="https://www.tnews.co.th/social/social-news/635671" target="_blank" rel="noopener">TNews</a></li>
+      <li>ประกาศ สภ.สำโรงเหนือ เรื่องเวลาห้ามรถ 10 ล้อขึ้นไป — <a href="https://samrongnueapolice.go.th/16029/" target="_blank" rel="noopener">samrongnueapolice.go.th</a></li>
+      <li>สรุปเวลาห้ามรถบรรทุกในถนนทั่วไป (อ้างกรมประชาสัมพันธ์) — <a href="https://business.michelin.co.th/help-advice/truck-weight-limit-laws" target="_blank" rel="noopener">Michelin Business</a>, <a href="https://www.askkairod.com/post/truck-operating-hours-bangkok" target="_blank" rel="noopener">ASK Kairod</a></li>
+      <li>มาตรการ PM2.5 ห้ามรถ 6 ล้อขึ้นไปเข้าวงแหวนรัชดาภิเษก — <a href="https://thestandard.co/chadchart-bangkok-pm25-green-list/" target="_blank" rel="noopener">THE STANDARD</a></li>
+      <li>ห้ามรถ 10 ล้อขึ้นไปช่วงปีใหม่ 2569 — <a href="https://gcc.go.th/2025/12/18/%E0%B8%A3%E0%B8%B2%E0%B8%8A%E0%B8%81%E0%B8%B4%E0%B8%88%E0%B8%88%E0%B8%B2%E0%B8%AF-%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%81%E0%B8%B2%E0%B8%A8%E0%B8%AB%E0%B9%89%E0%B8%B2%E0%B8%A1%E0%B8%A3%E0%B8%96%E0%B8%9A/" target="_blank" rel="noopener">gcc.go.th</a></li>
+    </ol>
+  </article>
+
+</div>
+
+<script type="module">
+  import { requireLogin } from "./firebase-guard.js?v=20261208-cutoff";
+  requireLogin();
+</script>
+</body>
+</html>
