@@ -283,6 +283,9 @@
     display: grid; place-items: center; font-size: 1.12rem;
     transition: background .25s, color .25s, transform .35s cubic-bezier(.4,1.6,.5,1), border-color .25s;
   }
+  .icon img { width: 26px; height: 26px; object-fit: contain; display: block; }
+  .icon img.wide { width: 34px; height: 34px; } /* โลโก้แนวนอน ให้ใช้เต็มกรอบ */
+  :root[data-theme="dark"] .icon:has(img) { background: #fff; } /* โลโก้ทำมาสำหรับพื้นขาว ตัวหนังสือดำจะได้ไม่หายในธีมมืด */
   .btn:hover .icon {
     background: var(--accent); color: var(--accent-text);
     border-color: var(--accent); transform: rotate(-8deg) scale(1.06);
@@ -490,83 +493,83 @@
     <h2>ระบบสนับสนุน ติดตาม (GPS) และเฝ้าระวัง (CCTV) กลุ่มงานขนส่งทางบก</h2>
     <div class="grid">
       <a class="btn" data-cat="gps" data-kw="ทรงดี songdee" href="http://103.228.55.220/SDFMSV20/login/logout" target="_blank" rel="noopener">
-        <div class="icon">📡</div>
+        <div class="icon"><img src="./icons/app-fms.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>FMS</strong><span>GPS Songdee</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="gps" data-kw="ดีทีซี" href="https://gps.dtc.co.th/v2/login" target="_blank" rel="noopener">
-        <div class="icon">📡</div>
+        <div class="icon"><img class="wide" src="./icons/app-dtc.png" alt="" width="34" height="34"></div>
         <div class="label"><strong>DTC Ultimate</strong><span>GPS DTC</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="gps" data-kw="pms" href="https://hosting.wialon.eu/?lang=en" target="_blank" rel="noopener">
-        <div class="icon">📡</div>
+        <div class="icon"><img src="./icons/app-wialon.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>Wialon</strong><span>GPS PMS</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="gps" data-kw="sca" href="https://tttwli.com/login.html" target="_blank" rel="noopener">
-        <div class="icon">📡</div>
+        <div class="icon"><img src="./icons/app-smart-logistics.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>Smart Logistics</strong><span>GPS กลุ่มรถ SCA OB</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="gps" data-kw="ezview" href="https://www.ezview.asia/" target="_blank" rel="noopener">
-        <div class="icon">📡</div>
+        <div class="icon"><img src="./icons/app-mappointasia.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>MappointAsia</strong><span>GPS MappointAsia</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="gps" data-kw="mi sca" href="https://hosting.mobileinnovation.asia/" target="_blank" rel="noopener">
-        <div class="icon">📡</div>
+        <div class="icon"><img class="wide" src="./icons/app-mobile-innovation.png" alt="" width="34" height="34"></div>
         <div class="label"><strong>Mobile Innovation</strong><span>Mi DEMO SCA OB</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="gps" data-kw="ฮีโน่ hino" href="https://hino-connect.onelink-iot.com/#/" target="_blank" rel="noopener">
-        <div class="icon">📡</div>
+        <div class="icon"><img class="wide" src="./icons/app-hino-connect.png" alt="" width="34" height="34"></div>
         <div class="label"><strong>Hino Connect</strong><span>GPS Hino SCA</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="cctv" data-kw="ทรงดี songdee" href="http://203.151.66.75:9966/vss/#" target="_blank" rel="noopener">
-        <div class="icon">🎥</div>
+        <div class="icon"><img src="./icons/app-vss.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>VSS Songdee</strong><span>CCTV Songdee</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="cctv" data-kw="dtc ดีทีซี" href="https://cms.dtc.co.th/login" target="_blank" rel="noopener">
-        <div class="icon">🎥</div>
+        <div class="icon"><img src="./icons/app-cms.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>CMS V.2</strong><span>CCTV DTC</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="cctv" data-kw="pms" href="http://203.150.48.47:9966/vss/#" target="_blank" rel="noopener">
-        <div class="icon">🎥</div>
+        <div class="icon"><img src="./icons/app-vss.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>VSS PMS</strong><span>CCTV PMS</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="cctv" data-kw="sca" href="https://dvrai.net/808gps/login.html" target="_blank" rel="noopener">
-        <div class="icon">🎥</div>
+        <div class="icon"><img src="./icons/app-cms.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>CMSV6</strong><span>CCTV กลุ่มรถ SCA OB</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="cctv" data-kw="mi sca" href="https://superhero.mobileinnovation.asia/vss/" target="_blank" rel="noopener">
-        <div class="icon">🎥</div>
+        <div class="icon"><img src="./icons/app-vss.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>VSS</strong><span>CCTV MI DEMO SCA OB</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="tool" data-kw="บางจาก bangchak แจ้งเตือน" href="https://bcpleoorder.bangchak.co.th:8000/auth/login/" target="_blank" rel="noopener">
-        <div class="icon">🏢</div>
+        <div class="icon"><img src="./icons/app-leo.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>LEO</strong><span>ระบบแจ้งเตือนกลุ่มงานบางจาก</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="cctv" data-kw="ทรงดี สำรอง backup nas" href="https://songdee.sg4.quickconnect.to/#/signin" target="_blank" rel="noopener">
-        <div class="icon">💾</div>
+        <div class="icon"><img src="./icons/app-fms.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>Songdee Server</strong><span>CCTV Server Backup</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="tool" data-kw="ทรงดี แดชบอร์ด รถ" href="https://api.songdeegps.com/sc_vehicle_dashboard/public/login?redirect=%2Fsc_vehicle_dashboard%2Fpublic%2Fdashboard" target="_blank" rel="noopener">
-        <div class="icon">🖥️</div>
+        <div class="icon"><img src="./icons/app-fms.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>Songdee Dashboard</strong><span>Vehicle Operation Dashboard</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
-      <a class="btn" data-cat="tool" data-kw="จัดส่ง ส่งของ ติดตามงาน สถานะ delivery แอตลาส" href="https://script.google.com/macros/s/AKfycbyqvw3RfzSNszyvlcfUVXw4N6m1K6JfnmXeKM1GIHHmw3WYxDeq_4_3PklF_iv_lOlB/exec" target="_blank" rel="noopener">
-        <div class="icon">📦</div>
-        <div class="label"><strong>Atlas</strong><span>สถานะติดตามการจัดส่งงาน</span></div>
+      <a class="btn" data-cat="tool" data-kw="จัดส่ง ส่งของ ติดตามงาน สถานะ delivery แอตลาส plancheck แพลนเช็ค" href="https://script.google.com/macros/s/AKfycbyqvw3RfzSNszyvlcfUVXw4N6m1K6JfnmXeKM1GIHHmw3WYxDeq_4_3PklF_iv_lOlB/exec" target="_blank" rel="noopener">
+        <div class="icon"><img src="./icons/app-atlas-plancheck.png" alt="" width="26" height="26"></div>
+        <div class="label"><strong>Atlas PlanCheck</strong><span>สถานะติดตามการจัดส่งงาน</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
     </div>
@@ -576,32 +579,32 @@
     <h2>ระบบสนับสนุน ติดตาม (VTS/GPS) และเฝ้าระวัง (CCTV) กลุ่มงานมารีน ออฟชอร์</h2>
     <div class="grid">
       <a class="btn" data-cat="sea" data-kw="ออฟชอร์ offshore" href="https://xpertone.shipexpert.online/login" target="_blank" rel="noopener">
-        <div class="icon">🛥️</div>
+        <div class="icon"><img class="wide" src="./icons/app-shipexpert.png" alt="" width="34" height="34"></div>
         <div class="label"><strong>Xpert One</strong><span>กลุ่มเรือออฟชอร์</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="cctv sea" data-kw="ทรงดี เรือทัก แม่น้ำ" href="http://203.151.66.75:9966/vss/#" target="_blank" rel="noopener">
-        <div class="icon">🎥</div>
+        <div class="icon"><img src="./icons/app-vss.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>VSS Songdee</strong><span>CCTV เรือทัก เรือแม่น้ำ</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="sea" data-kw="ais ตำแหน่งเรือ" href="https://atlas.flexport.com/" target="_blank" rel="noopener">
-        <div class="icon">🛳️</div>
+        <div class="icon"><img src="./icons/app-flexport.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>atlas flexport</strong><span>ระบบ AIS Global Logistics</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="sea" data-kw="ais ตำแหน่งเรือ" href="https://www.marinetraffic.com/en/ais/home/centerx:101.0/centery:12.1/zoom:8" target="_blank" rel="noopener">
-        <div class="icon">🛳️</div>
+        <div class="icon"><img src="./icons/app-marinetraffic.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>Marinetraffic</strong><span>ระบบ AIS Marinetraffic</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="sea" data-kw="กรมเชื้อเพลิง แท่นขุดเจาะ dmf" href="https://dmf-thailand.maps.arcgis.com/apps/webappviewer/index.html?id=1452d050727240e6850d9fd909198a11" target="_blank" rel="noopener">
-        <div class="icon">🛰️</div>
+        <div class="icon"><img src="./icons/app-dmf.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>Department of Mineral Fuels</strong><span>DMF กระทรวงพลังงาน</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="sea" data-kw="อากาศ ฝน พายุ ลม คลื่น" href="https://www.windy.com/th" target="_blank" rel="noopener">
-        <div class="icon">🛰️</div>
+        <div class="icon"><img src="./icons/app-windy.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>Windy</strong><span>Windy ฝน ฟ้า อากาศ</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
@@ -612,7 +615,7 @@
     <h2>ระบบสนับสนุน</h2>
     <div class="grid">
       <a class="btn" data-cat="tool" data-kw="รีโมท remote" href="https://account.teamviewer.com/" target="_blank" rel="noopener">
-        <div class="icon">🔄</div>
+        <div class="icon"><img src="./icons/app-teamviewer.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>TeamViewer</strong><span>ใช้ออนเว็บไซต์ได้เลย</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
@@ -627,7 +630,7 @@
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
       <a class="btn" data-cat="cctv" data-kw="พัทยา" href="https://livestream.pattaya.go.th/" target="_blank" rel="noopener">
-        <div class="icon">👁️</div>
+        <div class="icon"><img src="./icons/app-cctv-pattaya.png" alt="" width="26" height="26"></div>
         <div class="label"><strong>CCTV Pattaya</strong><span>CCTV เมืองพัทยา</span></div>
         <svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>
       </a>
