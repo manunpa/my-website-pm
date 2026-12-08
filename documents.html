@@ -130,6 +130,91 @@
   h2.pin { margin-top: 36px; }
   @media print { .hero { background: none; color: var(--ink); margin: 0; padding: 0 0 12px; } .hero h1 { color: var(--navy); } .hero p { color: var(--mute); } .veh img { mix-blend-mode: normal; } }
 
+  /* ข้อกำหนดการขับขี่ แยกตามลูกค้า (ข้อมูลอยู่ใน <script> ท้ายไฟล์) */
+  .c-speed { --c: #1d5fd1; --cb: #e9f0fd; }
+  .c-drive { --c: #c2410c; --cb: #fff1e6; }
+  .c-park  { --c: #7c3aed; --cb: #f3edff; }
+  .c-rest  { --c: #15803d; --cb: #e7f6ec; }
+  .dc-label { font-size: 13px; color: var(--mute); font-weight: 600; margin: 0 0 6px; }
+  .dc-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .dc-chip { font: inherit; font-size: 14px; line-height: 1.3; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 7px 14px; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+  .dc-chip small { color: var(--mute); font-size: 12px; margin-left: 4px; }
+  .dc-chip:hover { border-color: #9fb0cf; }
+  .dc-chip[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .dc-chip[aria-pressed="true"] small { color: #9fb0cf; }
+  .dc-sub { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 18px; font-size: 14px; color: var(--mute); }
+  .dc-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+  .dc-seg button { font: inherit; font-size: 14px; border: 0; background: none; padding: 7px 16px; cursor: pointer; color: var(--ink); }
+  .dc-seg button + button { border-left: 1px solid var(--line); }
+  .dc-seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+  .dc-k { flex: none; display: inline-block; font-weight: 700; font-size: 13px; line-height: 1.4; color: var(--c); background: var(--cb); border-radius: 8px; padding: 3px 10px; white-space: nowrap; }
+
+  table.dc-matrix { min-width: 1120px; font-size: 14px; }
+  table.dc-matrix th, table.dc-matrix td { padding: 8px 4px; border-bottom: 1px solid #eef0f3; }
+  table.dc-matrix tbody tr td { background: #fff; }
+  table.dc-matrix tbody tr td.alt, table.dc-matrix thead th.alt { background: #f7f9fc; }
+  table.dc-matrix thead th { background: #fff; color: var(--navy); }
+  table.dc-matrix thead tr:last-child th { font-size: 12px; color: var(--mute); font-weight: 600; border-bottom: 2px solid var(--line); }
+  table.dc-matrix th.rule, table.dc-matrix td.rule { text-align: left; position: sticky; left: 0; z-index: 1; min-width: 360px; max-width: 440px; padding: 9px 14px; box-shadow: 1px 0 0 var(--line); }
+  table.dc-matrix thead th.rule { background: var(--navy); color: #fff; font-size: 14px; vertical-align: bottom; }
+  .dc-matrix th.cust button { font: inherit; font-weight: 700; font-size: 13px; color: var(--navy); background: none; border: 0; border-radius: 8px; padding: 4px 6px; cursor: pointer; width: 100%; line-height: 1.3; }
+  .dc-matrix th.cust button small { display: block; font-weight: 500; font-size: 11px; color: var(--mute); }
+  .dc-matrix th.cust button:hover { background: #e9f0fd; color: var(--blue); }
+  table.dc-matrix tbody tr.g td { background: #f3f5f8; border-top: 1px solid var(--line); }
+  table.dc-matrix tbody tr.g td.rule { font-weight: 600; color: var(--navy); box-shadow: inset 4px 0 0 var(--c), 1px 0 0 var(--line); }
+  table.dc-matrix tbody tr:hover td { background: #eef3fb; }
+  .dc-matrix td.rule .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .dc-matrix tr.i td.rule .row { padding-left: 32px; }
+  .dc-matrix td.rule small { display: block; font-weight: 400; font-size: 12px; color: var(--mute); line-height: 1.5; }
+  .dc-no { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--c); color: #fff; font-size: 12px; font-weight: 700; margin-right: 8px; flex: none; }
+  .dc-no + span { flex: 1; }
+  .ck { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff; font-size: 12px; font-weight: 700; line-height: 1; }
+
+  .dc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: var(--navy); color: #fff; border-radius: 12px; padding: 14px 18px; margin: 0 0 14px; }
+  .dc-head b { font-size: 20px; }
+  .dc-head span { color: #9fb0cf; margin-left: 8px; }
+  .dc-head .n { font-size: 14px; color: #c9d3e6; }
+  .dc-head .n b { font-size: 26px; color: #fff; margin-right: 6px; }
+  .dc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 0 0 16px; }
+  .dc-tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff; border-top: 4px solid var(--c); }
+  .dc-tile small { display: block; color: var(--mute); font-size: 13px; }
+  .dc-tile b { display: block; font-size: 18px; color: var(--c); line-height: 1.4; }
+  .dc-tile b.none { color: #9ca3af; font-size: 15px; font-weight: 500; }
+  .dc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+  @media (max-width: 520px) { .dc-cards { grid-template-columns: 1fr; } }
+  .dc-cat { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; align-self: start; }
+  article .dc-cat h3 { margin: 0; padding: 10px 16px; font-size: 15px; background: var(--cb); color: var(--c); display: flex; justify-content: space-between; }
+  .dc-cat ul { list-style: none; margin: 0; padding: 0; }
+  article .dc-cat li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); margin: 0; font-size: 15px; line-height: 1.5; }
+  .dc-cat li:first-child { border-top: 0; }
+  .dc-cat li small { display: block; color: var(--mute); font-size: 12px; }
+  .dc-cat li small.d { margin-top: 2px; }
+
+  /* จอกว้าง: ขยายเอกสารนี้ให้กว้างกว่าเอกสารอื่น และบีบตารางรวมให้พอดีจอ ไม่ต้องเลื่อนซ้าย-ขวา + หัวตารางติดด้านบน */
+  @media (min-width: 960px) {
+    #driving-control { --w: min(1400px, calc(100vw - 48px)); width: var(--w); margin-left: calc((100% - var(--w)) / 2); }
+    #driving-control .table-wrap.dc-wrap { overflow: visible; }
+    table.dc-matrix { min-width: 0; table-layout: fixed; }
+    table.dc-matrix thead { position: sticky; top: 0; z-index: 3; }
+    table.dc-matrix th.rule { width: 42%; }
+    table.dc-matrix th.rule, table.dc-matrix td.rule { min-width: 0; max-width: none; position: static; }
+    table.dc-matrix thead th.rule { border-top-left-radius: 10px; }
+    table.dc-matrix th, table.dc-matrix td { padding: 6px 2px; }
+    table.dc-matrix td.rule, table.dc-matrix th.rule { padding: 7px 12px; }
+    .dc-matrix th.cust button { padding: 4px 2px; font-size: 12px; }
+    .dc-matrix tr.i td.rule .row { padding-left: 32px; }
+  }
+  @media (min-width: 960px) and (max-width: 1199px) {
+    table.dc-matrix th.rule { width: 36%; }
+    .dc-matrix th.cust button { font-size: 11px; letter-spacing: -.01em; }
+    .dc-matrix tr.i td.rule .row { padding-left: 12px; }
+  }
+
+  @media print {
+    .dc-bar, .dc-sub, .dc-label { display: none; }
+    table.dc-matrix td.rule, table.dc-matrix th.rule { position: static; }
+  }
+
   @media print {
     body { background: #fff; padding: 0; }
     .top, .toc { display: none; }
@@ -151,6 +236,7 @@
     <ol>
       <li><a href="#truck-weight-2569">สรุปกฎหมายน้ำหนักรถบรรทุกในประเทศไทย พ.ศ. 2569</a></li>
       <li><a href="#truck-time-ban">พื้นที่และเวลาห้ามรถบรรทุกเดินรถ กรุงเทพฯ และปริมณฑล</a></li>
+      <li><a href="#driving-control">ข้อกำหนดการขับขี่ แยกตามลูกค้าและประเภทรถ</a></li>
     </ol>
   </nav>
 
@@ -408,7 +494,173 @@
     </ol>
   </article>
 
+  <article id="driving-control" class="has-hero">
+    <header class="hero">
+      <h1>ข้อกำหนดการขับขี่ แยกตามลูกค้าและประเภทรถ</h1>
+      <p>ความเร็ว · การออกตัว/เบรก · การจอด · ชั่วโมงขับขี่และพักผ่อน — 16 หัวข้อ · 8 ลูกค้า</p>
+    </header>
+
+    <p class="dc-label">เลือกลูกค้าเพื่อดูเฉพาะข้อกำหนดของลูกค้านั้น หรือดูตารางรวมทุกลูกค้า</p>
+    <div class="dc-bar" id="dcCust" role="group" aria-label="เลือกลูกค้า"></div>
+    <div class="dc-sub" id="dcVeh" hidden></div>
+    <div id="dcView"></div>
+    <p class="unit" id="dcHint"></p>
+  </article>
+
 </div>
+
+<script>
+  // ตารางข้อกำหนดการขับขี่ — แก้ข้อมูลที่นี่ที่เดียว
+  // m = 16 ตัว เรียงตามคอลัมน์: SHELL 10W,T/R | BFPL 10W,T/R | PTTOR 10W,T/R | NGV 10W,T/R |
+  //     Atlas 10W,T/R | CHEMICAL 10W,T/R | SCA 4L,11L | CONTAINER 10W,T/R   (1 = ใช้ข้อกำหนดนี้)
+  (() => {
+    const C = [
+      { n: "SHELL", s: "Fuel", v: ["10W", "T/R"] },
+      { n: "BFPL", s: "Fuel", v: ["10W", "T/R"] },
+      { n: "PTTOR", s: "LPG / Fuel", v: ["10W", "T/R"] },
+      { n: "PTT NGV", s: "", v: ["10W", "T/R"] },
+      { n: "Atlas", s: "", v: ["10W", "T/R"] },
+      { n: "CHEMICAL", s: "", v: ["10W", "T/R"] },
+      { n: "SCA", s: "", v: ["4L", "11L"] },
+      { n: "CONTAINER", s: "", v: ["10W", "T/R"] },
+    ];
+    const VL = { "10W": "รถ 10 ล้อ", "T/R": "รถหัวลาก / พ่วง", "4L": "4 Load", "11L": "11 Load" };
+    const CAT = { speed: "🚦 ความเร็ว", drive: "⚡ การออกตัว / เบรก", park: "🅿️ การจอดรถ", rest: "⏱️ การพัก / ชั่วโมงทำงาน" };
+    const ALL = "1111111111111111";
+    const D12 = "ชั่วโมงขับขี่และทำงานรวม ไม่เกิน 12 ชม. ต่อวัน";
+    const shellLike = [
+      { t: D12, k: "≤ 12 ชม./วัน" },
+      { t: "ชั่วโมงพักผ่อนก่อนทำงาน ไม่น้อยกว่า 10 ชม. ต่อวัน", k: "พัก ≥ 10 ชม." },
+      { t: "ชั่วโมงพักผ่อนขั้นต่ำใน 1 สัปดาห์ หลังทำงานมาแล้ว 6 วัน ไม่น้อยกว่า 36 ชม.", k: "พัก ≥ 36 ชม." },
+      { t: "ชั่วโมงขับขี่รวมต่อ 7 วัน ไม่เกิน 56 ชม.", k: "≤ 56 ชม./7 วัน" },
+    ];
+    const scaLike = [
+      { t: D12, d: "หากเกิดเหตุสุดวิสัย ต้องไม่เกิน 14 ชม.", k: "≤ 12 ชม./วัน" },
+      { t: "ชั่วโมงพักก่อนทำงาน ไม่น้อยกว่า 8 ชม. ต่อวัน", d: "พักผ่อนไม่น้อยกว่า 6 ชม.", k: "พัก ≥ 8 ชม." },
+    ];
+    const withMask = (list, m) => list.map(it => ({ ...it, m }));
+    const G = [
+      { c: "speed", t: "การใช้ความเร็ว ตามข้อกำหนดกฎหมาย / ลูกค้า", items: [
+        { t: "จำกัดความเร็ว", k: "80 กม./ชม.", m: "1010100010100010" },
+        { t: "จำกัดความเร็ว", k: "60 กม./ชม.", m: "0101010101010101" } ] },
+      { c: "speed", t: "การใช้ความเร็วขณะฝนตก", items: [
+        { t: "สภาพถนนดี", k: "55 กม./ชม.", m: "1010100010101000" },
+        { t: "สภาพถนนดี", k: "45 กม./ชม.", m: "0101010101010100" },
+        { t: "สภาพถนนไม่ดี", k: "50 กม./ชม.", m: "1010100010101000" },
+        { t: "สภาพถนนไม่ดี", k: "40 กม./ชม.", m: "0101010101010100" } ] },
+      { c: "speed", t: "การใช้ความเร็วทางโค้ง / จุดเสี่ยงที่กำหนด", k: "ตามจุดที่กำหนด", m: ALL },
+      { c: "drive", t: "การออกตัวกระชาก", items: [
+        { t: "ห้ามเร่งความเร็วเกิน 8 กม./ชม. ภายใน 1 วินาที", k: "+8 กม./ชม. ใน 1 วิ", m: "1111000000000000" },
+        { t: "ห้ามเร่งความเร็วเกิน 10 กม./ชม. ภายใน 2 วินาที", k: "+10 กม./ชม. ใน 2 วิ", m: "0000110000000000" },
+        { t: "ห้ามเร่งความเร็วเกิน 12 กม./ชม. ภายใน 1 วินาที", k: "+12 กม./ชม. ใน 1 วิ", m: "0000001111110011" },
+        { t: "ห้ามเร่งความเร็วเกิน 17 กม./ชม. ภายใน 1 วินาที", k: "+17 กม./ชม. ใน 1 วิ", m: "0000000000001100" } ] },
+      { c: "drive", t: "การเบรกกะทันหัน", items: [
+        { t: "ระวังการลดความเร็ว 10 กม./ชม. ภายใน 1 วินาที", k: "−10 กม./ชม. ใน 1 วิ", m: "1100000000001100" },
+        { t: "ระวังการลดความเร็ว 12 กม./ชม. ภายใน 1 วินาที", k: "−12 กม./ชม. ใน 1 วิ", m: "0000001111110011" },
+        { t: "ระวังการลดความเร็ว 14 กม./ชม. ภายใน 1 วินาที", k: "−14 กม./ชม. ใน 1 วิ", m: "0011000000000000" },
+        { t: "ระวังการลดความเร็ว 20 กม./ชม. ภายใน 3 วินาที", k: "−20 กม./ชม. ใน 3 วิ", m: "0000110000000000" } ] },
+      { c: "park", t: "การจอดนอกจุดที่กำหนด โดยไม่ได้รับอนุญาต", k: "ห้าม", m: ALL },
+      { c: "park", t: "การจอดในพื้นที่ห้ามจอด / จุดเสี่ยง", k: "ห้าม", m: ALL },
+      { c: "rest", t: "การขับขี่ต่อเนื่อง และการหยุดพัก", items: [
+        { t: "ขับขี่ต่อเนื่องไม่เกิน 4 ชม. และหยุดพักให้ครบ 30 นาที", d: "จอดพักอย่างน้อย 30 นาที ทุก ๆ การขับขี่ต่อเนื่องไม่เกิน 4 ชม. หรือจอดพักอย่างน้อย 15 นาที ทุก ๆ การขับขี่ต่อเนื่องครบ 2–3 ชม.", k: "ขับ ≤ 4 ชม. → พัก 30 นาที", m: "1111000011111111" },
+        { t: "ต้องจอดพักต่อเนื่องอย่างน้อย 30 นาที ในทุก ๆ การขับขี่ต่อเนื่องไม่เกิน 4 ชม.", k: "พักรวด ≥ 30 นาที", m: "0000111100000000" } ] },
+      { c: "rest", t: "การควบคุมชั่วโมงการทำงาน SHELL", items: withMask([
+        { t: "ชั่วโมงขับขี่รวม 8 ชม. ไม่เกิน 10 ชม.", d: "ยืดเป็น 10 ชม. ได้ไม่เกิน 4 ครั้ง ต่อ 6 วัน", k: "8 ชม. (สูงสุด 10)" }, ...shellLike], "1100000000000000") },
+      { c: "rest", t: "การควบคุมชั่วโมงการทำงาน BFPL", items: withMask([
+        { t: "ชั่วโมงขับขี่รวม ไม่เกิน 10 ชม. ต่อวัน", k: "≤ 10 ชม./วัน" }, ...shellLike], "0011000000000000") },
+      { c: "rest", t: "การควบคุมชั่วโมงการทำงาน SCA (TTT)", items: withMask([
+        { t: "ชั่วโมงขับขี่รวม ไม่เกิน 6 ชม. ต่อกะ", k: "≤ 6 ชม./กะ" }, ...scaLike], "0000000000001100") },
+      { c: "rest", t: "การควบคุมชั่วโมงการทำงาน SCA (OB)", items: withMask([
+        { t: "ชั่วโมงขับขี่รวม ไม่เกิน 8 ชม. ต่อวัน", k: "≤ 8 ชม./วัน" }, ...scaLike], "0000000000001100") },
+      { c: "rest", t: "การควบคุมชั่วโมงการทำงาน ตามนโยบายบริษัทฯ", items: withMask([
+        { t: "ชั่วโมงขับขี่รวม 8 ชม. แต่ไม่เกิน 9 ชม. ต่อวัน", k: "8 ชม. (สูงสุด 9)" },
+        { t: D12, k: "≤ 12 ชม./วัน" },
+        { t: "ชั่วโมงพักผ่อนก่อนทำงาน ไม่น้อยกว่า 11 ชม.", k: "พัก ≥ 11 ชม." },
+        { t: "ชั่วโมงพักผ่อนก่อนเปลี่ยนกะ ไม่น้อยกว่า 36 ชม.", k: "พัก ≥ 36 ชม." }], "0000111111110011") },
+      { c: "rest", t: "ชั่วโมงขับขี่รวมต่อสัปดาห์ ไม่เกิน 54 ชม.", k: "≤ 54 ชม./สัปดาห์", m: "0000111111110011" },
+      { c: "rest", t: "ชั่วโมงทำงานรวมต่อสัปดาห์ ไม่เกิน 72 ชม.", d: "รวมชั่วโมงขับรถ ไม่ได้ขับรถ ช่วงหยุดพัก และเวลาฉุกเฉิน", k: "≤ 72 ชม./สัปดาห์", m: "1111111111110011" },
+      { c: "rest", t: "จำนวนวันทำงานต่อเนื่อง ไม่เกิน 6 วันต่อสัปดาห์", k: "≤ 6 วัน/สัปดาห์", m: "1111111111110011" },
+    ];
+
+    const $c = document.getElementById("dcCust"), $v = document.getElementById("dcVeh");
+    const $view = document.getElementById("dcView"), $hint = document.getElementById("dcHint");
+    let ci = -1, vi = 0;
+    const small = d => d ? `<small class="d">${d}</small>` : "";
+
+    function matrix() {
+      const band = j => (Math.floor(j / 2) % 2 ? ' class="alt"' : "");
+      const dots = m => [...m].map((b, j) => `<td${band(j)}>${b === "1" ? '<span class="ck" aria-label="ใช้ข้อกำหนดนี้">✓</span>' : ""}</td>`).join("");
+      let h = `<div class="legend">${Object.keys(CAT).map(k => `<span class="c-${k}"><i class="dot" style="background:var(--c)"></i>${CAT[k]}</span>`).join("")}</div>`;
+      h += '<div class="table-wrap dc-wrap"><table class="dc-matrix"><thead><tr><th class="rule" rowspan="2" scope="col">ข้อกำหนด</th>';
+      C.forEach((c, i) => { h += `<th colspan="2" class="cust${i % 2 ? " alt" : ""}" scope="colgroup"><button type="button" data-c="${i}" title="ดูเฉพาะ ${c.n}">${c.n}${c.s ? `<small>${c.s}</small>` : ""}</button></th>`; });
+      h += "</tr><tr>";
+      C.forEach((c, i) => c.v.forEach(v => { h += `<th scope="col"${i % 2 ? ' class="alt"' : ""}>${v}</th>`; }));
+      h += "</tr></thead><tbody>";
+      G.forEach((g, gi) => {
+        h += `<tr class="g c-${g.c}"><td class="rule"><div class="row"><span class="dc-no">${gi + 1}</span><span>${g.t}${small(g.d)}</span>${g.k ? `<span class="dc-k">${g.k}</span>` : ""}</div></td>${g.m ? dots(g.m) : '<td colspan="16"></td>'}</tr>`;
+        (g.items || []).forEach(it => {
+          h += `<tr class="i c-${g.c}"><td class="rule"><div class="row"><span>${it.t}${small(it.d)}</span><span class="dc-k">${it.k}</span></div></td>${dots(it.m)}</tr>`;
+        });
+      });
+      $view.innerHTML = h + "</tbody></table></div>";
+      $hint.textContent = "✓ = ใช้ข้อกำหนดนี้ · กดชื่อลูกค้าที่หัวตารางเพื่อดูเฉพาะลูกค้านั้น · บนมือถือแนะนำให้กดเลือกลูกค้าด้านบนแทน";
+    }
+
+    function cards() {
+      const col = ci * 2 + vi, c = C[ci], v = c.v[vi];
+      const on = m => !!m && m[col] === "1";
+      const by = { speed: [], drive: [], park: [], rest: [] };
+      let total = 0;
+      G.forEach((g, gi) => {
+        if (on(g.m)) { by[g.c].push({ no: gi + 1, t: g.t, d: g.d, k: g.k }); total++; }
+        (g.items || []).forEach(it => { if (on(it.m)) { by[g.c].push({ no: gi + 1, g: g.t, t: it.t, d: it.d, k: it.k }); total++; } });
+      });
+      const pick = gi => (G[gi].items || []).filter(it => on(it.m));
+      const tile = (cat, label, list, cap) => {
+        const unit = " กม./ชม.", same = list.length > 1 && list.every(it => it.k.endsWith(unit));
+        const val = same ? list.map(it => it.k.slice(0, -unit.length)).join(" / ") + unit : list.map(it => it.k).join(" / ");
+        return `<div class="dc-tile c-${cat}"><small>${label}</small>${val ? `<b>${val}</b>` : '<b class="none">ไม่ได้กำหนด</b>'}${val && cap ? `<small>${cap}</small>` : ""}</div>`;
+      };
+      const rain = pick(1);
+      let h = `<div class="dc-head"><div><b>${c.n}</b><span>${v} · ${VL[v]}</span></div><div class="n"><b>${total}</b>ข้อกำหนด</div></div>`;
+      h += '<div class="dc-tiles">'
+        + tile("speed", "ความเร็วสูงสุด", pick(0))
+        + tile("speed", "ความเร็วขณะฝนตก", rain, rain.map(it => it.t).join(" / "))
+        + tile("drive", "ออกตัวกระชาก (ห้ามเกิน)", pick(3))
+        + tile("drive", "เบรกกะทันหัน (ระวัง)", pick(4))
+        + "</div>";
+      h += '<div class="dc-cards">';
+      Object.keys(by).forEach(k => {
+        if (!by[k].length) return;
+        h += `<section class="dc-cat c-${k}"><h3><span>${CAT[k]}</span><span>${by[k].length} ข้อ</span></h3><ul>`;
+        by[k].forEach(r => {
+          h += `<li><span>${r.g ? `<small>ข้อ ${r.no} · ${r.g}</small>${r.t}` : `<small>ข้อ ${r.no}</small>${r.t}`}${small(r.d)}</span><span class="dc-k">${r.k}</span></li>`;
+        });
+        h += "</ul></section>";
+      });
+      $view.innerHTML = h + "</div>";
+      $hint.textContent = "แสดงเฉพาะข้อกำหนดของลูกค้าและประเภทรถนี้ · เลขข้ออ้างอิงตามตารางรวม";
+    }
+
+    function render() {
+      $c.innerHTML = `<button type="button" class="dc-chip" data-c="-1" aria-pressed="${ci < 0}">📋 ตารางรวม</button>`
+        + C.map((c, i) => `<button type="button" class="dc-chip" data-c="${i}" aria-pressed="${ci === i}">${c.n}${c.s ? `<small>${c.s}</small>` : ""}</button>`).join("");
+      if (ci < 0) { $v.hidden = true; matrix(); return; }
+      $v.hidden = false;
+      $v.innerHTML = '<span>ประเภทรถ</span><div class="dc-seg" role="group" aria-label="ประเภทรถ">'
+        + C[ci].v.map((v, i) => `<button type="button" data-v="${i}" aria-pressed="${vi === i}">${v} · ${VL[v]}</button>`).join("") + "</div>";
+      cards();
+    }
+
+    $c.addEventListener("click", e => { const b = e.target.closest("[data-c]"); if (b) { ci = +b.dataset.c; vi = 0; render(); } });
+    $v.addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) { vi = +b.dataset.v; render(); } });
+    $view.addEventListener("click", e => {
+      const b = e.target.closest("[data-c]");
+      if (b) { ci = +b.dataset.c; vi = 0; render(); document.getElementById("driving-control").scrollIntoView({ behavior: "smooth", block: "start" }); }
+    });
+    render();
+  })();
+</script>
 
 <script type="module">
   import { requireLogin } from "./firebase-guard.js?v=20261208-cutoff";
