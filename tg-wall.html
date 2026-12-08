@@ -417,7 +417,7 @@ function alarmTick(){
   box.classList.toggle('alt',!ALARM_RED.test(m.event));
   box.innerHTML=`<div class="ah">⚠ <span class="an">รอดำเนินการ ${L.length}</span>${L.length>1?` <small>(เรื่องที่ ${i+1})</small>`:''}</div>
     <div class="ag">${esc(g.name)}</div>
-    <div class="ae">${esc(m.event)}</div>
+    <div class="ae">${esc(/ช่วยเหลือ|ฉุกเฉิน|emergency|sos/i.test(m.event)?'ปุ่มช่วยเหลือ':m.event)}</div>
     ${m.plate?`<div class="ap">${esc(m.plate)}</div>`:''}
     ${m.driver?`<div class="ad">${esc(m.driver)}</div>`:''}
     <div class="at">เกิดเหตุ ${hm(m.time)}${m.place?' · '+esc(m.place):''}</div>
