@@ -417,7 +417,7 @@ function alarmTick(){
   box.classList.toggle('alt',!ALARM_RED.test(m.event));
   box.innerHTML=`<div class="ah">⚠ <span class="an">รอดำเนินการ ${L.length}</span>${L.length>1?` <small>(เรื่องที่ ${i+1})</small>`:''}</div>
     <div class="ag">${esc(g.name)}</div>
-    <div class="ae">${esc(/ช่วยเหลือ|ฉุกเฉิน|emergency|sos/i.test(m.event)?'ปุ่มช่วยเหลือ':m.event)}</div>
+    <div class="ae">${esc(/ช่วยเหลือ|ฉุกเฉิน|emergency|sos/i.test(m.event)?'ปุ่มช่วยเหลือ':/ปิดตา|หลับตา|ตาปิด|eyes? ?clos/i.test(m.event)?'ตาปิด':m.event)}</div>
     ${m.plate?`<div class="ap">${esc(m.plate)}</div>`:''}
     ${m.driver?`<div class="ad">${esc(m.driver)}</div>`:''}
     <div class="at">เกิดเหตุ ${hm(m.time)}${m.place?' · '+esc(m.place):''}</div>
@@ -427,6 +427,7 @@ setInterval(alarmTick,1000);
 if(new URLSearchParams(location.search).has('alarmtest')){
   const k=data.toyota?'toyota':GROUPS[0].key, now=Date.now();
   setTimeout(()=>add({group:k,id:k+':test',time:now-150000,sent:now-125000,lag:25,event:'แจ้งเตือนการหาวนอน',sev:'mid',plate:'SC041',driver:'MR. TAWATCHAI BUNGANGAM',place:'ทุ่งสุขลา ศรีราชา ชลบุรี',map:'',video:'',reply:'',replyBy:'',replyAt:''},true),4000);
+  if(data.evidence) setTimeout(()=>add({group:'evidence',id:'evidence:test3',time:now-100000,sent:now-95000,lag:5,event:'ปิดตา',sev:'hi',plate:'SCC_346P',driver:'',place:'',map:'',video:'',reply:'',replyBy:'',replyAt:''},true),4000);
   setTimeout(()=>add({group:k,id:k+':test2',time:now-200000,sent:now-190000,lag:10,event:'ใช้โทรศัพท์มือถือ',sev:'hi',plate:'SC010',driver:'',place:'บางละมุง ชลบุรี',map:'',video:'',reply:'',replyBy:'',replyAt:''},true),4000);
 }
 
