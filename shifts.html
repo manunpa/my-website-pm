@@ -268,16 +268,44 @@ render();
 <script type="module">
 import { requireLogin, fetchProtectedText, HUB_URL } from "./firebase-guard.js?v=20261208-cutoff";
 import { SHIFTS_URL } from "./owner.js?v=lock1";
+import { fetchSqlApi } from "./sql-api.js?v=2";
 
 const MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
-const call = async (body) => JSON.parse(await fetchProtectedText(SHIFTS_URL, body));
+// อ่าน (months / get) จากสำเนาใน SQL บนเครื่อง 24 ชม. ก่อน (tg_api/shifts_store.py อัปเดตทุก 5 นาที ทั้งตารางก้อนเดียว)
+// SQL ไม่ตอบ / ล็อกอยู่ / ไม่มีเดือนนั้น → ถาม Apps Script ตรงเหมือนเดิม · สิทธิ์ล็อก/ปลดล็อกเครื่องตรวจแบบเดียวกับ shifts.gs
+let sqlSnap = null; // { at, j } จำไว้ 1 นาที เปลี่ยนเดือนไม่ต้องถามใหม่
+let via = "";
+async function sqlCall(body) {
+  if (!sqlSnap || Date.now() - sqlSnap.at > 60000) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const j = JSON.parse(await fetchSqlApi("/shifts", {}, { signal: ctl.signal }));
+      if (j.error || j.status === "error") throw new Error(j.message || j.error);
+      sqlSnap = { at: Date.now(), j };
+    } finally { clearTimeout(timer); }
+  }
+  const { j } = sqlSnap;
+  if (body.action === "months") return { status: "success", months: j.months };
+  if (j.get[body.key]) return j.get[body.key];
+  throw new Error("ไม่มีเดือนนี้ในสำเนา SQL");
+}
+const call = async (body) => {
+  if (body.action === "months" || body.action === "get") {
+    try { const res = await sqlCall(body); via = "SQL"; return res; }
+    catch (e) { console.warn("shifts sql", e); via = "Google Sheet (SQL ไม่ตอบ)"; }
+  }
+  const res = JSON.parse(await fetchProtectedText(SHIFTS_URL, body));
+  if (body.action === "get") via ||= "Google Sheet";
+  return res;
+};
 const label = (key) => `${MONTHS[Number(key.slice(6)) - 1]} ${key.slice(1, 5)}`;
 
 function show(res) {
   data = res.data || { title: "ยังไม่มีตาราง", days: [], week: [], people: [] };
   rounds = res.rounds;
   render();
-  $("info").textContent = res.version ? "Synced ล่าสุด " + stamp(res.version) : "";
+  $("info").textContent = (res.version ? "Synced ล่าสุด " + stamp(res.version) : "") + (via ? " · อ่านจาก " + via : "");
 }
 
 function fillMonths(keys, selected) {
