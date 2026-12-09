@@ -227,6 +227,10 @@ let seen = null; // ภาพจำของ report ใช้ดูว่าเ�
 const SQL_FORMS = new Set(['1dKgOh9SF3Zm6ZTKP4rqehpADlgJe6DWT']); // BBS BFPL WO-LLK
 const isSqlKey = (key) => SQL_FORMS.has(String(key).replace(/_\d{4}-\d{2}-\d{2}_(day|night)$/, '').replace(/-u\d+$/, ''));
 let sqlVia = ''; // ข้อความแหล่งข้อมูลล่าสุด ต่อท้ายสถานะ
+const sqlMeta = new Map(); // key -> { version, synced, syncedAt } จากการอ่านล่าสุด (synced = เวอร์ชันที่เครื่องส่งเข้าชีตแล้ว)
+const sheetPart = (m) => (m.synced >= m.version ? 'Sheet ✓ ' + m.syncedAt + ' น.' : 'Sheet: รอส่ง…');
+// สถานะตามลำดับทาง: เว็บ > แคชในเครื่อง > SQL > Sheet (ผ่านขั้นไหนแล้วมี ✓)
+const chain = (sql, sheet) => 'เว็บ ✓ > แคชในเครื่อง ✓ > ' + sql + ' > ' + sheet;
 
 async function sqlCall(body) {
     const res = JSON.parse(await fetchSqlApi('/bbs', body));
@@ -239,6 +243,7 @@ async function fetchRemote(key, options) {
         try {
             const res = await sqlCall({ action: 'load', key });
             sqlVia = 'SQL';
+            sqlMeta.set(key, { version: res.version || 0, synced: res.synced_version || 0, syncedAt: res.synced_at || '' });
             if (res.doc) return JSON.parse(res.doc);
             // ยังไม่มีใน SQL (รายงานที่เริ่มก่อนเปลี่ยนระบบ): อ่านจากชีต แล้วรอบบันทึกถัดไปจะเก็บเข้า SQL เอง
         } catch (err) {
@@ -277,16 +282,16 @@ function saveSql(key, doc) {
 // ถามเครื่องทุก 10 วินาที (อ่านจาก SQL เร็วและเบา) หยุดเมื่อส่งแล้ว / เปลี่ยนรายงาน / มีของใหม่รอส่ง
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 let sheetTimer = null;
-function watchSheet(key, version, savedAt, tries = 0) {
+// head = ข้อความส่วนหน้า เช่น "SQL ✓ 02:55 น." แล้วต่อท้ายด้วย " > Sheet ✓ 02:56 น."
+function watchSheet(key, version, head, tries = 0) {
     clearTimeout(sheetTimer);
     sheetTimer = setTimeout(async () => {
         let res;
         try { res = await sqlCall({ action: 'load', key }); } catch { return; }
         if (key !== report?.key || pending.size) return; // ของใหม่จะเริ่มนับใหม่หลังบันทึกรอบถัดไป
-        const head = 'บันทึก SQL แล้ว ' + savedAt + ' น.';
-        if ((res.synced_version || 0) >= version) status(head + ' · Sheet ✓ ' + res.synced_at + ' น.', false, 'Synced');
-        else if (tries < 30) watchSheet(key, version, savedAt, tries + 1);
-        else status(head + ' · Sheet: ยังไม่ได้ส่ง (เครื่องจะลองต่อเอง)', false, 'Synced');
+        if ((res.synced_version || 0) >= version) status(chain(head, 'Sheet ✓ ' + res.synced_at + ' น.'), false, 'Synced');
+        else if (tries < 30) watchSheet(key, version, head, tries + 1);
+        else status(chain(head, 'Sheet: ยังไม่ได้ส่ง (เครื่องจะลองต่อเอง)'), false, 'Synced');
     }, 10000);
 }
 
@@ -328,8 +333,9 @@ async function flush() {
     if (pending.size) status('กำลัง Push ขึ้น Server…', false, 'Pushing');
     for (const [key, doc] of [...pending]) {
         pending.delete(key);
+        const sql = isSqlKey(key);
+        if (sql) status(chain('SQL: กำลังส่ง…', 'Sheet: รอ'), false, 'Pushing');
         try {
-            const sql = isSqlKey(key);
             const saved = sql ? await saveSql(key, doc) : null;
             if (saved) {
                 sqlVia = 'SQL';
@@ -344,15 +350,16 @@ async function flush() {
             const via = sql ? ' · ' + sqlVia : '';
             if (pending.size) status('แคชลงเครื่องแล้ว รอคิว Push' + via, false, 'Cached');
             else if (saved) {
-                // ฟอร์มที่ใช้ SQL: บอกครบทุกขั้น เครื่อง → SQL → Sheet
-                const at = hhmm();
-                status('บันทึก SQL แล้ว ' + at + ' น. · Sheet: รอส่ง…', false, 'Synced');
-                watchSheet(key, saved.version, at);
+                // ฟอร์มที่ใช้ SQL: บอกครบทุกขั้น เว็บ > แคชในเครื่อง > SQL > Sheet
+                const head = 'SQL ✓ ' + hhmm() + ' น.';
+                status(chain(head, 'Sheet: รอส่ง…'), false, 'Synced');
+                watchSheet(key, saved.version, head);
             }
+            else if (sql) status(chain('SQL ✗ ไม่ตอบ', 'Sheet ✓ ' + hhmm() + ' น. (ส่งตรง)'), false, 'Synced');
             else status('Push ขึ้น Server แล้ว ' + new Date().toTimeString().slice(0, 5) + ' น.' + via, false, 'Synced');
         } catch (err) {
             if (!pending.has(key)) pending.set(key, doc);
-            status('ข้อมูลยังอยู่ในเครื่อง จะ Push ใหม่อัตโนมัติ: ' + err.message, true, 'Push failed');
+            status((sql ? chain('SQL ✗', 'Sheet ✗') + ' · ' : '') + 'ข้อมูลยังอยู่ในเครื่อง จะ Push ใหม่อัตโนมัติ: ' + err.message, true, 'Push failed');
             maxTimer ||= setTimeout(flush, err.timeout ? IDLE_MS : MAX_WAIT_MS);
         }
     }
@@ -382,7 +389,8 @@ setInterval(pull, PULL_MS);
 
 function queue(key, doc) {
     pending.set(key, doc);
-    status('แคชลงเครื่องแล้ว รอคิว Push', false, 'Cached');
+    if (isSqlKey(key)) status(chain('SQL: รอคิว…', 'Sheet: รอ'), false, 'Cached');
+    else status('แคชลงเครื่องแล้ว รอคิว Push', false, 'Cached');
     clearTimeout(idleTimer);
     idleTimer = setTimeout(flush, IDLE_MS);
     maxTimer ||= setTimeout(flush, MAX_WAIT_MS);
@@ -484,6 +492,17 @@ async function load() {
         }
         // กรอกค้างไว้แล้วยังไม่ได้ส่ง (ปิดหน้าไปก่อน) → ส่งตอนนี้
         if (local && !sameReport(report, remote)) queue(key, JSON.stringify(report));
+        else if (isSqlKey(key) && sqlVia === 'SQL') {
+            // ฟอร์มที่ใช้ SQL: บอกว่าอยู่ใน SQL แล้วหรือยัง และเครื่องส่งเข้าชีตแล้วหรือยัง
+            const m = sqlMeta.get(key) || { version: 0 };
+            if (!m.version) status(chain('SQL: ยังไม่มี (เก็บเมื่อบันทึกครั้งแรก)', 'Sheet ✓ (อ่านจากที่นี่)'), false, 'Synced');
+            else {
+                const head = 'SQL ✓';
+                status(chain(head, sheetPart(m)), false, 'Synced');
+                if (m.synced < m.version) watchSheet(key, m.version, head);
+            }
+        }
+        else if (isSqlKey(key)) status(chain('SQL ✗ ไม่ตอบ', 'Sheet ✓ (อ่านจากที่นี่)'), false, 'Synced');
         else status('ข้อมูลตรงกับ Server' + (isSqlKey(key) ? ' · ' + sqlVia : ''), false, 'Synced');
         await adoptNightHours(key);
     } catch (err) {
