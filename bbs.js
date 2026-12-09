@@ -221,11 +221,12 @@ let maxTimer = null;
 // ===== หลายเครื่องกรอกรายงานเดียวกัน: อ่านของบนชีตมารวมก่อนเสมอ (bbs-merge.js) ไม่เขียนทับ =====
 let seen = null; // ภาพจำของ report ใช้ดูว่าเครื่องนี้แก้อะไรไป
 
-// ===== ทดลอง: ฟอร์มใน SQL_FORMS เก็บรายงานใน SQL บนเครื่อง 24 ชม. เป็นหลัก (tg_api/bbs_store.py) =====
-// เครื่องส่งสำเนาเข้าชีตเองตามหลัง (~30 วินาที) · SQL ไม่ตอบ = กลับไปอ่าน/บันทึกที่ชีตตรงแบบเดิม
-// ฟอร์มอื่นทำงานแบบเดิมทุกอย่าง (ต้องตรงกับ PILOT_FORMS ใน bbs_store.py)
-const SQL_FORMS = new Set(['1dKgOh9SF3Zm6ZTKP4rqehpADlgJe6DWT']); // BBS BFPL WO-LLK
-const isSqlKey = (key) => SQL_FORMS.has(String(key).replace(/_\d{4}-\d{2}-\d{2}_(day|night)$/, '').replace(/-u\d+$/, ''));
+// ===== ทุกฟอร์มเก็บรายงานใน SQL บนเครื่อง 24 ชม. เป็นหลัก (tg_api/bbs_store.py) =====
+// เครื่องส่งสำเนาเข้าชีตเองตามหลัง (~30 วินาที) และรวมของที่บันทึกตรงเข้าชีตกลับมาด้วย
+// SQL ไม่ตอบ = กลับไปอ่าน/บันทึกที่ชีตตรงแบบเดิม
+// ฟอร์มใน SQL_SKIP ใช้ชีตตรงแบบเดิม (ต้องตรงกับ SKIP_FORMS ใน bbs_store.py)
+const SQL_SKIP = new Set([]);
+const isSqlKey = (key) => !SQL_SKIP.has(String(key).replace(/_\d{4}-\d{2}-\d{2}_(day|night)$/, '').replace(/-u\d+$/, ''));
 let sqlVia = ''; // ข้อความแหล่งข้อมูลล่าสุด ต่อท้ายสถานะ
 const sqlMeta = new Map(); // key -> { version, synced, syncedAt } จากการอ่านล่าสุด (synced = เวอร์ชันที่เครื่องส่งเข้าชีตแล้ว)
 const sheetPart = (m) => (m.synced >= m.version ? 'Sheet ✓ ' + m.syncedAt + ' น.' : 'Sheet: รอส่ง…');
