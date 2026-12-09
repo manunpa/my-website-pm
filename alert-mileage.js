@@ -1,4 +1,5 @@
-import { requireLogin, fetchProtectedText } from './firebase-guard.js?v=20261208-cutoff';
+import { requireLogin } from './firebase-guard.js?v=20261208-cutoff';
+import { fetchSqlOrSheet, sourceText, sourceTitle } from './sql-api.js?v=1';
 // ====== ตั้งค่า API และโครงสร้างข้อมูล ======
 const API_URL = 'https://script.google.com/macros/s/AKfycbxdmvJAoE2PkljyNuMnDwglijx3pjwJaEx56r2j5cMMuoif8UEW0a6JReKk1AWvEkuB2w/exec';
 const COL = {
@@ -68,14 +69,16 @@ async function load(){
   if(stampEl) stampEl.textContent = 'กำลัง Pull จาก Server…';
   try{
     // แนบ Firebase ID token ไปให้ Apps Script ตรวจ (apps-script/alert-mileage.gs)
-    const json = JSON.parse(await fetchProtectedText(API_URL));
+    // อ่านจากสำเนาใน SQL หรือ Apps Script ฝั่งที่ตอบก่อน (sql-api.js)
+    const json = JSON.parse((await fetchSqlOrSheet('alert-mileage', API_URL)).text);
     if(json.status === 'error') throw new Error(json.message);
     RAW = extract(json);
     RAW.mileage.forEach(r => r.__ym = monthOfMileage(r));
     RAW.alarm.forEach(r => r.__ym = monthOfAlarm(r));
     setupFilters();
     if(stampEl) stampEl.textContent = 'Synced ล่าสุด ' + new Date().toLocaleString('th-TH') +
-      ' • ระยะทาง ' + fmt(RAW.mileage.length) + ' แถว • แจ้งเตือน ' + fmt(RAW.alarm.length) + ' รายการ';
+      ' • ระยะทาง ' + fmt(RAW.mileage.length) + ' แถว • แจ้งเตือน ' + fmt(RAW.alarm.length) + ' รายการ • ' + sourceText('alert-mileage');
+    if(stampEl) stampEl.title = sourceTitle('alert-mileage');
     render();
   }catch(e){
     const appEl = $('app');
