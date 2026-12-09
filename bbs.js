@@ -10,6 +10,7 @@ import { ALERT_TYPES, detectType, parseAlert, formatAlert } from './bbs-alert.js
 import { normalize, snapshot, stamp as markEdits, merge, sameReport } from './bbs-merge.js?v=11';
 import { destList, diffPlan, mergeChanges, describe, roundsChanged } from './bbs-diff.js?v=2';
 import { HISTORY_URL, nameKey, indexHistory, thaiDate } from './bbs-history.js?v=1';
+import { fetchSqlOrSheet, sourceText, sourceTitle } from './sql-api.js?v=1';
 import { createLog } from './bbs-log.js?v=1';
 import { hedge } from './bbs-call.js?v=1';
 import { pruneReports, KEEP_DAYS } from './bbs-prune.js?v=1';
@@ -739,7 +740,8 @@ async function loadHistory() {
             return;
         }
         if (historyLoaded) return;
-        const { history: rows } = JSON.parse(await fetchProtectedText(HISTORY_URL));
+        // อ่านจากสำเนาใน SQL หรือ Apps Script ฝั่งที่ตอบก่อน (sql-api.js) — ชุด behavior-pm = ประวัติแบบย่อของเว็บนี้
+        const { history: rows } = JSON.parse((await fetchSqlOrSheet('behavior-pm', HISTORY_URL)).text);
         if (!Array.isArray(rows)) throw new Error('สคริปต์ยังเป็นเวอร์ชันเก่า');
         historyLoaded = true;
         $('history-note').hidden = true;
@@ -761,6 +763,8 @@ function historyBadge(name) {
         e.stopPropagation();
         $('history-title').textContent = head;
         $('history-list').replaceChildren(...lines.map((text) => el('li', { textContent: text })));
+        $('history-src').textContent = sourceText('behavior-pm');
+        $('history-src').title = sourceTitle('behavior-pm');
         $('history-dialog').showModal();
         note('ดู', 'ดูประวัติพฤติกรรม พขร.', { detail: name });
     };

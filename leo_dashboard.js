@@ -1,4 +1,5 @@
-import { requireLogin, fetchProtectedText } from './firebase-guard.js?v=20261208-cutoff';
+import { requireLogin } from './firebase-guard.js?v=20261208-cutoff';
+import { fetchSqlOrSheet, sourceText, sourceTitle } from './sql-api.js?v=1';
 import { renderCharts } from './leo-charts.js?v=20261127';
 /* ===== ตั้งค่าการเชื่อม Google Sheets API ===== */
 const CONFIG = {
@@ -178,7 +179,8 @@ async function load(){
   try{
     if(CONFIG.API_URL){
       // แนบ Firebase ID token ไปให้ Apps Script ตรวจ (apps-script/leo.gs) — URL เดิม ...XBkH3V ยังเปิดไว้ให้ my-web-p3
-      const j = JSON.parse(await fetchProtectedText(CONFIG.API_URL));
+      // อ่านจากสำเนาใน SQL หรือ Apps Script ฝั่งที่ตอบก่อน (sql-api.js)
+      const j = JSON.parse((await fetchSqlOrSheet('leo', CONFIG.API_URL)).text);
       if(j && j.error) throw new Error(j.error);
       ROWS = buildChecked(j); mode = 'live';
     } else if(CONFIG.SHEET_ID && CONFIG.API_KEY){
@@ -191,7 +193,10 @@ async function load(){
       ROWS = build(DEMO.split('\n').map(l => l.split('|'))); mode = 'demo';
     }
     if(dotEl) dotEl.className = 'dot ' + (mode === 'live' ? 'live' : 'demo');
-    if(stTextEl) stTextEl.textContent = mode === 'live' ? 'Synced กับ Server' : 'ข้อมูลตัวอย่าง (ยังไม่ได้เชื่อม Server)';
+    if(stTextEl){
+      stTextEl.textContent = mode === 'live' ? 'Synced กับ Server · ' + sourceText('leo') : 'ข้อมูลตัวอย่าง (ยังไม่ได้เชื่อม Server)';
+      stTextEl.title = mode === 'live' ? sourceTitle('leo') : '';
+    }
     if(stTimeEl) stTimeEl.textContent = '· Synced ล่าสุด ' + new Date().toLocaleString('th-TH', {dateStyle:'medium', timeStyle:'medium'});
     fillSelects(); render();
   }catch(e){

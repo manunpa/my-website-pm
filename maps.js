@@ -1,4 +1,5 @@
 import { requireLogin, fetchProtectedText } from './firebase-guard.js?v=20261208-cutoff';
+import { fetchSqlOrSheet, sourceText, sourceTitle } from './sql-api.js?v=1';
 import * as R from './maps-route.js?v=20261125';
 import {
   loadRainFrames, rainTimeLabel, lagLabel, RAIN_SHOW_MAX_ZOOM, RAIN_OPACITY,
@@ -998,7 +999,14 @@ function markDuplicates(){
 }
 // ทั้ง 2 ชุด (Geofence + ปั๊มน้ำมัน) แนบ Firebase ID token ไปให้ Apps Script ตรวจ
 // (ดู firebase-guard.js / apps-script/geofence.gs / apps-script/stations.gs)
-const fetchText=url=>fetchProtectedText(url);
+// อ่านจากสำเนาใน SQL หรือ Apps Script ฝั่งที่ตอบก่อน (sql-api.js) — ได้ข้อความ JSON แบบเดียวกัน
+const SQL_NAME={[API_URL]:'geofence',[STATIONS_API_URL]:'stations'};
+const fetchText=async url=>(await fetchSqlOrSheet(SQL_NAME[url],url)).text;
+// "Synced กับ Server · สถานีลูกค้า: อ่านจาก SQL · ปั๊ม: อ่านจาก SQL"
+function syncedText(){
+  const parts=[['geofence','สถานีลูกค้า'],['stations','ปั๊ม']].filter(([n])=>sourceText(n)).map(([n,l])=>l+': '+sourceText(n));
+  return ['Synced กับ Server',...parts].join(' · ');
+}
 async function loadData(){
   const setStatus=t=>{ if($('statusText')) $('statusText').textContent=t; };
   if($('refreshBtn')) $('refreshBtn').disabled=true;
@@ -1034,7 +1042,8 @@ async function loadData(){
     }
     cachePut(API_URL,mainText);
     if(stRes.status==='fulfilled'&&stRes.value) cachePut(STATIONS_API_URL,stRes.value);
-    setStatus('Synced กับ Server');
+    setStatus(syncedText());
+    if($('statusText')) $('statusText').title=[...new Set(['geofence','stations'].map(sourceTitle).filter(Boolean))].join('\n');
     if($('lastUpdated')) $('lastUpdated').textContent=new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
     if(!fromCache) toast(`Pull สำเร็จ ${allRows.length.toLocaleString('th-TH')} รายการ`);
     else if(changed) toast('Synced ข้อมูลล่าสุดแล้ว',2500);
