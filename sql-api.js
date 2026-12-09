@@ -24,15 +24,18 @@ async function apiBase(fresh = false) {
   return url;
 }
 
-// ถ้าเรียกไม่ได้ ลิงก์อาจเปลี่ยนแล้ว (เครื่องรีสตาร์ต) → อ่านลิงก์ใหม่แล้วลองอีกครั้งเดียว
-async function fetchSql(name, signal) {
+/** เรียก API บนเครื่อง 24 ชม. ตรงๆ เช่น fetchSqlApi('/wall', { limit: 30 })
+ *  ถ้าเรียกไม่ได้ ลิงก์อาจเปลี่ยนแล้ว (เครื่องรีสตาร์ต) → อ่านลิงก์ใหม่แล้วลองอีกครั้งเดียว */
+export async function fetchSqlApi(path, extra = {}, { signal } = {}) {
   try {
-    return await fetchProtectedText((await apiBase()) + '/sheet/' + name, {}, { signal });
+    return await fetchProtectedText((await apiBase()) + path, extra, { signal });
   } catch (e) {
     if (signal && signal.aborted) throw e;
-    return await fetchProtectedText((await apiBase(true)) + '/sheet/' + name, {}, { signal });
+    return await fetchProtectedText((await apiBase(true)) + path, extra, { signal });
   }
 }
+
+const fetchSql = (name, signal) => fetchSqlApi('/sheet/' + name, {}, { signal });
 
 // คำตอบผิดพลาดเป็น object สั้นๆ เสมอ ({error} หรือ {status:'error'}) — ไม่ต้อง parse ข้อมูลก้อนใหญ่
 function errorOf(text) {

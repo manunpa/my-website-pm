@@ -163,10 +163,16 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 
 <script type="module">
 import { requireLogin, fetchProtectedText, CUTOFF_HOURS } from './firebase-guard.js?v=20261208-cutoff';
+import { fetchSqlApi } from './sql-api.js?v=2';
 // ===== ตั้งค่า =====
-// ต่อจริง: ใส่ URL ที่ส่ง JSON { messages:[{group,id,time,kind,event,plate,speed,place,map,video,reply}] }
+// ข้อมูลมา 2 ทางพร้อมกัน แล้วรวมกัน (ข้อความเดียวกันไม่ขึ้นซ้ำ ดู msgKey):
+//  - SQL: /wall บนเครื่อง 24 ชม. อ่านจาก MySQL ที่บันทึกทันทีที่ข้อความเข้า Telegram (tg_api/wall.py) ถามทุก POLL_MS
+//  - Sheet: ชีต BACKUP ผ่าน Apps Script ถามทุก SHEET_MS (ถ้า SQL ใช้ไม่ได้ ถามถี่ขึ้นเป็นทุก SHEET_FALLBACK_MS)
+//    กลุ่ม Demo / ข้อความอื่นๆ มีเฉพาะในชีต
 const API_URL = 'https://script.google.com/macros/s/AKfycbxbe90oCQ7oMVBOKQC-Duz9DSflV-sd0gF3pNGGS2AdCRsk9UCkiPhUjpSFnzSry7Y/exec'; // apps-script/tg-feed.gs
-const POLL_MS = 10000;
+const POLL_MS = 5000;
+const SHEET_MS = 30000;
+const SHEET_FALLBACK_MS = 10000;
 const FETCH_LIMIT = 30;       // แถวล่าสุดต่อแท็บ ที่ดึงทุกรอบ
 const PER_PANE = 6;           // กี่ข้อความต่อแผง (โหมดทั้งหมด)
 const ROTATE_S = 60;          // วินาทีต่อหน้า
@@ -210,7 +216,8 @@ function seed(){ GROUPS.forEach(g=>{ for(let i=0;i<PER_PANE;i++) add(fake(g.key,
 const $ = id=>document.getElementById(id);
 function add(m, quiet){
   const arr=data[m.group]; if(!arr) return;
-  if(seen.has(m.id)){ const o=arr.find(x=>x.id===m.id); if(o&&!o.sim){o.reply=m.reply;o.replyBy=m.replyBy;o.replyAt=m.replyAt;} return; }
+  // ข้อความเดิม: อัปเดตคำตอบ (อีกแหล่งอาจยังไม่เห็นคำตอบ → ไม่ลบคำตอบที่มีแล้ว)
+  if(seen.has(m.id)){ const o=arr.find(x=>x.id===m.id); if(o&&!o.sim&&m.reply){o.reply=m.reply;o.replyBy=m.replyBy;o.replyAt=m.replyAt;} return; }
   seen.add(m.id);
   arr.push(m); arr.sort((a,b)=>b.time-a.time); arr.length=Math.min(arr.length,30);
   m.unread = !quiet; if(!quiet){ bumped.add(m.group); jump=true; }
@@ -324,7 +331,10 @@ function toMsg(g,r){
   const url=(all.match(/https?:\/\/\S+/g)||[]);
   const event=pick(r,['เหตุการณ์','สถานะ','ประเภทสัญญาณเตือน','Alarm Type','หัวข้อ','สื่อ'])||'(ไม่ระบุหัวข้อ)';
   const sp=parseFloat(pick(r,['ความเร็ว']));
-  return {group:g.key,id:g.key+':'+r.message_id,time:isFinite(t)?t:Date.now(),sent:isFinite(sent)?sent:(isFinite(t)?t:Date.now()),lag,event,
+  // คีย์กันซ้ำ: เวลาเกิดเหตุ + เหตุการณ์ + รถ (เลข message_id ของ SQL กับชีตไม่ตรงกันในกลุ่มแบบธรรมดา เช่น OB, SCC Notifications)
+  const evRaw=pick(r,['เวลาปลุก','Alarm Time','เวลา','เวลาเตือน','Time']), plRaw=pick(r,['ทะเบียน','ชื่อรถ','ชื่ออุปกรณ์','Device Name']);
+  const msgKey=evRaw?evRaw+'|'+event+'|'+plRaw:'m'+r.message_id+'|'+r['เวลาส่ง'];
+  return {group:g.key,id:g.key+':'+msgKey,time:isFinite(t)?t:Date.now(),sent:isFinite(sent)?sent:(isFinite(t)?t:Date.now()),lag,event,
     sev:/หลับ|โทรศัพท์|ฉุกเฉิน|Emergency|เร็วเกิน|เกินกำหนด/i.test(event)?'hi':'mid',
     plate:pick(r,['ทะเบียน','ชื่อรถ','ชื่ออุปกรณ์','Device Name']),
     driver:pick(r,['พขร','คนขับรถ','ชื่อคนขับ','คนขับ','Driver']).replace(/^[-–]$/,''),
@@ -332,19 +342,47 @@ function toMsg(g,r){
     map:url.find(u=>/google\.com\/maps/.test(u))||'', video:url.find(u=>/\.mp4|\/play\//.test(u))||'',
     reply:pick(r,['ตอบกลับ']),replyBy:pick(r,['ผู้ตอบ']),replyAt:pick(r,['เวลาตอบ'])};
 }
-let first=true;
-async function poll(){
+// สถานะของแต่ละแหล่ง: เวลาที่ได้ข้อมูลล่าสุด / ข้อความผิดพลาดล่าสุด
+const SRC={sql:{name:'SQL',ok:0,err:'',first:true,busy:false}, sheet:{name:'Sheet',ok:0,err:'',first:true,busy:false,last:0}};
+function ingest(out,s){
+  if(out.status!=='success') throw new Error(out.message||out.error||'ตอบผิดรูปแบบ');
+  let added=false;
+  Object.keys(out.data).forEach(tab=>{ if(out.data[tab].length && !GROUPS.some(g=>g.tab===tab)){
+    GROUPS.push({key:'t_'+tab,tab,name:tab,color:EXTRA_COLORS[GROUPS.length%EXTRA_COLORS.length]}); data['t_'+tab]=[]; added=true; }});
+  if(added) chips();
+  // ครั้งแรกของแต่ละแหล่ง = ข้อมูลตั้งต้น ไม่นับเป็นข้อความใหม่ (ไม่กระพริบ)
+  GROUPS.forEach(g=>(out.data[g.tab]||[]).slice().reverse().forEach(r=>add(toMsg(g,r),s.first)));
+  s.first=false; s.ok=Date.now(); s.err='';
+}
+function srcText(){
+  const t=s=>s.ok?new Date(s.ok).toLocaleTimeString('th-TH'):'-';
+  const sqlOk=SRC.sql.ok&&!SRC.sql.err, shOk=SRC.sheet.ok&&!SRC.sheet.err;
+  $('src').textContent='อัปเดตล่าสุด '+t(sqlOk&&SRC.sql.ok>SRC.sheet.ok?SRC.sql:SRC.sheet)
+    +' · SQL (สด ทุก '+POLL_MS/1000+' วิ): '+(sqlOk?'✓ '+t(SRC.sql):SRC.sql.err?'ไม่ตอบ':'กำลังเชื่อมต่อ')
+    +' · ชีต BACKUP: '+(shOk?'✓ '+t(SRC.sheet):SRC.sheet.err?'ไม่ตอบ':'กำลังเชื่อมต่อ');
+  $('src').title=[SRC.sql.err&&'SQL: '+SRC.sql.err, SRC.sheet.err&&'ชีต: '+SRC.sheet.err].filter(Boolean).join('\n')
+    ||'ข้อมูลจาก SQL (MySQL บนเครื่อง 24 ชม.) และชีต BACKUP รวมกัน ข้อความเดียวกันแสดงครั้งเดียว';
+}
+async function fetchFrom(s){
+  if(s.busy) return false;   // รอบก่อนยังไม่ตอบ ไม่ยิงซ้อน
+  s.busy=true;
   try{
-    const out=JSON.parse(await fetchProtectedText(API_URL,{limit:FETCH_LIMIT}));
-    if(out.status!=='success') throw new Error(out.message);
-    let added=false;
-    Object.keys(out.data).forEach(tab=>{ if(out.data[tab].length && !GROUPS.some(g=>g.tab===tab)){
-      GROUPS.push({key:'t_'+tab,tab,name:tab,color:EXTRA_COLORS[GROUPS.length%EXTRA_COLORS.length]}); data['t_'+tab]=[]; added=true; }});
-    if(added) chips();
-    GROUPS.forEach(g=>(out.data[g.tab]||[]).slice().reverse().forEach(r=>add(toMsg(g,r),first)));
-    first=false; $('src').textContent='อัปเดตล่าสุด '+new Date().toLocaleTimeString('th-TH')+' · ข้อมูลจริงจากชีต BACKUP';
-  }catch(e){ $('src').textContent='ดึงข้อมูลไม่สำเร็จ: '+e.message; }
+    const text=s===SRC.sql?await fetchSqlApi('/wall',{limit:FETCH_LIMIT}):await fetchProtectedText(API_URL,{limit:FETCH_LIMIT});
+    ingest(JSON.parse(text),s); return true;
+  }catch(e){ s.err=e.message; return true; }
+  finally{ s.busy=false; }
+}
+function after(){
+  srcText();
   if(jump && page!==0 && per!=='all'){ jump=false; goPage(0); } else { if(jump) tick=0; jump=false; render(); }
+}
+async function poll(){ if(await fetchFrom(SRC.sql)) after(); }
+// ชีต: ทุก 30 วิ ตามปกติ / ทุก 10 วิ ถ้า SQL ใช้ไม่ได้ (เท่าเดิมก่อนมี SQL)
+async function pollSheet(){
+  const sqlDown=!!SRC.sql.err||!SRC.sql.ok;
+  if(Date.now()-SRC.sheet.last < (sqlDown?SHEET_FALLBACK_MS:SHEET_MS)-500) return;
+  SRC.sheet.last=Date.now();
+  if(await fetchFrom(SRC.sheet)) after();
 }
 
 // ===== ปุ่มควบคุม =====
@@ -432,7 +470,7 @@ if(new URLSearchParams(location.search).has('alarmtest')){
 }
 
 chips(); render();
-requireLogin(()=>{ poll(); setInterval(poll,POLL_MS); });
+requireLogin(()=>{ poll(); setInterval(poll,POLL_MS); pollSheet(); setInterval(pollSheet,SHEET_FALLBACK_MS); });
 
 // ===== โหมดจำลองคำตอบ (?demo) — เปลี่ยนเฉพาะบนจอนี้ ไม่เขียนลงชีต =====
 if(new URLSearchParams(location.search).has('demo')){
