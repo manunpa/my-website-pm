@@ -151,7 +151,7 @@ body.detail #setup,body.detail .tools{display:none}
 .cloud svg{width:30px;height:30px;overflow:visible}
 .save-state.wait .cloud{color:#b07400}.save-state.send .cloud,.save-state.load .cloud{color:#2563c9}.save-state.bad .cloud{color:var(--no)}
 :root[data-theme=dark] .save-state.send .cloud,:root[data-theme=dark] .save-state.load .cloud{color:#6ea8ff}
-.save-state.bad b{color:var(--no)}
+.save-state.bad b{color:var(--no)}.save-state small .step{font-weight:600}.save-state small .step.ok{color:var(--ok)}.save-state small .step.wait{color:#9a5b13}.save-state small .step.no{color:var(--no)}:root[data-theme=dark] .save-state small .step.wait{color:#d9a35b}
 .cloud .d1,.cloud .d2,.cloud .d3{animation:stack 1.5s ease-in-out infinite}.cloud .d2{animation-delay:.15s}.cloud .d3{animation-delay:.3s}
 .cloud .arrow{animation:rise 1s ease-in-out infinite}.cloud .arrow.down{animation-name:fall}
 .cloud .pop{transform-origin:12px 12px;animation:pop .45s ease-out}
@@ -406,6 +406,6 @@ dialog em{font-style:normal;color:var(--no)}
   });
 })();
 </script>
-<script type="module" src="./bbs.js?v=123"></script>
+<script type="module" src="./bbs.js?v=124"></script>
 </body>
 </html>

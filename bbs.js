@@ -208,7 +208,16 @@ function status(text, bad = false, title = '') {
     stateIcon(kind);
     $('status').hidden = !text;
     $('status-title').textContent = title || (bad ? 'มีปัญหา' : wait ? 'กำลังทำงาน' : 'เสร็จแล้ว');
-    $('status-detail').textContent = text;
+    $('status-detail').textContent = '';
+    if (/^เว็บ ✓ > /.test(text)) {
+        // สถานะตามลำดับทาง: ขั้นที่ผ่านแล้วสีเขียว · กำลังรอสีน้ำตาล · ไม่ผ่าน (รอส่งใหม่) สีแดง
+        const [steps, ...rest] = text.split(' · ');
+        steps.split(' > ').forEach((part, i) => {
+            if (i) $('status-detail').append(' > ');
+            $('status-detail').append(el('span', { className: 'step ' + (/✗/.test(part) ? 'no' : /✓/.test(part) ? 'ok' : 'wait') }, part));
+        });
+        if (rest.length) $('status-detail').append(' · ' + rest.join(' · '));
+    } else $('status-detail').textContent = text;
 }
 
 // ส่งขึ้นชีตเป็นรอบ: หลังหยุดกรอก 5 วินาที หรืออย่างช้าทุก 60 วินาที และตอนสลับ/ปิดหน้า
