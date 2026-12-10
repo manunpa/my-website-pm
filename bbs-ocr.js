@@ -14,18 +14,27 @@ function loadScript(src) {
     });
 }
 
+async function create(languages) {
+    if (!window.Tesseract) await loadScript(TESSERACT);
+    return window.Tesseract.createWorker(languages);
+}
+
 function worker() {
-    workerReady ||= (async () => {
-        if (!window.Tesseract) await loadScript(TESSERACT);
-        return window.Tesseract.createWorker(['tha', 'eng']);
-    })().catch((err) => { workerReady = null; throw err; });
+    workerReady ||= create(['tha', 'eng']).catch((err) => { workerReady = null; throw err; });
     return workerReady;
 }
 
+// ตัวอ่านอังกฤษล้วน ใช้สำรองตอนหาเบอร์รถไม่เจอ
+let latinReady = null;
+function latinWorker() {
+    latinReady ||= create(['eng']).catch((err) => { latinReady = null; throw err; });
+    return latinReady;
+}
+
 // ขยายก่อน ตัวหนังสือหน้าจอเล็กจะอ่านแม่นขึ้น
-async function enlarge(blob) {
+async function enlarge(blob, times) {
     const image = await createImageBitmap(blob);
-    const scale = image.width < 1000 ? 3 : image.width < 2200 ? 2 : 1;
+    const scale = times || (image.width < 1000 ? 3 : image.width < 2200 ? 2 : 1);
     const canvas = document.createElement('canvas');
     canvas.width = image.width * scale;
     canvas.height = image.height * scale;
@@ -39,6 +48,24 @@ async function enlarge(blob) {
 export async function readImage(blob) {
     const reader = await worker();
     return (await reader.recognize(await enlarge(blob))).data.text;
+}
+
+/**
+ * อ่านรูปแล้วจับคู่รถ ตัวอ่านไทย+อังกฤษมักอ่านเบอร์รถเพี้ยน (SCC9721F เป็น 5๐097216)
+ * ถ้าไม่เจอรถเลยและเป็นการ์ดรถคันเดียว (มีวันเวลาเดียว) ให้อ่านเบอร์รถซ้ำด้วยอังกฤษล้วน
+ */
+export async function readCars(blob, vehicles) {
+    const text = await readImage(blob);
+    const found = parseShot(text, vehicles);
+    if (found.length || text.split('\n').filter((l) => DATE_TIME.test(l)).length !== 1) return found;
+    const reader = await latinWorker();
+    for (const scale of [2, 1]) {
+        const latin = (await reader.recognize(await enlarge(blob, scale))).data.text;
+        const line = latin.split('\n').find((l) => findVehicle(l.trim(), vehicles));
+        // วันเวลาและสถานที่ยังใช้จากรอบแรก เพราะมีภาษาไทย
+        if (line) return parseShot(line + '\n' + text, vehicles);
+    }
+    return found;
 }
 
 /** อ่านตาราง GPS: ไอคอนสถานะหน้าเบอร์รถกวนตัวอ่าน จึงตัดคอลัมน์ซ้ายทิ้งแล้วอ่านซ้ำ */

@@ -4,7 +4,7 @@ import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=33
 import { readHourly, buildHourly, readPriorMatrix, baseCar, plainName } from './bbs-hourly.js?v=26';
 import { readPrior } from './bbs-prior.js?v=4';
 import { readPlanShots, shotPlan } from './bbs-planshot.js?v=1';
-import { readImage, parseShot, readGps, inShift } from './bbs-ocr.js?v=3';
+import { readImage, readCars, readGps, inShift } from './bbs-ocr.js?v=4';
 import { samePlace } from './bbs-match.js?v=1';
 import { ALERT_TYPES, detectType, parseAlert, formatAlert } from './bbs-alert.js?v=1';
 import { normalize, snapshot, stamp as markEdits, merge, sameReport } from './bbs-merge.js?v=11';
@@ -2120,7 +2120,7 @@ async function readShot(blob) {
     if (template.hourly) return readNames(blob);
     const working = report.vehicles.filter(hasWork);
     // จับรถทุกคันในรายงาน คันที่ไม่มีงานก็เก็บข้อมูลไว้ เรียงคันมีงานขึ้นก่อน
-    const found = parseShot(await readImage(blob), report.vehicles)
+    const found = (await readCars(blob, report.vehicles))
         .sort((a, b) => Number(!hasWork(a.v)) - Number(!hasWork(b.v)));
     const nowTime = new Date().toTimeString().slice(0, 8);
     for (const x of found) {
