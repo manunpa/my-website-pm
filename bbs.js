@@ -244,7 +244,8 @@ const chain = (sql, sheet) => 'เว็บ ✓ > แคชในเครื่
 
 async function sqlCall(body) {
     const res = JSON.parse(await fetchSqlApi('/bbs', body));
-    if (res.status === 'error') throw new Error(res.message || 'SQL ตอบผิดพลาด');
+    // ฐานข้อมูลบนเครื่องล่มตอบ { error } ก็ต้องถือว่า SQL ใช้ไม่ได้ ไม่ใช่ "บันทึกชนกัน"
+    if (res.error || res.status === 'error') throw new Error(res.message || res.error || 'SQL ตอบผิดพลาด');
     return res;
 }
 
