@@ -48,7 +48,22 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 /* เรื่องอื่น (ชน / มือถือ / เบรก / จอดห้ามจอด) → โทนม่วง */
 .alarm.alt{background:linear-gradient(110deg,#3b0764,#7e22ce,#c026d3,#7e22ce,#3b0764,#7e22ce,#c026d3,#7e22ce,#3b0764);background-size:300% 100%}
 .alarm.alt .ag{color:#3b0764}.alarm.alt .an{color:#7e22ce}
-@media (prefers-reduced-motion:reduce){.alarm{animation:none}}
+/* รูปแบบ "กระพริบ": พื้นสลับเข้ม-สว่าง วินาทีละครั้ง (ไม่ถึงขาว ไม่เร็วกว่านี้ — ไม่แสบตา) */
+.alarm.blink{background:#7f1d1d;animation:blink 1s ease-in-out infinite}
+.alarm.blink.alt{background:#3b0764;animation-name:blinkAlt}
+@keyframes blink{50%{background-color:#ef4444}}
+@keyframes blinkAlt{50%{background-color:#a855f7}}
+/* รูปแบบ "แถบบน": แถบกระพริบด้านบน ยังเห็นแผงข้อมูลด้านล่าง */
+.alarm.banner{inset:0 0 auto 0;flex-direction:row;flex-wrap:wrap;gap:10px 22px;padding:14px 24px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+.alarm.banner .ah{font-size:22px}.alarm.banner .ah small{font-size:16px}
+.alarm.banner .ag{font-size:22px;padding:3px 16px}
+.alarm.banner .ae{font-size:44px}
+.alarm.banner .ap{font-size:56px}
+.alarm.banner .ad{font-size:24px}
+.alarm.banner .at,.alarm.banner .more{font-size:16px;flex-basis:100%;margin-top:-4px}
+@media (prefers-reduced-motion:reduce){.alarm,.alarm.blink{animation:none}}
+/* ป้ายเปิดเสียง: เบราว์เซอร์ให้มีเสียงได้หลังมีคนแตะหน้าจอ 1 ครั้ง */
+#soundHint{background:var(--amber);color:#000;border:0;border-radius:99px;padding:1px 10px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .stats{justify-self:end;display:flex;gap:28px}
 .stat{display:flex;flex-direction:column;align-items:center;line-height:1.1}
 .stat b{font-size:34px;font-variant-numeric:tabular-nums}
@@ -146,7 +161,7 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
 </div>
 <div class="prog"><i id="prog"></i></div>
 <div class="wall" id="wall"></div>
-<div class="foot"><span class="live"><i></i>LIVE</span><span>Alert Wall</span><span id="src">กำลังโหลด…</span><span id="pager"></span><span id="wsBadge" title="ค่าตั้งการเตือนเต็มจอที่ต่างจากค่าเริ่มต้น (ใช้กับทุกจอ) แก้ได้ที่ ⚙"></span>
+<div class="foot"><span class="live"><i></i>LIVE</span><span>Alert Wall</span><span id="src">กำลังโหลด…</span><span id="pager"></span><button id="soundHint" hidden>🔇 แตะเพื่อเปิดเสียงเตือน</button><span id="wsBadge" title="ค่าตั้งการเตือนเต็มจอที่ต่างจากค่าเริ่มต้น (ใช้กับทุกจอ) แก้ได้ที่ ⚙"></span>
   <span class="tools">
     <button class="ib" id="btnTheme" aria-label="สลับโหมดสว่าง/มืด" title="สลับโหมดสว่าง/มืด">
       <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
@@ -171,7 +186,7 @@ body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',syst
     <div class="sub">เรื่องที่ขึ้นเต็มจอ</div><div class="chips" id="wsTypes"></div>
     <div class="sub">กลุ่มที่ขึ้นเต็มจอ</div><div class="chips" id="wsGroups"></div>
     <div id="wsOpts"></div>
-    <div class="ctrl" style="margin-top:10px"><button id="wsReset">คืนค่าเริ่มต้น</button></div>
+    <div class="ctrl" style="margin-top:10px"><button id="wsTest">ทดลองเตือน (เฉพาะจอนี้)</button><button id="wsReset">คืนค่าเริ่มต้น</button></div>
   </div>
 </div>
 
@@ -197,7 +212,9 @@ const STALE_MIN = 60;         // เงียบเกินกี่นาท�
 //  alarmMin   = ไม่มีคนตอบกี่นาที ถึงขึ้นเต็มจอ     alarmShow = ขึ้นค้างกี่วินาที    alarmEvery = ขึ้นซ้ำทุกกี่นาที
 //  waitH      = ไม่มีคนตอบเกินกี่ชั่วโมง = ถือว่าเก่า (ย่อเป็นแถวเทา ไม่นับรอตอบ)    rotateS = วินาทีต่อหน้า
 //  offTypes / offGroups = เรื่อง / กลุ่มที่ไม่ขึ้นเต็มจอ (ยังขึ้นในแผงตามปกติ)
-const WALL_DEFAULTS = {alarmMin:1, alarmShow:30, alarmEvery:1, waitH:3, rotateS:60, offTypes:[], offGroups:[]};
+//  alarmStyle = flow (ไล่สี) | blink (กระพริบ) | banner (แถบบน)   sound = off | ding | siren   soundRepeat = once | every
+const WALL_DEFAULTS = {alarmMin:1, alarmShow:30, alarmEvery:1, waitH:3, rotateS:60, offTypes:[], offGroups:[],
+  alarmStyle:'flow', sound:'off', soundRepeat:'once'};
 const WS = {...WALL_DEFAULTS};
 try{ Object.assign(WS, JSON.parse(localStorage.getItem('tgw-settings')||'{}')); }catch(e){}
 
@@ -468,9 +485,10 @@ const ALARM_TYPES=[
   ['brake','เบรกแรง',/เบรก|เบรค|brak/i],
   ['parking','จอดในที่ห้ามจอด',/ห้ามจอด|no.?parking/i]];
 const typeOf=e=>(ALARM_TYPES.find(t=>t[2].test(e))||[])[0];
-let alarmStart=0, alarmNext=0, alarmKey='', alarmSeen=new Set();
+let alarmStart=0, alarmNext=0, alarmKey='', alarmSeen=new Set(), previewUntil=0, previewList=[];
 function alarmList(){
   const now=Date.now();
+  if(previewUntil>now) return previewList;
   return GROUPS.filter(g=>!hidden.has(g.key) && !WS.offGroups.includes(g.key)).flatMap(g=>data[g.key]||[])
     .filter(m=>isWait(m) && !WS.offTypes.includes(typeOf(m.event)) && now-m.sent>=WS.alarmMin*60000)
     .sort((a,b)=>a.sent-b.sent);
@@ -479,12 +497,14 @@ function alarmTick(){
   const L=alarmList(), box=$('alarm'), now=Date.now();
   if(!L.length){ box.hidden=true; alarmKey=''; alarmNext=0; alarmSeen.clear(); return; }
   const fresh=L.some(m=>!alarmSeen.has(m.id)); L.forEach(m=>alarmSeen.add(m.id));
-  if(fresh || now>=alarmNext){ alarmStart=now; alarmNext=now+WS.alarmEvery*60000; }
+  if(fresh || now>=alarmNext){ alarmStart=now; alarmNext=now+WS.alarmEvery*60000;
+    if(fresh || WS.soundRepeat==='every') alarmSound(WS.sound, L.some(m=>ALARM_RED.test(m.event))); }
   if(now-alarmStart>=WS.alarmShow*1000){ box.hidden=true; alarmKey=''; return; }
   const i=Math.floor((now-alarmStart)/(ALARM_ROT*1000))%L.length, m=L[i], g=GROUPS.find(x=>x.key===m.group)||{name:m.group};
   const mins=Math.floor((now-m.sent)/60000), key=m.id+'|'+mins+'|'+L.length;
   box.hidden=false; if(key===alarmKey) return; alarmKey=key;
   box.classList.toggle('alt',!ALARM_RED.test(m.event));
+  box.classList.toggle('blink',WS.alarmStyle!=='flow'); box.classList.toggle('banner',WS.alarmStyle==='banner');
   box.innerHTML=`<div class="ah">⚠ <span class="an">รอดำเนินการ ${L.length}</span>${L.length>1?` <small>(เรื่องที่ ${i+1})</small>`:''}</div>
     <div class="ag">${esc(g.name)}</div>
     <div class="ae">${esc(/ช่วยเหลือ|ฉุกเฉิน|emergency|sos/i.test(m.event)?'ปุ่มช่วยเหลือ':/ปิดตา|หลับตา|ตาปิด|eyes? ?clos/i.test(m.event)?'ตาปิด':m.event)}</div>
@@ -501,7 +521,10 @@ const WS_OPTS=[
   ['alarmShow','ขึ้นค้างนานเท่าไร',[10,20,30,60],v=>v+' วิ'],
   ['alarmEvery','ยังไม่มีคนตอบ ขึ้นซ้ำทุก',[1,2,5],v=>v+' นาที'],
   ['waitH','ไม่มีคนตอบเกินเท่าไร เลิกนับเป็นเรื่องค้าง',[1,2,3,6],v=>v+' ชม.'],
-  ['rotateS','หมุนเปลี่ยนหน้าทุก',[30,60,120],v=>v<60?v+' วิ':v/60+' นาที']];
+  ['rotateS','หมุนเปลี่ยนหน้าทุก',[30,60,120],v=>v<60?v+' วิ':v/60+' นาที'],
+  ['alarmStyle','รูปแบบเต็มจอ',['flow','blink','banner'],v=>({flow:'ไล่สี',blink:'กระพริบ',banner:'แถบบน'})[v]],
+  ['sound','เสียง',['off','ding','siren'],v=>({off:'ปิด',ding:'ติ๊ง',siren:'ไซเรน'})[v]],
+  ['soundRepeat','เสียงดัง',['once','every'],v=>({once:'ครั้งเดียวต่อเรื่อง',every:'ทุกครั้งที่ขึ้นซ้ำ'})[v]]];
 let wsBusy=false, wsMsg='', wsBad=false, wsBy='';
 function wsDraw(){
   $('wsTypes').innerHTML=ALARM_TYPES.map(([k,name])=>`<button class="chip${WS.offTypes.includes(k)?'':' on'}" data-t="${k}" style="--c:var(--red)"><i></i>${esc(name)}</button>`).join('');
@@ -511,11 +534,12 @@ function wsDraw(){
     wsSave({action:'save',patch:{offTypes:WS.offTypes.includes(k)?WS.offTypes.filter(x=>x!==k):[...WS.offTypes,k]}});});
   $('wsGroups').querySelectorAll('[data-g]').forEach(b=>b.onclick=e=>{e.stopPropagation();const k=b.dataset.g;
     wsSave({action:'save',patch:{offGroups:WS.offGroups.includes(k)?WS.offGroups.filter(x=>x!==k):[...WS.offGroups,k]}});});
-  $('wsOpts').querySelectorAll('[data-k]').forEach(b=>b.onclick=e=>{e.stopPropagation();wsSave({action:'save',patch:{[b.dataset.k]:+b.dataset.v}});});
+  $('wsOpts').querySelectorAll('[data-k]').forEach(b=>b.onclick=e=>{e.stopPropagation();const v=b.dataset.v; wsSave({action:'save',patch:{[b.dataset.k]:/^\d+$/.test(v)?+v:v}});});
   document.querySelectorAll('#menu .ms button').forEach(b=>b.disabled=wsBusy);
   $('wsState').textContent=wsMsg||(wsBy?'แก้ล่าสุดโดย '+wsBy:'');
   $('wsState').className=wsBad?'bad':wsMsg?'ok':'';
-  $('rotTxt').textContent=WS_OPTS[4][3](WS.rotateS);
+  $('rotTxt').textContent=WS_OPTS.find(o=>o[0]==='rotateS')[3](WS.rotateS);
+  soundHint();
   // ป้ายท้ายจอ: ค่าที่ทำให้บางเรื่องไม่ขึ้น/ขึ้นช้ากว่าปกติ กันลืมว่าปิดไว้
   const off=[...ALARM_TYPES.filter(t=>WS.offTypes.includes(t[0])).map(t=>t[1]), ...GROUPS.filter(g=>WS.offGroups.includes(g.key)).map(g=>g.name)];
   const note=[off.length?'ไม่ขึ้นเต็มจอ: '+off.join(', '):'', WS.alarmMin!==WALL_DEFAULTS.alarmMin?'เตือนเมื่อรอ '+WS.alarmMin+' นาที':'',
@@ -542,6 +566,42 @@ async function wsSave(body){
     wsMsg='บันทึกแล้ว จออื่นจะเปลี่ยนตามภายใน 1 นาที'; wsBusy=false; wsApply(out); }
   catch(e){ wsBusy=false; wsBad=true; wsMsg='บันทึกไม่ได้ (SQL ไม่ตอบ) ค่ายังเหมือนเดิม'; wsDraw(); }
 }
+// ===== เสียงเตือน (สร้างในเบราว์เซอร์ ไม่ใช้ไฟล์) — โทนแดง (ง่วง/ช่วยเหลือ) ถี่และสูงกว่าโทนม่วง =====
+let actx=null;
+function audioCtx(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} return actx; }
+function tone(c,f,t0,d,type,vol){
+  const o=c.createOscillator(), g=c.createGain(); o.type=type; o.frequency.setValueAtTime(f,t0);
+  g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(vol,t0+.02); g.gain.exponentialRampToValueAtTime(.001,t0+d);
+  o.connect(g).connect(c.destination); o.start(t0); o.stop(t0+d+.05);
+}
+function alarmSound(kind, red){
+  const c=audioCtx(); if(kind==='off'||!c||c.state!=='running') return;
+  const t=c.currentTime+.05;
+  if(kind==='ding'){
+    (red?[[988,0],[988,.22],[1319,.44]]:[[784,0],[784,.32]]).forEach(([f,d])=>tone(c,f,t+d,.4,'sine',.35));
+    return;
+  }
+  // ไซเรน 2 วินาที: เสียงขึ้น-ลง
+  const o=c.createOscillator(), g=c.createGain(), lo=red?650:480, hi=red?1150:780, step=red?.5:.8;
+  o.type=red?'sawtooth':'triangle'; o.frequency.setValueAtTime(lo,t);
+  for(let x=0;x+step<=2.01;x+=step){ o.frequency.linearRampToValueAtTime(hi,t+x+step/2); o.frequency.linearRampToValueAtTime(lo,t+x+step); }
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(red?.16:.22,t+.05); g.gain.setValueAtTime(red?.16:.22,t+1.9); g.gain.linearRampToValueAtTime(0,t+2);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t+2.05);
+}
+function soundHint(){ const c=actx; $('soundHint').hidden=WS.sound==='off'||!!(c&&c.state==='running'); }
+function unlockSound(){ const c=audioCtx(); if(c&&c.state!=='running') c.resume().then(soundHint,()=>{}); else soundHint(); }
+['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,unlockSound,true));
+$('soundHint').onclick=e=>{e.stopPropagation(); unlockSound();};
+// ทดลองเตือน: แสดงแบบและเสียงที่ตั้งไว้ 10 วินาที เฉพาะจอนี้ (ไม่มีอะไรส่งเข้า Telegram/SQL)
+$('wsTest').onclick=e=>{
+  e.stopPropagation(); $('menu').hidden=true; unlockSound();
+  const now=Date.now(), k=GROUPS.find(g=>!hidden.has(g.key))?.key||GROUPS[0].key;
+  previewList=[{id:'preview-red',group:k,event:'แจ้งเตือนการหาวนอน (ทดลอง)',plate:'ทดสอบ',driver:'',place:'ทดลองเตือน — ไม่ใช่เหตุจริง',time:now,sent:now},
+               {id:'preview-alt',group:k,event:'ใช้โทรศัพท์มือถือ (ทดลอง)',plate:'ทดสอบ',driver:'',place:'ทดลองเตือน — ไม่ใช่เหตุจริง',time:now,sent:now}];
+  previewUntil=now+10000; alarmSeen.clear(); alarmKey=''; alarmNext=0;
+  setTimeout(()=>{ alarmTick(); },60);
+  setTimeout(()=>{ previewUntil=0; alarmSeen.clear(); alarmKey=''; alarmNext=0; alarmTick(); },10100);
+};
 $('wsReset').onclick=e=>{e.stopPropagation(); if(confirm('คืนค่าการเตือนเต็มจอเป็นค่าเริ่มต้น (มีผลกับทุกจอ)?')) wsSave({action:'reset'});};
 wsDraw();
 if(new URLSearchParams(location.search).has('alarmtest')){
