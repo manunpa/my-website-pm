@@ -1,6 +1,6 @@
 import { requireLogin, fetchProtectedText, PRESENCE_URL, auth } from './firebase-guard.js?v=20261208-cutoff';
 import { readTemplate, buildReport, colName } from './bbs-xlsx.js?v=11';
-import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=33';
+import { readPlans, vehicleNo, sccName, PEOPLE_FIELDS } from './bbs-plan.js?v=34';
 import { readHourly, buildHourly, readPriorMatrix, baseCar, plainName } from './bbs-hourly.js?v=26';
 import { readPrior } from './bbs-prior.js?v=4';
 import { readPlanShots, shotPlan } from './bbs-planshot.js?v=1';
@@ -8,7 +8,7 @@ import { readImage, readCars, readGps, inShift } from './bbs-ocr.js?v=4';
 import { samePlace } from './bbs-match.js?v=1';
 import { ALERT_TYPES, detectType, parseAlert, formatAlert } from './bbs-alert.js?v=1';
 import { normalize, snapshot, stamp as markEdits, merge, sameReport } from './bbs-merge.js?v=11';
-import { destList, diffPlan, mergeChanges, describe, roundsChanged } from './bbs-diff.js?v=2';
+import { destList, diffPlan, mergeChanges, describe, roundsChanged } from './bbs-diff.js?v=3';
 import { HISTORY_URL, nameKey, indexHistory, thaiDate } from './bbs-history.js?v=1';
 import { fetchSqlOrSheet, sourceText, sourceTitle, fetchSqlApi } from './sql-api.js?v=2';
 import { createLog } from './bbs-log.js?v=1';
@@ -1703,7 +1703,7 @@ async function importPlans(files, ready) {
         ' ' + (item.driver || v.driver || 'ไม่ระบุคนขับ'),
         historyBadge(item.driver || v.driver),
         fresh
-            ? el('div', { className: 'mute', textContent: (update ? 'งานใหม่: ' : '') + destList(item.trips).map((d) => d.name).join(' | ') })
+            ? el('div', { className: 'mute', style: 'white-space:pre-line', textContent: (update ? 'งานใหม่:\n' : '') + destList(item.trips).map((d) => d.name).join('\n') })
             : el('ul', {}, ...(changes.length ? changes.map(describe) : [
                 p.people ? 'อัปเดตสถานะ พขร.' : '',
                 p.rounds ? 'จำนวนเที่ยวเปลี่ยนเป็น ' + item.trips.length + ' เที่ยว' : '',

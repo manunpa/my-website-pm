@@ -2,13 +2,41 @@
 
 const same = (text) => String(text || '').replace(/\s+/g, ' ').trim();
 
-/** ปลายทางทีละแห่ง (แผนคั่นหลายแห่งด้วย //) พร้อมเลข Shipment ของงานนั้น */
+/**
+ * แยกชื่อลูกค้าที่คั่นด้วย / หรือ // เป็นคนละราย
+ * / ตัวเดียวไม่แยกถ้าอยู่ในวงเล็บ อยู่ระหว่างตัวเลข (กม.8/1) หรือเป็นตัวย่อสั้น ๆ (น/ม)
+ */
+export function splitCust(text) {
+    const short = (word) => word.length <= 2;
+    const all = String(text || '');
+    const parts = [];
+    let depth = 0, from = 0;
+    for (const m of all.matchAll(/[()]|\/+/g)) {
+        if (m[0] === '(') depth++;
+        else if (m[0] === ')') depth = Math.max(0, depth - 1);
+        else {
+            const left = all.slice(from, m.index).trim();
+            const right = all.slice(m.index + m[0].length).split('/')[0].trim();
+            const inside = depth || /\d\s*$/.test(left) && /^\s*\d/.test(right) || short(left.split(/\s+/).pop()) && short(right.split(/\s+/)[0]);
+            if (m[0].length === 1 && inside) continue;
+            parts.push(left);
+            from = m.index + m[0].length;
+            depth = 0;
+        }
+    }
+    parts.push(all.slice(from).trim());
+    return parts.filter(Boolean);
+}
+
+/** ปลายทางทีละแห่ง พร้อมเลข Shipment ของงานนั้น */
 export function destList(trips) {
     const list = [];
     for (const t of trips) {
-        for (const part of String(t.cust || t.ship || '').split(/\/{2,}/)) {
+        const parts = splitCust(t.cust || t.ship);
+        const ships = String(t.ship || '').split('/').filter((x) => x.trim());
+        for (const [i, part] of parts.entries()) {
             const name = same(part);
-            if (name && !list.some((d) => d.name === name)) list.push({ name, ship: same(t.cust ? t.ship : '') });
+            if (name && !list.some((d) => d.name === name)) list.push({ name, ship: same(!t.cust ? '' : parts.length > 1 && ships.length === parts.length ? ships[i] : t.ship) });
         }
     }
     return list;

@@ -1,6 +1,7 @@
 // อ่านไฟล์แผนงานจากหน่วยงาน ดึงเฉพาะ "วันที่ + กะ" ที่เลือกบนหน้าเว็บ (อ่านในเบราว์เซอร์ ไม่อัปโหลดไปไหน)
 // รองรับ 3 แบบ: 1.1 Daily Report LLK / Plan Operation (SHELL LLK) / Confirm fleet SRC
 // และแบบฟอร์มการจ่ายงาน Other Brand (.ods หรือ .xlsx ชีตชื่อ วัน_เดือน)
+import { splitCust } from './bbs-diff.js?v=3';
 import { openBook, els, colOf, rowNum } from './bbs-xlsx.js?v=11';
 
 const THAI_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
@@ -201,11 +202,14 @@ function readDispatch(rows, header) {
     return { cars, loose };
 }
 
-// "ก // ข" + "111 / 222"  → 2 งาน ถ้าจำนวนไม่เท่ากันเก็บรวมเป็นงานเดียว
+// "ก / ข" + "111 / 222"  → 2 งาน ลูกค้าหลายรายแต่เลขไม่ครบคู่ ให้เลขทั้งหมดอยู่กับงานแรก
 function splitTrips(ship, cust) {
     const ships = ship.split(/\/+/).map((s) => s.trim()).filter(Boolean);
-    const custs = cust.split(/\/{2,}/).map((s) => s.trim()).filter(Boolean);
-    if (ships.length > 1 && ships.length === custs.length) return ships.map((s, i) => ({ ship: s, cust: custs[i] }));
+    const custs = splitCust(cust);
+    if (custs.length > 1) {
+        const paired = ships.length === custs.length;
+        return custs.map((c, i) => ({ ship: paired ? ships[i] : i ? '' : ship, cust: c }));
+    }
     return ship || cust ? [{ ship, cust }] : [];
 }
 
