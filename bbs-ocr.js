@@ -46,8 +46,15 @@ async function enlarge(blob, times) {
 
 /** ถอดข้อความจากรูป */
 export async function readImage(blob) {
-    const reader = await worker();
-    return (await reader.recognize(await enlarge(blob))).data.text;
+    try {
+        const reader = await worker();
+        return (await reader.recognize(await enlarge(blob))).data.text;
+    } catch (err) {
+        // ตัวอ่านแจ้งเหตุเป็นข้อความเปล่า ๆ ได้ และตัวที่ล้มแล้วใช้ต่อไม่ได้ ครั้งหน้าจึงสร้างใหม่
+        workerReady?.then((w) => w.terminate()).catch(() => {});
+        workerReady = null;
+        throw new Error(String(err?.message || err || 'ไม่ทราบสาเหตุ'));
+    }
 }
 
 /**
@@ -58,12 +65,18 @@ export async function readCars(blob, vehicles) {
     const text = await readImage(blob);
     const found = parseShot(text, vehicles);
     if (found.length || text.split('\n').filter((l) => DATE_TIME.test(l)).length !== 1) return found;
-    const reader = await latinWorker();
-    for (const scale of [2, 1]) {
-        const latin = (await reader.recognize(await enlarge(blob, scale))).data.text;
-        const line = latin.split('\n').find((l) => findVehicle(l.trim(), vehicles));
-        // วันเวลาและสถานที่ยังใช้จากรอบแรก เพราะมีภาษาไทย
-        if (line) return parseShot(line + '\n' + text, vehicles);
+    // รอบสำรองล้มได้ ให้ถือว่าไม่เจอรถ ไม่ใช่อ่านรูปไม่ได้
+    try {
+        const reader = await latinWorker();
+        for (const scale of [2, 1]) {
+            const latin = (await reader.recognize(await enlarge(blob, scale))).data.text;
+            const line = latin.split('\n').find((l) => findVehicle(l.trim(), vehicles));
+            // วันเวลาและสถานที่ยังใช้จากรอบแรก เพราะมีภาษาไทย
+            if (line) return parseShot(line + '\n' + text, vehicles);
+        }
+    } catch (err) {
+        console.warn(err);
+        latinReady = null;
     }
     return found;
 }
