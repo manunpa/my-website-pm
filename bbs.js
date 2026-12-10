@@ -242,8 +242,13 @@ const sheetPart = (m) => (m.synced >= m.version ? 'Sheet ✓ ' + m.syncedAt + ' 
 // สถานะตามลำดับทาง: เว็บ > แคชในเครื่อง > SQL > Sheet (ผ่านขั้นไหนแล้วมี ✓)
 const chain = (sql, sheet) => 'เว็บ ✓ > แคชในเครื่อง ✓ > ' + sql + ' > ' + sheet;
 
+const SQL_WAIT_MS = 10000; // SQL ค้างไม่ตอบเกินนี้ = ใช้ไม่ได้ ให้ข้ามไปชีต
 async function sqlCall(body) {
-    const res = JSON.parse(await fetchSqlApi('/bbs', body));
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), SQL_WAIT_MS);
+    let res;
+    try { res = JSON.parse(await fetchSqlApi('/bbs', body, { signal: ctl.signal })); }
+    finally { clearTimeout(timer); }
     // ฐานข้อมูลบนเครื่องล่มตอบ { error } ก็ต้องถือว่า SQL ใช้ไม่ได้ ไม่ใช่ "บันทึกชนกัน"
     if (res.error || res.status === 'error') throw new Error(res.message || res.error || 'SQL ตอบผิดพลาด');
     return res;
