@@ -68,12 +68,12 @@ function card(title, body, { wide = false, note = '' } = {}) {
 }
 
 // แท่งแนวนอน (ค่ามาก→น้อย) — ชื่ออยู่ซ้าย ค่าอยู่ท้ายแท่ง
-function hbars(list, { unit = 'รายการ', total = null, suffix = '', tips = null } = {}) {
+function hbars(list, { unit = 'รายการ', total = null, suffix = '', tips = null, prof = '' } = {}) {
   if (!list.length) return '<p class="none">ไม่มีข้อมูล</p>';
   const max = Math.max(...list.map((x) => x[1]));
   const sum = total ?? list.reduce((s, x) => s + x[1], 0);
   return `<div class="hb">${list.map(([k, v]) => `
-    <div class="hr" data-tip="${esc(k)}&#10;${tips ? esc(tips.get(k)) : fmt(v) + ' ' + esc(unit) + ' · ' + pct(v, sum)}">
+    <div class="hr${prof && !/^อื่นๆ \(/.test(k) ? ' click" data-pk="' + esc(prof) + '" data-pv="' + esc(k) : ''}" data-tip="${esc(k)}&#10;${tips ? esc(tips.get(k)) : fmt(v) + ' ' + esc(unit) + ' · ' + pct(v, sum)}${prof && !/^อื่นๆ \(/.test(k) ? '&#10;คลิกเพื่อดูประวัติ' : ''}">
       <span class="hk">${esc(k)}</span>
       <span class="ht"><i style="width:${Math.max(1.5, (v / max) * 100)}%"></i><em>${fmt(v, suffix ? 1 : 0)}${suffix}</em></span>
     </div>`).join('')}</div>`;
@@ -105,7 +105,7 @@ function columns(points, series, { unit = 'รายการ', labelEvery = 1 }
 // ตารางข้อมูลดิบ: ค้นหา + แสดงทีละ 50 แถว
 function table(id, head = []) {
   return `<div class="tbl" id="${id}">
-    <div class="tbar"><input type="search" placeholder="ค้นหาในตาราง…" aria-label="ค้นหาในตาราง"><span class="tc"></span></div>
+    <div class="tbar"><input type="search" placeholder="ค้นหาในตาราง…" aria-label="ค้นหาในตาราง"><span class="tc"></span><button type="button" class="csv" title="ดาวน์โหลดแถวที่แสดง (ตามคำค้น) เป็นไฟล์เปิดด้วย Excel">⬇ Excel (CSV)</button></div>
     <div class="tw"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody></tbody></table></div>
     <button type="button" class="more" hidden>แสดงเพิ่ม</button>
   </div>`;
@@ -127,6 +127,18 @@ function bindTable(root, id, rows /* [{cells:[html], text}] */) {
     shown = 50; draw();
   });
   more.addEventListener('click', () => { shown += 100; draw(); });
+  box.querySelector('.csv').addEventListener('click', () => {
+    const tmp = document.createElement('div');
+    const txt = (h) => { tmp.innerHTML = h; return tmp.textContent.replace(/\s+/g, ' ').trim(); };
+    const q2 = (v) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    const head = [...box.querySelectorAll('thead th')].map((th) => th.textContent.trim() || 'ลิงก์');
+    const lines = [head, ...list.map((r) => r.csv || r.cells.map(txt))].map((row) => row.map((v) => q2(String(v ?? ''))).join(','));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = (document.querySelector('.tabs [aria-selected="true"] span')?.textContent || 'dashboard').trim() + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
   draw();
 }
 
@@ -213,7 +225,7 @@ function supportStats(rows) {
     late: rows.filter((r) => r.days != null && r.days > SLA_DAYS)
   };
 }
-function viewSupport(all, sel) {
+function viewSupport(all, sel, rawRows = []) {
   const rows = sel ? all.filter((r) => r.mk === sel) : all;
   const months = [...new Set(all.map((r) => r.mk).filter(Boolean))].sort();
   const st = supportStats(rows);
@@ -263,20 +275,21 @@ function viewSupport(all, sel) {
         ${card('คำร้องขอรายเดือน แยกประเภทงาน', columns(typeByMonth, typeSeries, { unit: 'รายการ' }), { wide: true, note: 'ทุกเดือน (ไม่ขึ้นกับตัวกรอง)' })}
         ${card('ภาระงานต่อคน รายเดือน', heat(people, months.map((k) => ({ key: k, label: monthLabel(k) })), (p, m) => pm.get(p + '|' + m), { corner: 'ผู้ดำเนินการ' }), { wide: true, note: 'จำนวนคำร้องที่แต่ละคนรับ · ทุกเดือน' })}
         ${card('หน่วยงาน × ประเภทงาน', heat(depts, dtypes, (d, t) => dm.get(d + '|' + t), { corner: 'หน่วยงาน' }), { wide: true, note: 'หน่วยงานไหนขออะไรบ่อย (ตามตัวกรองเดือน)' })}
-        ${card('ประเภทงานสนับสนุน', hbars(countBy(rows, (r) => r.type)))}
-        ${card('หน่วยงานที่ขอ', hbars(topN(countBy(rows, (r) => r.dept), 10)))}
-        ${card('ผู้ดำเนินการ', hbars(topN(countBy(rows, (r) => r.by), 10)))}
+        ${card('ประเภทงานสนับสนุน', hbars(countBy(rows, (r) => r.type), { prof: 'type' }))}
+        ${card('หน่วยงานที่ขอ', hbars(topN(countBy(rows, (r) => r.dept), 10), { prof: 'dept' }))}
+        ${card('ผู้ดำเนินการ', hbars(topN(countBy(rows, (r) => r.by), 10), { prof: 'by' }))}
         ${card('ระยะเวลาดำเนินการ', hbars(countBy(rows.filter((r) => r.days != null), (r) => r.days === 0 ? 'ภายในวันเดียว' : r.days + ' วัน').sort((x, y) => (parseInt(x[0]) || 0) - (parseInt(y[0]) || 0))))}
         ${card('จำนวนที่ดำเนินการ แยกประเภทงาน', hbars(sumBy(rows, (r) => r.type, (r) => r.qty), { unit: 'คัน/ฉบับ' }))}
-        ${card('ผู้แจ้งบ่อยที่สุด', hbars(topN(countBy(rows, (r) => r.who), 10)))}
+        ${card('ผู้แจ้งบ่อยที่สุด', hbars(topN(countBy(rows, (r) => r.who), 10), { prof: 'who' }))}
         ${card(`งานที่ใช้เวลาเกินเป้า (> ${SLA_DAYS} วัน)`, mini(['วันที่ขอ', 'หน่วยงาน', 'งาน', 'ผู้ดำเนินการ', 'วัน'],
           [...st.late].sort((x, y) => y.days - x.days).map((r) => [esc(dayLabel(r.d)), esc(r.dept), esc(r.type), esc(r.by), `<b>${fmt(r.days)}</b>`]), { num: [4] }), { wide: true })}
       </div>
+      ${supportMore(all, rows, rawRows)}
       ${card('รายการคำร้องขอทั้งหมด', table('t-support'), { wide: true })}`,
     bind(root) {
       const list = [...rows].sort((x, y) => (y.d || 0) - (x.d || 0));
       bindTable(root, 't-support', list.map((r) => ({
-        cells: [esc(dayLabel(r.d)), esc(r.who), esc(r.dept), esc(r.type), `<span class="long">${esc(r.req)}</span>`, fmt(r.qty), esc(r.by),
+        cells: [esc(dayLabel(r.d)), pbtn('who', r.who), pbtn('dept', r.dept), esc(r.type), `<span class="long">${esc(r.req)}</span>`, fmt(r.qty), esc(r.by),
           r.days == null ? '' : r.days > SLA_DAYS ? `<b class="late">${fmt(r.days)}</b>` : fmt(r.days)],
         text: [r.who, r.dept, r.type, r.req, r.by, dayLabel(r.d)].join(' ').toLowerCase()
       })));
@@ -313,7 +326,7 @@ function fatigueStats(rows) {
 }
 const modeOf = (arr) => { const c = countBy(arr.map((x) => ({ x })), (o) => o.x); return c.length ? c[0][0] : null; };
 
-function viewFatigue(all, sel) {
+function viewFatigue(all, sel, rawRows = []) {
   const rows = sel ? all.filter((r) => r.mk === sel) : all;
   const months = [...new Set(all.map((r) => r.mk).filter(Boolean))].sort();
   const st = fatigueStats(rows);
@@ -398,25 +411,26 @@ function viewFatigue(all, sel) {
         ${card('วันในสัปดาห์ × ชั่วโมง', heat(dows, hours, (d, h) => dh.get(d + '|' + h), { unit: 'ครั้ง', corner: 'วัน' }), { wide: true, note: 'สีเข้ม = แจ้งเตือนบ่อย · ดูช่วงอันตรายของแต่ละวัน' })}
         ${card('แผนที่จุดเกิดแจ้งเตือน', `<div class="lg">${resSeries.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join('')}<span>· ${fmt(geo.length)} จุด</span></div><div id="fmap" class="map"></div>`, { wide: true, note: 'คลิกจุดเพื่อดูรายละเอียด · ซูมดูเส้นทางที่เกิดซ้ำ' })}
         ${card('ผู้ขับเสี่ยง (เรียงตามครั้งที่ยืนยันว่าเหนื่อยล้าจริง)', mini(['ผู้ขับ', 'แจ้งเตือน', 'ยืนยันจริง', '% จริง', 'ช่วงที่จริงบ่อย', 'รถ'],
-          risk.map((x) => [esc(x.k), fmt(x.s.all), `<b>${fmt(x.s.TRUE)}</b>`, fmt(x.s.trueRate, 0) + '%', x.h == null ? '' : String(x.h).padStart(2, '0') + ':00–' + String((x.h + 1) % 24).padStart(2, '0') + ':00', `<small>${esc(x.plates)}</small>`]), { num: [1, 2, 3] }),
+          risk.map((x) => [pbtn('driver', x.k), fmt(x.s.all), `<b>${fmt(x.s.TRUE)}</b>`, fmt(x.s.trueRate, 0) + '%', x.h == null ? '' : String(x.h).padStart(2, '0') + ':00–' + String((x.h + 1) % 24).padStart(2, '0') + ':00', `<small>${esc(x.plates)}</small>`]), { num: [1, 2, 3] }),
           { wide: true, note: '% จริง คิดจากที่ตรวจแล้ว · ใช้เลือกคนเข้าโค้ช/ปรับกะ' })}
         ${card('คุณภาพอุปกรณ์รายคัน (% แจ้งคลาดเคลื่อน)', hbars(dev, { suffix: '%', tips: devTips }), { note: 'เฉพาะรถที่ตรวจแล้วอย่างน้อย 5 ครั้ง · สูงผิดปกติ = ควรเช็กกล้อง/ตั้งค่า' })}
         ${card('สัดส่วนยืนยันจริง แยกชนิดรายงาน', hbars(typeRate, { suffix: '%', tips: typeTips }), { note: 'คิดจากรายการที่ตรวจแล้วเท่านั้น' })}
         ${card('ชนิดรายงาน', hbars(countBy(rows, (r) => r.type), { unit: 'ครั้ง' }))}
         ${card('รายละเอียดที่พบ', hbars(topN(countBy(rows, (r) => r.detail), 12), { unit: 'ครั้ง' }))}
-        ${card('รถที่ถูกแจ้งเตือนมากที่สุด', hbars(topN(countBy(rows, (r) => r.plate), 12), { unit: 'ครั้ง' }))}
-        ${card('ผู้ขับที่ถูกแจ้งเตือนมากที่สุด', hbars(topN(countBy(rows, drv), 12), { unit: 'ครั้ง' }))}
+        ${card('รถที่ถูกแจ้งเตือนมากที่สุด', hbars(topN(countBy(rows, (r) => r.plate), 12), { unit: 'ครั้ง', prof: 'plate' }))}
+        ${card('ผู้ขับที่ถูกแจ้งเตือนมากที่สุด', hbars(topN(countBy(rows, drv), 12), { unit: 'ครั้ง', prof: 'driver' }))}
         ${card('การจอดนอน: โทรแจ้ง / ไม่โทรแจ้ง', `<p class="say">โทรแจ้ง <b>${fmt(pc)}</b> · ไม่โทรแจ้ง <b class="late">${fmt(pn)}</b> · ทำตามกฎ ${pct(pc, pc + pn)}</p>` +
-          mini(['ผู้ขับ', 'โทรแจ้ง', 'ไม่โทรแจ้ง', '% โทรแจ้ง'], parkRows.map(([k, o]) => [esc(k), fmt(o.c), o.n ? `<b class="late">${fmt(o.n)}</b>` : '0', pct(o.c, o.c + o.n)]), { num: [1, 2, 3] }), { wide: true })}
-        ${card('ผู้ตรวจสอบ', mini(['ผู้ตรวจสอบ', 'ทั้งหมด', 'จริง', 'คลาดเคลื่อน', 'ไม่ระบุผล', '% ไม่ระบุผล'],
-          insp.map(([k, s]) => [esc(k), fmt(s.all), fmt(s.TRUE), fmt(s.FALSE), s['-'] ? `<b class="late">${fmt(s['-'])}</b>` : '0', pct(s['-'], s.all)]), { num: [1, 2, 3, 4, 5] }), { wide: true, note: 'ไม่ระบุผล = ยังไม่ได้ลงว่าจริงหรือไม่ ควรติดตามให้ครบ' })}
+          mini(['ผู้ขับ', 'โทรแจ้ง', 'ไม่โทรแจ้ง', '% โทรแจ้ง'], parkRows.map(([k, o]) => [pbtn('driver', k), fmt(o.c), o.n ? `<b class="late">${fmt(o.n)}</b>` : '0', pct(o.c, o.c + o.n)]), { num: [1, 2, 3] }), { wide: true })}
+        ${card('ผู้ตรวจสอบ', mini(['ผู้ตรวจสอบ', 'ทั้งหมด', 'จริง', 'คลาดเคลื่อน', '% จริง', 'ไม่ระบุผล', '% ไม่ระบุผล'],
+          insp.map(([k, s]) => [esc(k), fmt(s.all), fmt(s.TRUE), fmt(s.FALSE), fmt(s.trueRate, 0) + '%', s['-'] ? `<b class="late">${fmt(s['-'])}</b>` : '0', pct(s['-'], s.all)]), { num: [1, 2, 3, 4, 5, 6] }), { wide: true, note: 'ไม่ระบุผล = ยังไม่ได้ลงว่าจริงหรือไม่ ควรติดตามให้ครบ' })}
         ${card('การจัดการ', hbars([...countBy(rows, (r) => r.act), ...countBy(rows, (r) => empty(r.dType) ? '' : 'ผู้ขับ: ' + r.dType), ...countBy(rows, (r) => empty(r.cType) ? '' : 'เจ้าหน้าที่: ' + r.cType)], { unit: 'ครั้ง', total: rows.length }))}
       </div>
+      ${fatigueMore(all, rows, rawRows)}
       ${card('รายการแจ้งเตือนทั้งหมด', table('t-fatigue'), { wide: true })}`,
     bind(root) {
       const list = [...rows].sort((x, y) => (y.d || 0) - (x.d || 0) || y.time.localeCompare(x.time, undefined, { numeric: true }));
       bindTable(root, 't-fatigue', list.map((r) => ({
-        cells: [esc(dayLabel(r.d)) + ' <small>' + esc(r.time) + '</small>', esc(r.plate), esc(r.type), esc(drv(r)),
+        cells: [esc(dayLabel(r.d)) + ' <small>' + esc(r.time) + '</small>', pbtn('plate', r.plate), esc(r.type), pbtn('driver', drv(r)),
           `<span class="res r-${r.res === '-' ? 'na' : r.res.toLowerCase()}">${esc(r.res === 'TRUE' ? 'จริง' : r.res === 'FALSE' ? 'ไม่ใช่' : '–')}</span>`,
           esc(r.detail), esc(r.by), r.map ? `<a href="${esc(r.map)}" target="_blank" rel="noopener">แผนที่</a>` : ''],
         text: [r.plate, r.type, r.driver, r.detail, r.by, dayLabel(r.d), RESULT[r.res].label].join(' ').toLowerCase()
@@ -457,6 +471,225 @@ async function drawMap(el, pts) {
       .addTo(map);
   });
   map.fitBounds(L.latLngBounds(pts.map((r) => [r.lat, r.lng])), { padding: [20, 20] });
+}
+
+/* ---------- วิเคราะห์เพิ่ม: แนวโน้มรายสัปดาห์, เหตุการณ์, จุดเกิดซ้ำ, โปรไฟล์, คุณภาพข้อมูล ---------- */
+const pbtn = (kind, v, label = v) => (v ? `<button type="button" class="pl" data-pk="${esc(kind)}" data-pv="${esc(v)}">${esc(label)}</button>` : '');
+const weekStart = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7), 12); return x; };
+const weekKey = (d) => { const w = weekStart(d); return w.getFullYear() + '-' + String(w.getMonth() + 1).padStart(2, '0') + '-' + String(w.getDate()).padStart(2, '0'); };
+const weekLabel = (k) => { const [y, m, d] = k.split('-').map(Number); return d + ' ' + TH_SHORT[m - 1]; };
+// ทุกสัปดาห์ตั้งแต่สัปดาห์แรกถึงสัปดาห์สุดท้าย (สัปดาห์ที่ไม่มีข้อมูล = 0)
+function weekRange(rows) {
+  const ds = rows.map((r) => r.d).filter(Boolean).sort((a, b) => a - b);
+  if (!ds.length) return [];
+  const out = [];
+  for (let w = weekStart(ds[0]); w <= ds[ds.length - 1]; w = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7, 12)) out.push(weekKey(w));
+  return out;
+}
+const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const issue = (list, no, field, msg) => list.push({ no, field, msg });
+const raw = (v) => String(v ?? '');
+const messy = (v) => /[\t\r\n]|\s{2,}|^\s|\s$/.test(raw(v)) && raw(v).trim() !== '';
+
+function qualityCard(issues, total) {
+  const by = countBy(issues, (x) => x.msg);
+  const rowsHit = new Set(issues.map((x) => x.no)).size;
+  return card('ตรวจคุณภาพข้อมูลในชีต', !issues.length ? '<p class="say">ไม่พบปัญหา ✓</p>' :
+    `<p class="say">พบ <b class="late">${fmt(issues.length)}</b> จุด ใน <b>${fmt(rowsHit)}</b> แถว (จาก ${fmt(total)} แถว) · แดชบอร์ดคำนวณเลี่ยงให้แล้ว แต่ควรแก้ในชีตให้ตรงกัน</p>
+    ${hbars(by, { unit: 'จุด' })}
+    <details class="qd"><summary>ดูรายการทั้งหมด</summary>${mini(['ลำดับ (ในชีต)', 'คอลัมน์', 'ปัญหา'], issues.slice(0, 400).map((x) => [esc(x.no), esc(x.field), esc(x.msg)]))}${issues.length > 400 ? '<p class="note">แสดง 400 จุดแรก</p>' : ''}</details>`,
+    { wide: true, note: 'ช่องว่าง/Tab เกิน (ทำให้ชื่อเดียวกันถูกนับแยก), เดือนไม่ตรงวันที่, พิมพ์ผิด, ข้อมูลขาด' });
+}
+
+/* ----- งานสนับสนุน: เพิ่มเติม ----- */
+const PLATE_RE = /(?:SC\d{3}[_\s-]*)?\d{1,2}-\d{4}|SC\d{3}/gi;
+function supportQuality(rawRows) {
+  const out = [];
+  rawRows.forEach((r, i) => {
+    const no = r['ลำดับ'] || String(i + 2);
+    ['ชื่อผู้แจ้ง', 'หน่วยงาน', 'ผู้ดำเนินการ', 'งานสนับสนุน'].forEach((f) => { if (messy(r[f])) issue(out, no, f, 'มีช่องว่าง/Tab เกิน'); });
+    const d = parseDate(r['วันที่']);
+    if (!d) issue(out, no, 'วันที่', 'อ่านวันที่ไม่ได้');
+    const mi = EN_MONTHS.indexOf(raw(r['เดือน']).trim().slice(0, 3).toLowerCase());
+    if (raw(r['เดือน']).trim() && mi < 0) issue(out, no, 'เดือน', 'ชื่อเดือนพิมพ์ผิด (' + raw(r['เดือน']).trim() + ')');
+    else if (d && mi >= 0 && mi !== d.getMonth()) issue(out, no, 'เดือน', 'เดือนไม่ตรงกับวันที่');
+    const done = parseDate(r['วันที่ดำเนินการ']);
+    if (d && done && done < d) issue(out, no, 'วันที่ดำเนินการ', 'ดำเนินการก่อนวันที่ขอ');
+    if (raw(r['ระยะเวลา']).trim() === '') issue(out, no, 'ระยะเวลา', 'ไม่ได้ลงระยะเวลา');
+    if (!clean(r['ผู้ดำเนินการ'])) issue(out, no, 'ผู้ดำเนินการ', 'ไม่ได้ลงผู้ดำเนินการ');
+  });
+  return out;
+}
+function supportMore(all, rows, rawRows) {
+  const weeks = weekRange(all);
+  const wc = new Map(); all.forEach((r) => { if (r.d) { const k = weekKey(r.d); wc.set(k, (wc.get(k) || 0) + 1); } });
+  const avgW = weeks.length ? all.filter((r) => r.d).length / weeks.length : 0;
+  const recent = weeks.slice(-4).reduce((s, k) => s + (wc.get(k) || 0), 0) / Math.max(1, Math.min(4, weeks.length));
+  // เวลาทำงานต่อประเภท / ต่อคน
+  const timeTable = (keyOf) => {
+    const m = new Map();
+    rows.forEach((r) => { if (r.days == null) return; const k = keyOf(r); if (!k) return; (m.get(k) || m.set(k, []).get(k)).push(r.days); });
+    return [...m].map(([k, ds]) => [k, ds.length, ds.reduce((a, b) => a + b, 0) / ds.length, ds.filter((x) => x <= SLA_DAYS).length / ds.length * 100, Math.max(...ds)])
+      .sort((a, b) => b[2] - a[2] || b[1] - a[1]);
+  };
+  const tRow = (kind) => (x) => [pbtn(kind, x[0]), fmt(x[1]), fmt(x[2], 1), fmt(x[3], 0) + '%', x[4] > SLA_DAYS ? `<b class="late">${fmt(x[4])}</b>` : fmt(x[4])];
+  // คำขอซ้ำ: หน่วยงาน+ประเภทงาน ที่ขอหลายเดือน
+  const rep = new Map();
+  all.forEach((r) => { if (!r.dept || !r.type) return; const k = r.dept + '\u0001' + r.type; const o = rep.get(k) || { months: new Set(), n: 0, qty: 0 }; o.months.add(r.mk); o.n++; o.qty += r.qty; rep.set(k, o); });
+  const repRows = [...rep].filter(([, o]) => o.months.size >= 3).sort((a, b) => b[1].months.size - a[1].months.size || b[1].n - a[1].n);
+  // ผู้ขอซ้ำ
+  const whoRep = countBy(all, (r) => r.who).filter(([, n]) => n >= 3);
+  // ทะเบียนรถในข้อความคำร้อง
+  const plates = new Map();
+  rows.forEach((r) => { const seen = new Set((r.req.match(PLATE_RE) || []).map((p) => p.toUpperCase().replace(/\s+/g, ''))); seen.forEach((p) => plates.set(p, (plates.get(p) || 0) + 1)); });
+  const plateList = [...plates].sort((a, b) => b[1] - a[1]);
+  return `
+    ${card('แนวโน้มรายสัปดาห์', columns(weeks.map((k) => ({ label: weekLabel(k), values: { n: wc.get(k) || 0 } })), [{ key: 'n', label: 'คำร้อง', color: C1 }], { unit: 'คำร้อง', labelEvery: Math.ceil(weeks.length / 14) }) +
+      `<p class="say">เฉลี่ย <b>${fmt(avgW, 1)}</b> คำร้อง/สัปดาห์ · 4 สัปดาห์ล่าสุดเฉลี่ย <b>${fmt(recent, 1)}</b> ${recent > avgW * 1.15 ? '<span class="dl bad">▲ สูงกว่าค่าเฉลี่ย</span>' : recent < avgW * 0.85 ? '<span class="dl good">▼ ต่ำกว่าค่าเฉลี่ย</span>' : '<span class="dl">ใกล้ค่าเฉลี่ย</span>'}</p>`,
+      { wide: true, note: 'ทุกสัปดาห์ (เริ่มวันจันทร์) · ไม่ขึ้นกับตัวกรอง' })}
+    <div class="grid">
+      ${card('วันในสัปดาห์ที่มีคำขอเข้ามา', hbars(DOW_ORDER.map((i) => ['วัน' + DOW[i], rows.filter((r) => r.d && r.d.getDay() === i).length])))}
+      ${card('ทะเบียนรถที่ถูกขอบ่อย (จากข้อความคำร้อง)', plateList.length ? hbars(topN(plateList, 12), { unit: 'คำร้อง' }) : '<p class="none">ไม่พบเลขทะเบียนในข้อความ</p>', { note: `พบ ${fmt(plateList.length)} ทะเบียน · นับครั้งละ 1 ต่อคำร้อง` })}
+      ${card('ผู้ขอซ้ำ (ตั้งแต่ 3 ครั้ง)', hbars(whoRep, { prof: 'who' }), { note: 'ทุกเดือน · คลิกชื่อเพื่อดูประวัติ' })}
+    </div>
+    <div class="grid g2">
+      ${card('เวลาทำงาน แยกประเภทงาน', mini(['ประเภทงาน', 'รายการ', 'เฉลี่ย (วัน)', `ตามเป้า ≤${SLA_DAYS}`, 'นานสุด'], timeTable((r) => r.type).map(tRow('type')), { num: [1, 2, 3, 4] }))}
+      ${card('เวลาทำงาน แยกผู้ดำเนินการ', mini(['ผู้ดำเนินการ', 'รายการ', 'เฉลี่ย (วัน)', `ตามเป้า ≤${SLA_DAYS}`, 'นานสุด'], timeTable((r) => r.by).map(tRow('by')), { num: [1, 2, 3, 4] }))}
+    </div>
+    ${card('คำขอที่ซ้ำทุกเดือน (ควรทำเป็นรายงานประจำ)', mini(['หน่วยงาน', 'ประเภทงาน', 'จำนวนเดือนที่ขอ', 'ครั้งรวม', 'จำนวนรวม'],
+      repRows.map(([k, o]) => { const [d, t] = k.split('\u0001'); return [pbtn('dept', d), esc(t), `<b>${fmt(o.months.size)}</b>`, fmt(o.n), fmt(o.qty)]; }), { num: [2, 3, 4] }),
+      { wide: true, note: 'หน่วยงานเดียวกันของานประเภทเดียวกันอย่างน้อย 3 เดือน · ทุกเดือน' })}
+    ${qualityCard(supportQuality(rawRows), rawRows.length)}`;
+}
+const SUP_KIND = { dept: ['หน่วยงาน', (r) => r.dept], by: ['ผู้ดำเนินการ', (r) => r.by], who: ['ผู้แจ้ง', (r) => r.who], type: ['ประเภทงาน', (r) => r.type] };
+function supportProfile(all, kind, val) {
+  const [label, get] = SUP_KIND[kind] || SUP_KIND.dept;
+  const rows = all.filter((r) => get(r) === val);
+  const st = supportStats(rows);
+  const months = [...new Set(all.map((r) => r.mk).filter(Boolean))].sort();
+  return `<p class="note">${esc(label)}</p><h2>${esc(val)}</h2>
+    <div class="kpis">${kpi('คำร้องขอ', fmt(st.n))}${kpi('จำนวนที่ดำเนินการ', fmt(st.qty))}${kpi('ระยะเวลาเฉลี่ย', fmt(st.avg, 1), 'วัน')}${kpi(`ตามเป้า ≤${SLA_DAYS} วัน`, pct(st.sla, st.wd))}</div>
+    ${card('รายเดือน', columns(months.map((k) => ({ label: monthLabel(k), values: { n: rows.filter((r) => r.mk === k).length } })), [{ key: 'n', label: 'คำร้อง', color: C1 }]), { wide: true })}
+    <div class="grid">
+      ${kind !== 'type' ? card('ประเภทงาน', hbars(countBy(rows, (r) => r.type))) : ''}
+      ${kind !== 'dept' ? card('หน่วยงาน', hbars(topN(countBy(rows, (r) => r.dept), 10))) : ''}
+      ${kind !== 'by' ? card('ผู้ดำเนินการ', hbars(topN(countBy(rows, (r) => r.by), 10))) : ''}
+    </div>
+    ${card('รายการทั้งหมด', mini(['วันที่', 'ผู้แจ้ง', 'หน่วยงาน', 'งาน', 'คำร้องขอ', 'จำนวน', 'ผู้ดำเนินการ', 'วัน'],
+      [...rows].sort((a, b) => (b.d || 0) - (a.d || 0)).map((r) => [esc(dayLabel(r.d)), esc(r.who), esc(r.dept), esc(r.type), `<span class="long">${esc(r.req)}</span>`, fmt(r.qty), esc(r.by), r.days == null ? '' : fmt(r.days)])), { wide: true })}`;
+}
+
+/* ----- ความเหนื่อยล้า: เพิ่มเติม ----- */
+const tsOf = (r) => { if (!r.d) return null; const [h, m, s] = r.time.split(':').map((x) => parseInt(x, 10) || 0); return new Date(r.d.getFullYear(), r.d.getMonth(), r.d.getDate(), h, m, s).getTime(); };
+const EP_GAP = 2 * 3600 * 1000; // แจ้งเตือนห่างกันไม่เกิน 2 ชม. = เหตุการณ์เดียวกัน
+function episodes(rows) {
+  const byPlate = new Map();
+  rows.forEach((r) => { const t = tsOf(r); if (t == null || !r.plate) return; (byPlate.get(r.plate) || byPlate.set(r.plate, []).get(r.plate)).push({ r, t }); });
+  const eps = [];
+  byPlate.forEach((list, plate) => {
+    list.sort((a, b) => a.t - b.t);
+    let cur = null;
+    list.forEach((x) => {
+      if (cur && x.t - cur.end <= EP_GAP) { cur.items.push(x.r); cur.end = x.t; }
+      else { cur = { plate, start: x.t, end: x.t, items: [x.r] }; eps.push(cur); }
+    });
+  });
+  return eps;
+}
+function fatigueQuality(rawRows) {
+  const out = [];
+  rawRows.forEach((r, i) => {
+    const no = r['ลำดับ'] || String(i + 2);
+    ['ชื่อผู้ใช้รถ', 'ทะเบียนรถ', 'ผู้ตรวจสอบ', 'รายละเอียด'].forEach((f) => { if (messy(r[f])) issue(out, no, f, 'มีช่องว่าง/Tab เกิน'); });
+    if (/จอนนอน/.test(raw(r['ชนิดรายงาน']))) issue(out, no, 'ชนิดรายงาน', 'พิมพ์ผิด "จอนนอน" (ควรเป็น จอดนอน)');
+    const d = parseDate(r['วันที่บันทึก']);
+    if (!d) issue(out, no, 'วันที่บันทึก', 'อ่านวันที่ไม่ได้');
+    const mt = raw(r['เดือน']).trim(), mi = EN_MONTHS.indexOf(mt.slice(0, 3).toLowerCase());
+    if (mt && mi < 0) issue(out, no, 'เดือน', 'ชื่อเดือนพิมพ์ผิด (' + mt + ')');
+    else if (d && mi >= 0 && mi !== d.getMonth()) issue(out, no, 'เดือน', 'เดือนไม่ตรงกับวันที่');
+    if (resultOf(r['ผลการตรวจสอบ']) === '-' && /หาว|หลับตา/.test(raw(r['ชนิดรายงาน']))) issue(out, no, 'ผลการตรวจสอบ', 'ไม่ได้ลงผลการตรวจสอบ');
+    if (!(parseFloat(r['ละติจูด']) > 1 && parseFloat(r['ลองจิจูด']) > 1)) issue(out, no, 'ละติจูด/ลองจิจูด', 'ไม่มีพิกัด');
+    if (empty(clean(r['ชื่อผู้ใช้รถ']))) issue(out, no, 'ชื่อผู้ใช้รถ', 'ไม่มีชื่อผู้ขับ');
+    if (!clean(r['ผู้ตรวจสอบ'])) issue(out, no, 'ผู้ตรวจสอบ', 'ไม่มีชื่อผู้ตรวจสอบ');
+  });
+  return out;
+}
+function fatigueMore(all, rows, rawRows) {
+  // แนวโน้มรายสัปดาห์
+  const weeks = weekRange(all);
+  const wk = weeks.map((k) => { const v = { TRUE: 0, FALSE: 0, '-': 0 }; all.forEach((r) => { if (r.d && weekKey(r.d) === k) v[r.res]++; }); return { label: weekLabel(k), values: v }; });
+  const resSeries = ['TRUE', 'FALSE', '-'].map((k) => ({ key: k, label: RESULT[k].label, color: RESULT[k].color }));
+  // เหตุการณ์
+  const eps = episodes(rows);
+  const multi = eps.filter((e) => e.items.length >= 3).sort((a, b) => b.items.length - a.items.length || b.start - a.start);
+  const epDist = countBy(eps, (e) => (e.items.length >= 5 ? '5 ครั้งขึ้นไป' : e.items.length + ' ครั้ง')).sort((a, b) => parseInt(a[0]) - parseInt(b[0]));
+  const hhmm = (t) => { const d = new Date(t); return dayLabel(d) + ' ' + d.toTimeString().slice(0, 5); };
+  // จุดเกิดซ้ำ (~1 กม.)
+  const spots = new Map();
+  rows.forEach((r) => { if (r.lat == null) return; const k = (Math.round(r.lat * 100) / 100).toFixed(2) + ',' + (Math.round(r.lng * 100) / 100).toFixed(2); const o = spots.get(k) || { n: 0, t: 0, plates: new Set(), la: 0, ln: 0 }; o.n++; if (r.res === 'TRUE') o.t++; o.plates.add(r.plate); o.la += r.lat; o.ln += r.lng; spots.set(k, o); });
+  const spotRows = [...spots].filter(([, o]) => o.n >= 3).sort((a, b) => b[1].n - a[1].n).slice(0, 15);
+  // กลางวัน / กลางคืน
+  const night = (r) => r.hour != null && (r.hour >= 18 || r.hour < 6);
+  const dn = [['กลางคืน 18–06 น.', rows.filter(night)], ['กลางวัน 06–18 น.', rows.filter((r) => r.hour != null && !night(r))]].map(([k, l]) => [k, fatigueStats(l)]);
+  // สาเหตุที่แจ้งผิด แยกรายคัน
+  const falses = rows.filter((r) => r.res === 'FALSE');
+  const fPlates = countBy(falses, (r) => r.plate).slice(0, 12).map(([k]) => ({ key: k, label: k }));
+  const fDetails = countBy(falses, (r) => r.detail).slice(0, 8).map(([k]) => ({ key: k, label: k }));
+  const fm = new Map(); falses.forEach((r) => { const k = r.plate + '|' + r.detail; fm.set(k, (fm.get(k) || 0) + 1); });
+  // ผู้ตรวจตัดสินต่างกันไหม (เฉพาะแจ้งเตือนหาวนอน/หลับตา)
+  const judged = rows.filter((r) => /หาว|หลับตา/.test(r.type));
+  const inspJ = new Map(); judged.forEach((r) => { if (!r.by) return; (inspJ.get(r.by) || inspJ.set(r.by, []).get(r.by)).push(r); });
+  const inspRows = [...inspJ].map(([k, l]) => [k, fatigueStats(l)]).filter(([, s]) => s.checked >= 5).sort((a, b) => b[1].trueRate - a[1].trueRate);
+  const rates = inspRows.map(([, s]) => s.trueRate);
+  const spread = rates.length > 1 ? Math.max(...rates) - Math.min(...rates) : 0;
+  // ผู้ขับคู่กับรถ
+  const pairs = new Map();
+  rows.forEach((r) => { const k = drv(r); if (!k || !r.plate) return; const m = pairs.get(k) || new Map(); const l = m.get(r.plate) || []; l.push(r); m.set(r.plate, l); pairs.set(k, m); });
+  const pairRows = [...pairs].filter(([, m]) => m.size >= 2).map(([k, m]) => {
+    const per = [...m].map(([p, l]) => [p, fatigueStats(l)]).sort((a, b) => b[1].all - a[1].all);
+    const withTrue = per.filter(([, s]) => s.TRUE > 0).length;
+    return { k, per, total: per.reduce((s, x) => s + x[1].all, 0), verdict: withTrue >= 2 ? 'จริงหลายคัน → น่าจะที่ตัวคน' : withTrue === 1 ? 'จริงคันเดียว' : 'ไม่มีที่ยืนยันจริง' };
+  }).sort((a, b) => b.total - a.total).slice(0, 15);
+
+  return `
+    ${card('แนวโน้มรายสัปดาห์ แยกผลการตรวจสอบ', columns(wk, resSeries, { unit: 'ครั้ง', labelEvery: Math.ceil(weeks.length / 14) }), { wide: true, note: 'ทุกสัปดาห์ (เริ่มวันจันทร์) · ไม่ขึ้นกับตัวกรอง' })}
+    <div class="grid">
+      ${card('กลางวัน / กลางคืน', mini(['ช่วง', 'แจ้งเตือน', 'จริง', '% จริง', '% ผิด'], dn.map(([k, s]) => [esc(k), fmt(s.all), fmt(s.TRUE), fmt(s.trueRate, 1) + '%', fmt(s.falseRate, 1) + '%']), { num: [1, 2, 3, 4] }), { note: '% คิดจากที่ตรวจแล้ว · % ผิด = แจ้งเตือนคลาดเคลื่อน' })}
+      ${card('จำนวนแจ้งเตือนต่อเหตุการณ์', hbars(epDist, { unit: 'เหตุการณ์' }), { note: `รวมแจ้งเตือนของรถคันเดียวกันที่ห่างกันไม่เกิน 2 ชม. เป็น 1 เหตุการณ์ · ทั้งหมด ${fmt(eps.length)} เหตุการณ์` })}
+      ${card('ผู้ตรวจแต่ละคนตัดสินต่างกันไหม', hbars(inspRows.map(([k, s]) => [k, s.trueRate]), { suffix: '%', tips: new Map(inspRows.map(([k, s]) => [k, 'ให้ "จริง" ' + fmt(s.TRUE) + ' จาก ' + fmt(s.checked) + ' ครั้ง'])) }) +
+        `<p class="say">ห่างกันสูงสุด <b class="${spread >= 30 ? 'late' : ''}">${fmt(spread, 0)} จุด</b>${spread >= 30 ? ' · มาตรฐานการตัดสินอาจไม่เท่ากัน' : ''}</p>`, { note: '% ที่ให้ผล "จริง" เฉพาะแจ้งเตือนหาวนอน/หลับตา · ตรวจแล้วอย่างน้อย 5 ครั้ง' })}
+    </div>
+    ${card('เหตุการณ์ที่โดนแจ้งเตือนหนัก (3 ครั้งขึ้นไปใน 1 เหตุการณ์)', mini(['เริ่ม', 'ถึง', 'รถ', 'ผู้ขับ', 'แจ้งเตือน', 'จริง', 'ชนิด'],
+      multi.slice(0, 20).map((e) => { const s = fatigueStats(e.items); return [esc(hhmm(e.start)), esc(new Date(e.end).toTimeString().slice(0, 5)), pbtn('plate', e.plate), [...new Set(e.items.map(drv).filter(Boolean))].map((d) => pbtn('driver', d)).join(' '), `<b>${fmt(s.all)}</b>`, s.TRUE ? `<b class="late">${fmt(s.TRUE)}</b>` : '0', `<small>${esc(countBy(e.items, (r) => r.type).map(([k, n]) => k + ' ' + n).join(', '))}</small>`]; }), { num: [4, 5] }),
+      { wide: true, note: `${fmt(multi.length)} เหตุการณ์ · แสดง 20 อันดับแรก · กรณีแบบนี้ควรสั่งจอดพัก ไม่ใช่แค่ติดตาม` })}
+    ${card('จุดเกิดซ้ำ (รัศมีประมาณ 1 กม.)', mini(['พิกัด', 'แจ้งเตือน', 'จริง', 'จำนวนรถ', ''],
+      spotRows.map(([, o]) => { const la = (o.la / o.n).toFixed(5), ln = (o.ln / o.n).toFixed(5); return [esc(la + ', ' + ln), `<b>${fmt(o.n)}</b>`, fmt(o.t), fmt(o.plates.size), `<a href="https://www.google.com/maps/search/?api=1&query=${la},${ln}" target="_blank" rel="noopener">แผนที่</a>`]; }), { num: [1, 2, 3] }),
+      { wide: true, note: 'เฉพาะจุดที่เกิดอย่างน้อย 3 ครั้ง · หลายคันเกิดที่เดียวกัน = อาจเป็นช่วงถนน/จุดพักที่ควรเฝ้าระวัง' })}
+    ${card('สาเหตุที่แจ้งคลาดเคลื่อน แยกรายคัน', heat(fPlates, fDetails, (p, d) => fm.get(p + '|' + d), { unit: 'ครั้ง', corner: 'รถ' }), { wide: true, note: 'เช่น คันที่ "มองต่ำ" เยอะ = ควรปรับมุมกล้อง · 12 คันที่แจ้งผิดมากสุด' })}
+    ${card('ผู้ขับที่ขับหลายคัน: ปัญหาอยู่ที่คนหรืออุปกรณ์', mini(['ผู้ขับ', 'รถแต่ละคัน (แจ้งเตือน / จริง)', 'ข้อสังเกต'],
+      pairRows.map((x) => [pbtn('driver', x.k), x.per.map(([p, s]) => `${pbtn('plate', p)} <small>${fmt(s.all)} / ${s.TRUE ? `<b class="late">${fmt(s.TRUE)}</b>` : 0}</small>`).join(' · '), esc(x.verdict)])),
+      { wide: true, note: 'ยืนยันจริงในหลายคัน = น่าจะที่ตัวผู้ขับ · แจ้งเยอะแต่ไม่จริงเลย = น่าจะที่อุปกรณ์' })}
+    ${qualityCard(fatigueQuality(rawRows), rawRows.length)}`;
+}
+function fatigueProfile(all, kind, val) {
+  const rows = all.filter((r) => (kind === 'plate' ? r.plate : drv(r)) === val);
+  const st = fatigueStats(rows);
+  const months = [...new Set(all.map((r) => r.mk).filter(Boolean))].sort();
+  const resSeries = ['TRUE', 'FALSE', '-'].map((k) => ({ key: k, label: RESULT[k].label, color: RESULT[k].color }));
+  const stack = (keys, keyOf, label) => keys.map((k) => { const v = { TRUE: 0, FALSE: 0, '-': 0 }; rows.filter((r) => keyOf(r) === k).forEach((r) => v[r.res]++); return { label: label(k), values: v }; });
+  const eps = episodes(rows);
+  return `<p class="note">${kind === 'plate' ? 'รถ' : 'ผู้ขับ'}</p><h2>${esc(val)}</h2>
+    <div class="kpis">${kpi('แจ้งเตือน', fmt(st.all))}${kpi('ยืนยันจริง', fmt(st.TRUE), pct(st.TRUE, st.checked) + ' ของที่ตรวจแล้ว')}${kpi('คลาดเคลื่อน', fmt(st.FALSE), pct(st.FALSE, st.checked))}${kpi('เหตุการณ์', fmt(eps.length), 'ช่วงห่างไม่เกิน 2 ชม.')}</div>
+    ${card('รายเดือน', columns(stack(months, (r) => r.mk, monthLabel), resSeries, { unit: 'ครั้ง' }), { wide: true })}
+    ${card('ช่วงเวลา (ชั่วโมง)', columns(stack(Array.from({ length: 24 }, (_, h) => h), (r) => r.hour, (h) => String(h).padStart(2, '0')), resSeries, { unit: 'ครั้ง', labelEvery: 2 }), { wide: true })}
+    <div class="grid">
+      ${card(kind === 'plate' ? 'ผู้ขับ' : 'รถ', hbars(countBy(rows, (r) => (kind === 'plate' ? drv(r) : r.plate)), { unit: 'ครั้ง', prof: kind === 'plate' ? 'driver' : 'plate' }))}
+      ${card('รายละเอียดที่พบ', hbars(countBy(rows, (r) => r.detail), { unit: 'ครั้ง' }))}
+      ${card('ชนิดรายงาน', hbars(countBy(rows, (r) => r.type), { unit: 'ครั้ง' }))}
+    </div>
+    ${card('รายการทั้งหมด', mini(['วันที่ เวลา', 'รถ', 'ผู้ขับ', 'ชนิด', 'ผล', 'รายละเอียด', 'ผู้ตรวจ', ''],
+      [...rows].sort((a, b) => (tsOf(b) || 0) - (tsOf(a) || 0)).map((r) => [esc(dayLabel(r.d)) + ' <small>' + esc(r.time) + '</small>', esc(r.plate), esc(drv(r)), esc(r.type),
+        `<span class="res r-${r.res === '-' ? 'na' : r.res.toLowerCase()}">${r.res === 'TRUE' ? 'จริง' : r.res === 'FALSE' ? 'ไม่ใช่' : '–'}</span>`, esc(r.detail), esc(r.by), r.map ? `<a href="${esc(r.map)}" target="_blank" rel="noopener">แผนที่</a>` : ''])), { wide: true })}`;
 }
 
 /* ---------- 3) สรุปอัตโนมัติ (ชีตที่ยังไม่รู้จักรูปแบบ) ---------- */
@@ -526,7 +759,7 @@ export function mount(root, sources) {
   const tip = document.createElement('div');
   tip.className = 'tip';
   document.body.appendChild(tip);
-  root.addEventListener('pointermove', (e) => {
+  const onMove = (e) => {
     const t = e.target.closest('[data-tip]');
     if (!t) { tip.style.display = 'none'; return; }
     tip.textContent = t.getAttribute('data-tip');
@@ -534,8 +767,37 @@ export function mount(root, sources) {
     const w = tip.offsetWidth, h = tip.offsetHeight;
     tip.style.left = Math.min(window.innerWidth - w - 8, e.clientX + 14) + 'px';
     tip.style.top = (e.clientY - h - 12 < 8 ? e.clientY + 18 : e.clientY - h - 12) + 'px';
-  });
+  };
+  root.addEventListener('pointermove', onMove);
   root.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+
+  // โปรไฟล์: คลิกชื่อคน/รถ/หน่วยงาน → หน้าต่างประวัติทั้งหมด
+  const dlg = document.createElement('dialog');
+  dlg.className = 'prof';
+  dlg.innerHTML = '<button type="button" class="x" aria-label="ปิด">✕</button><div class="pb"></div>';
+  document.body.appendChild(dlg);
+  dlg.querySelector('.x').onclick = () => dlg.close();
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  const openProfile = (kind, val) => {
+    const s = state[active];
+    if (s.status !== 'ok') return;
+    const html = s.kind === 'support' ? supportProfile(s.data, kind, val) : s.kind === 'fatigue' ? fatigueProfile(s.data, kind, val) : '';
+    if (!html) return;
+    dlg.querySelector('.pb').innerHTML = html;
+    if (!dlg.open) { dlg.showModal(); dlg.appendChild(tip); } // ทูลทิปต้องอยู่ในหน้าต่าง (หน้าต่างอยู่ชั้นบนสุด)
+    dlg.scrollTop = 0;
+  };
+  const onProf = (e) => {
+    const t = e.target.closest('[data-pk]');
+    if (!t) return;
+    e.preventDefault();
+    tip.style.display = 'none';
+    openProfile(t.dataset.pk, t.dataset.pv);
+  };
+  root.addEventListener('click', onProf);
+  dlg.addEventListener('click', onProf);
+  dlg.addEventListener('pointermove', onMove);
+  dlg.addEventListener('close', () => { tip.style.display = 'none'; document.body.appendChild(tip); });
 
   function drawTabs() {
     tabs.innerHTML = state.map((s, i) => `<button type="button" role="tab" aria-selected="${i === active}" data-i="${i}">
@@ -557,7 +819,7 @@ export function mount(root, sources) {
       panel.querySelector('.retry').onclick = () => load(active);
       return;
     }
-    const v = s.kind === 'support' ? viewSupport(s.data, s.sel) : s.kind === 'fatigue' ? viewFatigue(s.data, s.sel) : viewGeneric(s.data, s.sel);
+    const v = s.kind === 'support' ? viewSupport(s.data, s.sel, s.raw) : s.kind === 'fatigue' ? viewFatigue(s.data, s.sel, s.raw) : viewGeneric(s.data, s.sel);
     panel.innerHTML = `<div class="bar">${v.months.length > 1 ? monthChips(v.months, s.sel) : '<span></span>'}
         <span class="upd">ข้อมูล ณ ${esc(s.updated)} <button type="button" class="reload" title="โหลดข้อมูลใหม่">↻</button><button type="button" class="print" title="พิมพ์ หรือบันทึกเป็น PDF">🖨 พิมพ์ / PDF</button></span></div>
       <h2 class="ptitle">${esc(s.title)}${s.sel ? ' · ' + monthLabel(s.sel) : ' · ทุกเดือน'}</h2>` + v.html;
@@ -579,6 +841,7 @@ export function mount(root, sources) {
       s.kind = kind;
       s.title = clean(j.title) || NAMES[kind] || s.name; // ชื่อไฟล์สเปรดชีต
       s.count = rows.length;
+      s.raw = rows;
       s.data = kind === 'support' ? prepSupport(rows) : kind === 'fatigue' ? prepFatigue(rows) : j.sheets;
       const u = j.updated ? new Date(j.updated) : new Date();
       s.updated = dayLabel(u) + ' ' + u.toTimeString().slice(0, 5) + ' น.';
