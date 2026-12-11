@@ -12,42 +12,140 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --bg: #f6f7f9; --panel: #fff; --line: #e5e7eb; --ink: #1f2937; --mute: #6b7280; --navy: #111a2c; }
+  :root { --bg: #f6f7f9; --panel: #fff; --line: #e5e7eb; --ink: #1f2937; --mute: #6b7280; --navy: #111a2c; --s1: #257de0; --grid: #eef0f3; }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--ink);
-    font: 16px/1.7 "Noto Sans Thai", Tahoma, sans-serif;
+    font: 15px/1.6 "Noto Sans Thai", Tahoma, sans-serif;
     padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
              max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
-  .wrap { max-width: 1100px; margin: 0 auto; }
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  .wrap { max-width: 1280px; margin: 0 auto; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
   .back { color: var(--mute); text-decoration: none; font-size: 14px; }
   .back:hover { color: var(--ink); }
-  .crumb { font-size: 13px; color: var(--mute); letter-spacing: .04em; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px clamp(18px, 4vw, 40px); }
-  h1 { font-size: clamp(22px, 3.4vw, 28px); line-height: 1.35; margin: 0 0 6px; color: var(--navy); }
+  .crumb { font-size: 13px; color: var(--mute); }
+  h1 { font-size: clamp(22px, 3vw, 28px); line-height: 1.3; margin: 0 0 4px; color: var(--navy); }
   .beta { display: inline-block; margin-left: 8px; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #b45309; border: 1px solid currentColor; vertical-align: 4px; }
-  .lead { color: var(--mute); margin: 0; }
+  .lead { color: var(--mute); margin: 0 0 16px; }
+
+  /* แท็บเรื่อง */
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tabs button { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .tabs small { font-weight: 500; font-size: 12px; opacity: .7; }
+  .tabs .bad { font-style: normal; width: 18px; height: 18px; border-radius: 50%; background: #c62828; color: #fff; font-size: 12px; display: grid; place-items: center; }
+  .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp .8s linear infinite; opacity: .6; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chips button { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  .chips button.on { background: var(--s1); border-color: var(--s1); color: #fff; }
+  .upd { font-size: 13px; color: var(--mute); display: inline-flex; align-items: center; gap: 6px; }
+  .reload { font: inherit; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; width: 28px; height: 28px; cursor: pointer; color: var(--ink); }
+
+  /* ตัวเลขสรุป */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; }
+  .kl { font-size: 13px; color: var(--mute); }
+  .kv { font-size: 28px; line-height: 1.25; color: var(--navy); font-variant-numeric: tabular-nums; }
+  .ks { font-size: 12px; color: var(--mute); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .card.wide { grid-column: 1 / -1; }
+  .wrap > .panel-body > .card, .panel-body > .card { margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 15px; color: var(--navy); }
+  .note { margin: -6px 0 8px; font-size: 12px; color: var(--mute); }
+  .none { color: var(--mute); font-size: 13px; margin: 0; }
+  h2.sheet { font-size: 18px; margin: 22px 0 10px; color: var(--navy); }
+  h2.sheet small { font-size: 13px; color: var(--mute); font-weight: 500; }
+
+  /* แท่งแนวนอน */
+  .hb { display: flex; flex-direction: column; gap: 2px; }
+  .hr { display: grid; grid-template-columns: minmax(90px, 40%) 1fr; gap: 10px; align-items: center; padding: 3px 4px; border-radius: 6px; }
+  .hr:hover { background: #f3f5f8; }
+  .hk { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ht { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .ht i { display: block; height: 12px; background: var(--s1); border-radius: 0 4px 4px 0; }
+  .ht em { font-style: normal; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* แท่งแนวตั้ง */
+  .lg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--mute); margin-bottom: 6px; }
+  .lg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .cols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; height: 210px; align-items: end; border-bottom: 1px solid #d5d9df; padding-top: 4px; background: repeating-linear-gradient(to top, var(--grid) 0 1px, transparent 1px 52px); }
+  .col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; position: relative; padding-bottom: 20px; margin-bottom: -20px; }
+  .col:hover .cb { filter: brightness(.92); }
+  .cv { font-size: 11px; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .cb { width: min(70%, 44px); display: flex; flex-direction: column-reverse; gap: 2px; border-radius: 4px 4px 0 0; overflow: hidden; min-height: 0; }
+  .cb i { display: block; min-height: 2px; }
+  .cl { position: absolute; bottom: 0; font-size: 11px; color: var(--mute); white-space: nowrap; }
+  .cols + * { margin-top: 24px; }
+  .card .cols { margin-bottom: 22px; }
+
+  /* ตาราง */
+  .tbar { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+  .tbar input { font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; width: min(320px, 100%); }
+  .tc { font-size: 13px; color: var(--mute); }
+  .tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #f3f5f8; font-weight: 600; white-space: nowrap; position: sticky; top: 0; }
+  tbody tr:last-child td { border-bottom: 0; }
+  td small { color: var(--mute); }
+  td:first-child { white-space: nowrap; }
+  td .long { display: block; min-width: 240px; max-width: 420px; }
+  td a { color: var(--s1); }
+  .res { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .r-true { background: #e3eefc; color: #1757ac; }
+  .r-false { background: #fdeadf; color: #a3410f; }
+  .r-na { background: #eef0f3; color: var(--mute); }
+  .more { margin-top: 8px; font: inherit; font-size: 13px; padding: 5px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+
+  .msg { color: var(--mute); }
+  .msg.err { color: #c62828; }
+  .retry { font: inherit; padding: 6px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+  .tip { position: fixed; z-index: 50; display: none; pointer-events: none; white-space: pre-line; background: #111a2c; color: #fff; font-size: 12px; line-height: 1.5; padding: 6px 10px; border-radius: 8px; max-width: 320px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } .kv { font-size: 24px; } }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap" id="dash">
   <div class="top">
     <a class="back" href="./Access-Hub.html">← กลับหน้า Access Hub</a>
     <span class="crumb">รายงานแดชบอร์ด</span>
   </div>
-
-  <!-- พื้นที่สร้างรายงานแดชบอร์ด: เพิ่มกราฟ/ตารางในส่วนนี้ -->
-  <section class="panel">
-    <h1>รายงานแดชบอร์ด<span class="beta">กำลังก่อสร้าง</span></h1>
-    <p class="lead">สรุปรายงานในรูปแบบแดชบอร์ด</p>
-  </section>
+  <h1>รายงานแดชบอร์ด<span class="beta">กำลังก่อสร้าง</span></h1>
+  <p class="lead">สรุปข้อมูลจากสเปรดชีต · เลือกเรื่องด้านล่าง · ชี้ที่กราฟเพื่อดูตัวเลข</p>
+  <div class="tabs" role="tablist"></div>
+  <div class="panel-body"></div>
 </div>
 
 <script type="module">
-  import { requireLogin } from "./firebase-guard.js?v=20261208-cutoff";
-  requireLogin();
+  import { requireLogin, fetchProtectedText } from "./firebase-guard.js?v=20261208-cutoff";
+  import { mount } from "./dashboard-report.js?v=20261212a";
+
+  // Apps Script (โค้ด apps-script/dashboard-sheets.gs) — ต้องล็อกอินเว็บก่อน ถึงจะได้ข้อมูล
+  const SOURCES = [
+    { id: 'r1', name: 'เรื่องที่ 1', url: 'https://script.google.com/macros/s/AKfycbwLkWDrhnP8_lQ9MvWW4_2w4DVq-4D_fHndOMe18UvM4PymqpxwlowrCP88gvr94Iqm/exec' },
+    { id: 'r2', name: 'เรื่องที่ 2', url: 'https://script.google.com/macros/s/AKfycbyd_TOyI5yaz8H06U5LH96o4kAg5GN_mzMlDdCNIBKFadMrO7RubYADNUfTM5TyEiskZg/exec' },
+    { id: 'r3', name: 'เรื่องที่ 3', url: 'https://script.google.com/macros/s/AKfycby4qbjHqf2HkNqUx1Fje0FqKiNuqrtiHBbjNspTlGf_hg74vSpZR82o9BQNTBuhLUxCpQ/exec' }
+  ];
+
+  requireLogin(() => {
+    mount(document.getElementById('dash'), SOURCES.map((s) => ({
+      ...s,
+      load: async () => {
+        let text;
+        try { text = await fetchProtectedText(s.url); }
+        catch (e) { throw new Error(/Failed to fetch/i.test(e.message) ? 'ติดต่อสคริปต์ไม่ได้ (สคริปต์อาจยังไม่ได้ตั้งให้ "ทุกคน" เข้าถึง)' : e.message); }
+        try { return JSON.parse(text); }
+        catch { throw new Error('สคริปต์ตอบกลับไม่ใช่ข้อมูล (อาจต้องล็อกอิน Google หรือยังไม่ได้อัปเดตโค้ด)'); }
+      }
+    })));
+  });
 </script>
 </body>
 </html>
