@@ -577,7 +577,7 @@ export function mount(root, sources) {
       const kind = kindOf(j.sheets);
       const rows = Object.values(j.sheets).flat();
       s.kind = kind;
-      s.title = NAMES[kind] || j.title || s.name;
+      s.title = clean(j.title) || NAMES[kind] || s.name; // ชื่อไฟล์สเปรดชีต
       s.count = rows.length;
       s.data = kind === 'support' ? prepSupport(rows) : kind === 'fatigue' ? prepFatigue(rows) : j.sheets;
       const u = j.updated ? new Date(j.updated) : new Date();
